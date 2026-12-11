@@ -112,6 +112,9 @@ conventions are in [AGENTS.md](AGENTS.md).
 Contributions are welcome. Sign off your commits with `git commit -s` to certify the
 [Developer Certificate of Origin](https://developercertificate.org/). There is no CLA.
 
+To add signature verification for another provider, follow
+[docs/adding-a-verifier.md](docs/adding-a-verifier.md).
+
 ## License
 
 Postfly is licensed under the [Apache License 2.0](LICENSE). See also [NOTICE](NOTICE).

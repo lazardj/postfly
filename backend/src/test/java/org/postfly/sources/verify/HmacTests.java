@@ -46,6 +46,19 @@ class HmacTests {
     }
 
     @Test
+    void parsesBase64() {
+        assertThat(Hmac.parseBase64("AP96")).contains(new byte[] {0, (byte) 0xff, 0x7a});
+        assertThat(Hmac.parseBase64("AP8=")).contains(new byte[] {0, (byte) 0xff});
+        assertThat(Hmac.parseBase64("")).contains(new byte[0]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A", "AP8=x", "AP 96", "AP-_", "sha256=AP96", "AP96\n"})
+    void textThatIsNotBase64HasNoBytes(String text) {
+        assertThat(Hmac.parseBase64(text)).isEmpty();
+    }
+
+    @Test
     void matchesOnlyEqualSignatures() {
         assertThat(Hmac.matches(new byte[] {1, 2, 3}, new byte[] {1, 2, 3})).isTrue();
         assertThat(Hmac.matches(new byte[] {1, 2, 3}, new byte[] {1, 2, 4})).isFalse();

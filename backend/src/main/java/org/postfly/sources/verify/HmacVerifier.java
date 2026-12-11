@@ -1,6 +1,5 @@
 package org.postfly.sources.verify;
 
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -84,14 +83,9 @@ class HmacVerifier implements SignatureVerifier {
                 }
                 signature = signature.substring(prefix.length());
             }
-            if (encoding == Encoding.HEX) {
-                return Hmac.parseHex(signature);
-            }
-            try {
-                return Optional.of(Base64.getDecoder().decode(signature));
-            } catch (IllegalArgumentException e) {
-                return Optional.empty();
-            }
+            return encoding == Encoding.HEX
+                    ? Hmac.parseHex(signature)
+                    : Hmac.parseBase64(signature);
         }
 
         private static String text(JsonNode config, String field) {

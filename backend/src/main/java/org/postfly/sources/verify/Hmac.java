@@ -2,6 +2,7 @@ package org.postfly.sources.verify;
 
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
 import javax.crypto.Mac;
@@ -42,6 +43,15 @@ public final class Hmac {
     public static Optional<byte[]> parseHex(String text) {
         try {
             return Optional.of(HexFormat.of().parseHex(text));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The bytes that a signature written in Base64 stands for, or empty if it is not Base64. */
+    public static Optional<byte[]> parseBase64(String text) {
+        try {
+            return Optional.of(Base64.getDecoder().decode(text));
         } catch (IllegalArgumentException e) {
             return Optional.empty();
         }

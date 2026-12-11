@@ -67,6 +67,8 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   `docs/configuration.md`.
 - When unsure about a provider's signature format, a library version or an API, check the
   current official documentation instead of guessing. Use the latest stable versions.
+- A new provider verifier follows `docs/adding-a-verifier.md`. Keep that guide accurate when
+  the verifier interface or its test helpers change.
 
 ### Web
 

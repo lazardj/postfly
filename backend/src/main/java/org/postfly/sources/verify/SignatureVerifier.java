@@ -7,7 +7,8 @@ import tools.jackson.databind.JsonNode;
  * Checks that a webhook really comes from the provider a source expects.
  *
  * <p>To add a provider, write one class that implements this interface and annotate it with
- * {@code @Component}. The {@link VerifierRegistry} finds it by its {@link #name()}.
+ * {@code @Component}. The {@link VerifierRegistry} finds it by its {@link #name()}. The guide in
+ * {@code docs/adding-a-verifier.md} goes through it step by step.
  *
  * <p>Implementations must be safe to call from many threads, must compare signatures in constant
  * time ({@link Hmac#matches}), and must not make network calls.
