@@ -1,11 +1,22 @@
 package org.postfly;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import org.postfly.common.Header;
 import org.postfly.connections.Connection;
 import org.postfly.connections.ConnectionRepository;
 import org.postfly.connections.NewConnection;
+import org.postfly.delivery.Delivery;
+import org.postfly.delivery.DeliveryOrigin;
+import org.postfly.delivery.DeliveryRepository;
+import org.postfly.delivery.DeliveryState;
+import org.postfly.delivery.NewDelivery;
 import org.postfly.destinations.Destination;
 import org.postfly.destinations.DestinationRepository;
 import org.postfly.destinations.NewDestination;
+import org.postfly.events.Event;
+import org.postfly.events.EventRepository;
+import org.postfly.events.NewEvent;
 import org.postfly.sources.DedupeMode;
 import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
@@ -21,16 +32,22 @@ public class TestData {
     private final SourceRepository sources;
     private final DestinationRepository destinations;
     private final ConnectionRepository connections;
+    private final EventRepository events;
+    private final DeliveryRepository deliveries;
     private final JsonMapper json;
 
     TestData(
             SourceRepository sources,
             DestinationRepository destinations,
             ConnectionRepository connections,
+            EventRepository events,
+            DeliveryRepository deliveries,
             JsonMapper json) {
         this.sources = sources;
         this.destinations = destinations;
         this.connections = connections;
+        this.events = events;
+        this.deliveries = deliveries;
         this.json = json;
     }
 
@@ -65,6 +82,34 @@ public class TestData {
                         null,
                         json("{\"maxAttempts\": 8}"),
                         true));
+    }
+
+    /** A verified JSON event with no dedupe key. */
+    public Event event(Source source) {
+        return events.insert(
+                        new NewEvent(
+                                source.id(),
+                                null,
+                                "POST",
+                                "/in/" + source.slug(),
+                                null,
+                                List.of(new Header("Content-Type", "application/json")),
+                                "{\"type\": \"test\"}".getBytes(StandardCharsets.UTF_8),
+                                "application/json",
+                                true))
+                .orElseThrow();
+    }
+
+    /** A pending delivery of the event through the connection. */
+    public Delivery delivery(Event event, Connection connection) {
+        return deliveries.insert(
+                new NewDelivery(
+                        event.id(),
+                        connection.id(),
+                        connection.destinationId(),
+                        DeliveryState.PENDING,
+                        DeliveryOrigin.INGEST,
+                        null));
     }
 
     public JsonNode json(String text) {

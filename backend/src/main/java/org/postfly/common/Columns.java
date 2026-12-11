@@ -5,10 +5,15 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 import org.postfly.crypto.EncryptedValue;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Conversions between Java values and the PostgreSQL column types the repositories use. Every
@@ -62,5 +67,34 @@ public final class Columns {
      */
     public static String jsonb(JsonNode node) {
         return node == null || node.isNull() ? null : node.toString();
+    }
+
+    /**
+     * Reads a {@code jsonb} column that holds headers as an array of {@code [name, value]} pairs.
+     * An array keeps the order, the case of the names and repeated names; a JSON object would not.
+     */
+    public static List<Header> headers(ResultSet rs, String column, JsonMapper mapper)
+            throws SQLException {
+        JsonNode pairs = json(rs, column, mapper);
+        if (pairs == null) {
+            return null;
+        }
+        List<Header> headers = new ArrayList<>(pairs.size());
+        for (JsonNode pair : pairs) {
+            headers.add(new Header(pair.get(0).asString(), pair.get(1).asString()));
+        }
+        return Collections.unmodifiableList(headers);
+    }
+
+    /** The parameter value for a {@code jsonb} column that holds headers. */
+    public static String headersJsonb(List<Header> headers) {
+        if (headers == null) {
+            return null;
+        }
+        ArrayNode pairs = JsonNodeFactory.instance.arrayNode();
+        for (Header header : headers) {
+            pairs.addArray().add(header.name()).add(header.value());
+        }
+        return pairs.toString();
     }
 }
