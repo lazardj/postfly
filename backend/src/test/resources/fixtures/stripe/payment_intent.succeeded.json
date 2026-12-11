@@ -1,0 +1,32 @@
+{
+  "id": "evt_1PostflyFixture0000000001",
+  "object": "event",
+  "api_version": "2025-11-17.clover",
+  "created": 1772442940,
+  "data": {
+    "object": {
+      "id": "pi_1PostflyFixture0000000001",
+      "object": "payment_intent",
+      "amount": 2000,
+      "amount_received": 2000,
+      "currency": "eur",
+      "customer": "cus_PostflyFixture01",
+      "description": "Bestellung №1042 – Café Zürich",
+      "livemode": false,
+      "metadata": {
+        "order_id": "1042"
+      },
+      "payment_method_types": [
+        "card"
+      ],
+      "status": "succeeded"
+    }
+  },
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+    "id": "req_PostflyFixture01",
+    "idempotency_key": null
+  },
+  "type": "payment_intent.succeeded"
+}

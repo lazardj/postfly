@@ -14,6 +14,6 @@ class VerifierRegistryIntegrationTests {
     /** A verifier only has to be a Spring component to be picked up. */
     @Test
     void applicationRegistersTheBuiltInVerifiers() {
-        assertThat(registry.names()).contains("none", "hmac", "github");
+        assertThat(registry.names()).contains("none", "hmac", "github", "stripe");
     }
 }

@@ -10,6 +10,8 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import org.postfly.sources.DedupeMode;
 import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
+import org.postfly.sources.verify.Hmac;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -40,6 +43,11 @@ class ProviderWebhookTests {
     private static final String GITHUB_PING_SIGNATURE =
             "sha256=65fa9538aa0ed9b9db12ea5e545d021ce05f04c452d002603b86c060488ebb02";
     private static final String GITHUB_DELIVERY = "72d3162e-cc78-11e3-81ab-4c9367dc0958";
+
+    private static final String STRIPE_SECRET = "whsec_postfly_fixture_secret";
+    private static final byte[] STRIPE_EVENT =
+            Fixtures.bytes("stripe/payment_intent.succeeded.json");
+    private static final String STRIPE_EVENT_ID = "evt_1PostflyFixture0000000001";
 
     @LocalServerPort private int port;
 
@@ -129,6 +137,117 @@ class ProviderWebhookTests {
 
         assertThat(response.statusCode()).isEqualTo(401);
         assertThat(countEvents(source)).isZero();
+    }
+
+    @Test
+    void stripeEventIsVerifiedAndStoredUnderItsEventId() throws Exception {
+        Source source = stripeSource("{}");
+
+        HttpResponse<String> response = send(stripeEvent(now() - 2, STRIPE_EVENT));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        Event event = events.findById(eventId(response)).orElseThrow();
+        assertThat(event.sourceId()).isEqualTo(source.id());
+        assertThat(event.verified()).isTrue();
+        assertThat(event.dedupeKey()).isEqualTo(STRIPE_EVENT_ID);
+        assertThat(event.body()).isEqualTo(STRIPE_EVENT);
+    }
+
+    /** Stripe signs every attempt anew: a retry has another header and the same body. */
+    @Test
+    void stripeRetryIsADuplicate() throws Exception {
+        Source source = stripeSource("{}");
+
+        HttpResponse<String> first = send(stripeEvent(now() - 60, STRIPE_EVENT));
+        HttpResponse<String> retry = send(stripeEvent(now() - 1, STRIPE_EVENT));
+
+        assertThat(first.statusCode()).isEqualTo(200);
+        assertThat(first.headers().firstValue("Postfly-Duplicate")).isEmpty();
+        assertThat(retry.statusCode()).isEqualTo(200);
+        assertThat(retry.headers().firstValue("Postfly-Duplicate")).contains("true");
+        assertThat(eventId(retry)).isEqualTo(eventId(first));
+        assertThat(countEvents(source)).isEqualTo(1);
+    }
+
+    /** A correctly signed webhook that someone captured and sends again later. */
+    @Test
+    void stripeEventWithAnOldTimestampIs401AndStoresNothing() throws Exception {
+        Source source = stripeSource("{}");
+
+        HttpResponse<String> response = send(stripeEvent(now() - 600, STRIPE_EVENT));
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(countEvents(source)).isZero();
+    }
+
+    @Test
+    void stripeToleranceIsTakenFromTheSource() throws Exception {
+        Source source = stripeSource("{\"toleranceSeconds\": 3600}");
+
+        HttpResponse<String> response = send(stripeEvent(now() - 600, STRIPE_EVENT));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(countEvents(source)).isEqualTo(1);
+    }
+
+    @Test
+    void stripeEventWithAChangedBodyIs401AndStoresNothing() throws Exception {
+        Source source = stripeSource("{}");
+        long timestamp = now();
+        String signature = stripeSignature(timestamp, STRIPE_EVENT);
+        byte[] tampered =
+                new String(STRIPE_EVENT, StandardCharsets.UTF_8)
+                        .replace("\"amount\": 2000", "\"amount\": 2")
+                        .getBytes(StandardCharsets.UTF_8);
+
+        HttpResponse<String> response =
+                send(
+                        request("/in/stripe")
+                                .header("Content-Type", "application/json; charset=utf-8")
+                                .header("Stripe-Signature", signature)
+                                .POST(BodyPublishers.ofByteArray(tampered)));
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(countEvents(source)).isZero();
+    }
+
+    private Source stripeSource(String config) {
+        return sources.insert(
+                new NewSource(
+                        "stripe",
+                        "Stripe",
+                        "stripe",
+                        data.json(config),
+                        cipher.encrypt(STRIPE_SECRET),
+                        DedupeMode.PROVIDER_ID,
+                        null,
+                        true));
+    }
+
+    private HttpRequest.Builder stripeEvent(long timestamp, byte[] body) {
+        return request("/in/stripe")
+                .header("User-Agent", "Stripe/1.0 (+https://stripe.com/docs/webhooks)")
+                .header("Content-Type", "application/json; charset=utf-8")
+                .header("Stripe-Signature", stripeSignature(timestamp, body))
+                .POST(BodyPublishers.ofByteArray(body));
+    }
+
+    /**
+     * Signed here, because the application checks the timestamp against the real time. That the
+     * verifier computes the signature the way Stripe does is what StripeVerifierTests shows.
+     */
+    private static String stripeSignature(long timestamp, byte[] body) {
+        byte[] signature =
+                Hmac.compute(
+                        Hmac.Algorithm.SHA256,
+                        STRIPE_SECRET.getBytes(StandardCharsets.UTF_8),
+                        (timestamp + ".").getBytes(StandardCharsets.UTF_8),
+                        body);
+        return "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(signature);
+    }
+
+    private static long now() {
+        return Instant.now().getEpochSecond();
     }
 
     private Source githubSource() {
