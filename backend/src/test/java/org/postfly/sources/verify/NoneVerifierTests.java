@@ -1,0 +1,32 @@
+package org.postfly.sources.verify;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class NoneVerifierTests {
+
+    private final NoneVerifier verifier = new NoneVerifier();
+
+    @Test
+    void isNamedNone() {
+        assertThat(verifier.name()).isEqualTo("none");
+    }
+
+    @Test
+    void acceptsEveryWebhookWithoutCallingItVerified() {
+        WebhookRequest request = new WebhookRequest(List.of(), new byte[] {1, 2, 3});
+
+        VerificationResult result = verifier.verify(request, null, null);
+
+        assertThat(result.outcome()).isEqualTo(VerificationResult.Outcome.NOT_CHECKED);
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.isVerified()).isFalse();
+    }
+
+    @Test
+    void hasNoProviderEventId() {
+        assertThat(verifier.providerEventId(new WebhookRequest(List.of(), new byte[0]))).isEmpty();
+    }
+}
