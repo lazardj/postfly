@@ -14,10 +14,16 @@ import org.springframework.context.annotation.Import;
  * <p>Every test class with this annotation shares one application context and one database
  * container. The web UI is replaced by the small fixture in {@code src/test/resources/ui-fixture},
  * so tests do not depend on a build of the web app.
+ *
+ * <p>The application also listens on a random port ({@code @LocalServerPort}), for tests that must
+ * go through the real HTTP server. Such a test cannot run in a rolled-back transaction, because the
+ * server would not see its rows; it cleans up with {@link TestData#deleteEverything}.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "spring.web.resources.static-locations=classpath:/ui-fixture/")
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "spring.web.resources.static-locations=classpath:/ui-fixture/")
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestData.class})
 public @interface IntegrationTest {}

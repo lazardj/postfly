@@ -14,6 +14,9 @@ import java.util.UUID;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.postfly.IntegrationTest;
 import org.postfly.TestData;
 import org.postfly.common.Header;
@@ -69,7 +72,7 @@ class IngestServiceTests {
         byte[] body = {'{', '}', 0, (byte) 0xff, (byte) 0xfe, '\n'};
 
         IngestResult result =
-                ingest.ingest(
+                send(
                         "orders",
                         new ReceivedRequest(
                                 "PUT", "/in/orders", "a=1&b=2", headers, body, "application/json"));
@@ -89,44 +92,55 @@ class IngestServiceTests {
     void sourceWithoutVerificationStoresEventsAsNotVerified() {
         data.source("orders");
 
-        IngestResult result = ingest.ingest("orders", request(BODY));
+        IngestResult result = send("orders", request(BODY));
 
         assertThat(events.findById(accepted(result)).orElseThrow().verified()).isFalse();
     }
 
     @Test
-    void unknownSlugIsAnUnknownSource() {
-        data.source("orders");
+    void findsAnEnabledSourceByItsSlug() {
+        Source source = data.source("orders");
 
-        assertThat(ingest.ingest("invoices", request(BODY)))
-                .isInstanceOf(IngestResult.UnknownSource.class);
+        assertThat(ingest.findSource("orders")).contains(source);
     }
 
     @Test
-    void disabledSourceIsAnUnknownSourceAndStoresNothing() {
-        Source source =
-                sources.insert(
-                        new NewSource(
-                                "orders",
-                                "Orders",
-                                "none",
-                                data.json("{}"),
-                                null,
-                                DedupeMode.NONE,
-                                null,
-                                false));
+    void findsNoSourceForAnUnknownSlug() {
+        data.source("orders");
 
-        assertThat(ingest.ingest("orders", request(BODY)))
-                .isInstanceOf(IngestResult.UnknownSource.class);
-        assertThat(countEvents(source)).isZero();
+        assertThat(ingest.findSource("invoices")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "ab", "Orders", "orders/../x", "orders%20", "orders\n"})
+    void findsNoSourceForASlugThatCannotExist(String slug) {
+        data.source("orders");
+
+        assertThat(ingest.findSource(slug)).isEmpty();
+    }
+
+    @Test
+    void findsNoSourceWhenItIsDisabled() {
+        sources.insert(
+                new NewSource(
+                        "orders",
+                        "Orders",
+                        "none",
+                        data.json("{}"),
+                        null,
+                        DedupeMode.NONE,
+                        null,
+                        false));
+
+        assertThat(ingest.findSource("orders")).isEmpty();
     }
 
     @Test
     void validSignatureIsAcceptedAndStoredAsVerified() {
         hmacSource("orders", DedupeMode.NONE);
 
-        IngestResult result =
-                ingest.ingest("orders", request(BODY, new Header("X-Signature", sign(BODY))));
+        IngestResult result = send("orders", request(BODY, new Header("X-Signature", sign(BODY))));
 
         assertThat(events.findById(accepted(result)).orElseThrow().verified()).isTrue();
     }
@@ -137,7 +151,7 @@ class IngestServiceTests {
         byte[] otherBody = "{\"type\": \"order.refunded\"}".getBytes(StandardCharsets.UTF_8);
 
         IngestResult result =
-                ingest.ingest("orders", request(otherBody, new Header("X-Signature", sign(BODY))));
+                send("orders", request(otherBody, new Header("X-Signature", sign(BODY))));
 
         assertThat(result)
                 .isEqualTo(
@@ -150,7 +164,7 @@ class IngestServiceTests {
     void missingSignatureIsRejectedAndNothingIsStored() {
         Source source = hmacSource("orders", DedupeMode.NONE);
 
-        IngestResult result = ingest.ingest("orders", request(BODY));
+        IngestResult result = send("orders", request(BODY));
 
         assertThat(result)
                 .isEqualTo(new IngestResult.Rejected("The X-Signature header is missing"));
@@ -171,7 +185,7 @@ class IngestServiceTests {
                                 null,
                                 true));
 
-        IngestResult result = ingest.ingest("orders", request(BODY));
+        IngestResult result = send("orders", request(BODY));
 
         assertThat(result)
                 .isEqualTo(
@@ -198,9 +212,8 @@ class IngestServiceTests {
                                 null,
                                 true));
 
-        assertThatThrownBy(() ->
-                        ingest.ingest(
-                                "orders", request(BODY, new Header("X-Signature", sign(BODY)))))
+        assertThatThrownBy(
+                        () -> send("orders", request(BODY, new Header("X-Signature", sign(BODY)))))
                 .isInstanceOf(DecryptionException.class);
         assertThat(countEvents(source)).isZero();
     }
@@ -209,8 +222,8 @@ class IngestServiceTests {
     void sameBodyTwiceIsStoredOnceWhenDeduplicatingByBodyHash() {
         Source source = sourceWith("orders", DedupeMode.BODY_HASH, null);
 
-        IngestResult first = ingest.ingest("orders", request(BODY));
-        IngestResult second = ingest.ingest("orders", request(BODY));
+        IngestResult first = send("orders", request(BODY));
+        IngestResult second = send("orders", request(BODY));
 
         assertThat(second).isEqualTo(new IngestResult.Duplicate(accepted(first)));
         assertThat(countEvents(source)).isEqualTo(1);
@@ -221,8 +234,8 @@ class IngestServiceTests {
         Source source = sourceWith("orders", DedupeMode.BODY_HASH, null);
         byte[] withNewline = "{\"type\": \"order.paid\"}\n".getBytes(StandardCharsets.UTF_8);
 
-        IngestResult first = ingest.ingest("orders", request(BODY));
-        IngestResult second = ingest.ingest("orders", request(withNewline));
+        IngestResult first = send("orders", request(BODY));
+        IngestResult second = send("orders", request(withNewline));
 
         assertThat(accepted(second)).isNotEqualTo(accepted(first));
         assertThat(countEvents(source)).isEqualTo(2);
@@ -233,12 +246,10 @@ class IngestServiceTests {
         Source source = sourceWith("orders", DedupeMode.HEADER, "X-Request-Id");
         byte[] otherBody = "{\"retry\": true}".getBytes(StandardCharsets.UTF_8);
 
-        IngestResult first =
-                ingest.ingest("orders", request(BODY, new Header("X-Request-Id", "req_1")));
+        IngestResult first = send("orders", request(BODY, new Header("X-Request-Id", "req_1")));
         IngestResult second =
-                ingest.ingest("orders", request(otherBody, new Header("x-request-id", "req_1")));
-        IngestResult third =
-                ingest.ingest("orders", request(BODY, new Header("X-Request-Id", "req_2")));
+                send("orders", request(otherBody, new Header("x-request-id", "req_1")));
+        IngestResult third = send("orders", request(BODY, new Header("X-Request-Id", "req_2")));
 
         assertThat(second).isEqualTo(new IngestResult.Duplicate(accepted(first)));
         assertThat(accepted(third)).isNotEqualTo(accepted(first));
@@ -250,8 +261,8 @@ class IngestServiceTests {
     void requestsWithoutTheDedupeHeaderAreAllStored() {
         Source source = sourceWith("orders", DedupeMode.HEADER, "X-Request-Id");
 
-        ingest.ingest("orders", request(BODY));
-        ingest.ingest("orders", request(BODY));
+        send("orders", request(BODY));
+        send("orders", request(BODY));
 
         assertThat(countEvents(source)).isEqualTo(2);
     }
@@ -264,8 +275,8 @@ class IngestServiceTests {
         new Random(7).nextBytes(random);
         Header longId = new Header("X-Request-Id", HexFormat.of().formatHex(random));
 
-        IngestResult first = ingest.ingest("orders", request(BODY, longId));
-        IngestResult second = ingest.ingest("orders", request(BODY, longId));
+        IngestResult first = send("orders", request(BODY, longId));
+        IngestResult second = send("orders", request(BODY, longId));
 
         assertThat(second).isEqualTo(new IngestResult.Duplicate(accepted(first)));
         assertThat(countEvents(source)).isEqualTo(1);
@@ -275,8 +286,8 @@ class IngestServiceTests {
     void sourceThatDoesNotDeduplicateStoresEveryRequest() {
         Source source = data.source("orders");
 
-        ingest.ingest("orders", request(BODY));
-        ingest.ingest("orders", request(BODY));
+        send("orders", request(BODY));
+        send("orders", request(BODY));
 
         assertThat(countEvents(source)).isEqualTo(2);
     }
@@ -285,8 +296,8 @@ class IngestServiceTests {
     void providerIdModeStoresEveryRequestWhenTheVerifierHasNoIds() {
         Source source = sourceWith("orders", DedupeMode.PROVIDER_ID, null);
 
-        ingest.ingest("orders", request(BODY));
-        ingest.ingest("orders", request(BODY));
+        send("orders", request(BODY));
+        send("orders", request(BODY));
 
         assertThat(countEvents(source)).isEqualTo(2);
     }
@@ -296,8 +307,8 @@ class IngestServiceTests {
         Source orders = sourceWith("orders", DedupeMode.BODY_HASH, null);
         Source invoices = sourceWith("invoices", DedupeMode.BODY_HASH, null);
 
-        IngestResult first = ingest.ingest("orders", request(BODY));
-        IngestResult second = ingest.ingest("invoices", request(BODY));
+        IngestResult first = send("orders", request(BODY));
+        IngestResult second = send("invoices", request(BODY));
 
         assertThat(accepted(second)).isNotEqualTo(accepted(first));
         assertThat(countEvents(orders)).isEqualTo(1);
@@ -308,9 +319,8 @@ class IngestServiceTests {
     void rejectedRequestIsNotRememberedAsADuplicate() {
         Source source = hmacSource("orders", DedupeMode.BODY_HASH);
 
-        ingest.ingest("orders", request(BODY, new Header("X-Signature", "00")));
-        IngestResult signed =
-                ingest.ingest("orders", request(BODY, new Header("X-Signature", sign(BODY))));
+        send("orders", request(BODY, new Header("X-Signature", "00")));
+        IngestResult signed = send("orders", request(BODY, new Header("X-Signature", sign(BODY))));
 
         assertThat(signed).isInstanceOf(IngestResult.Accepted.class);
         assertThat(countEvents(source)).isEqualTo(1);
@@ -321,21 +331,14 @@ class IngestServiceTests {
         hmacSource("metrics-check", DedupeMode.BODY_HASH);
         Header signature = new Header("X-Signature", sign(BODY));
 
-        ingest.ingest("metrics-check", request(BODY, signature));
-        ingest.ingest("metrics-check", request(BODY, signature));
-        ingest.ingest("metrics-check", request(BODY, signature));
-        ingest.ingest("metrics-check", request(BODY));
-        ingest.ingest("metrics-unknown", request(BODY));
+        send("metrics-check", request(BODY, signature));
+        send("metrics-check", request(BODY, signature));
+        send("metrics-check", request(BODY, signature));
+        send("metrics-check", request(BODY));
 
         assertThat(received("metrics-check", "accepted")).isEqualTo(1);
         assertThat(received("metrics-check", "duplicate")).isEqualTo(2);
         assertThat(received("metrics-check", "rejected")).isEqualTo(1);
-        assertThat(
-                        meters.find("postfly.events.received")
-                                .tag("source", "metrics-unknown")
-                                .counters())
-                .as("unknown slugs are not counted, so they cannot create endless series")
-                .isEmpty();
     }
 
     @Test
@@ -343,7 +346,7 @@ class IngestServiceTests {
         hmacSource("orders", DedupeMode.NONE);
         String forged = "f".repeat(64);
 
-        ingest.ingest("orders", request(BODY, new Header("X-Signature", forged)));
+        send("orders", request(BODY, new Header("X-Signature", forged)));
 
         assertThat(output.getOut())
                 .contains(
@@ -352,6 +355,11 @@ class IngestServiceTests {
                 .doesNotContain(forged)
                 .doesNotContain(SECRET)
                 .doesNotContain("order.paid");
+    }
+
+    /** Sends a request to the source with this slug, the way the HTTP endpoint does. */
+    private IngestResult send(String slug, ReceivedRequest request) {
+        return ingest.ingest(ingest.findSource(slug).orElseThrow(), request);
     }
 
     private Source hmacSource(String slug, DedupeMode dedupeMode) {

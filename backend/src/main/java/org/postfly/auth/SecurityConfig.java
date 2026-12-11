@@ -14,8 +14,8 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
  *
  * <p>For now this only draws the outer lines: the admin API requires authentication, the health
  * endpoint is public, every other actuator endpoint is closed, and everything else (the static UI
- * and, later, the ingest endpoint) is public. Nothing can sign in yet; users, sessions and API keys
- * arrive with the admin API.
+ * and the ingest endpoint, which checks signatures itself) is public. Nothing can sign in yet;
+ * users, sessions and API keys arrive with the admin API.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
@@ -31,6 +31,9 @@ class SecurityConfig {
                                 .denyAll()
                                 .anyRequest()
                                 .permitAll())
+                // Webhook senders are other servers. They have no CSRF token and need none: there
+                // is no session for a forged request to ride on.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/in/**"))
                 // Answer 401 instead of redirecting to a login page: the callers are API clients.
                 .exceptionHandling(handling ->
                         handling.authenticationEntryPoint(

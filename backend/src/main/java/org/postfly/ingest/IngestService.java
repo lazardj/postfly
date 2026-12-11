@@ -11,6 +11,7 @@ import org.postfly.events.EventRepository;
 import org.postfly.events.NewEvent;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
+import org.postfly.sources.SourceSlug;
 import org.postfly.sources.verify.SignatureVerifier;
 import org.postfly.sources.verify.VerificationResult;
 import org.postfly.sources.verify.VerifierRegistry;
@@ -57,16 +58,23 @@ public class IngestService {
     }
 
     /**
+     * The enabled source with this slug. Callers look the source up first, so a request for an
+     * unknown source can be refused before its body is read.
+     *
      * @param slug the last part of the inbound URL
+     */
+    public Optional<Source> findSource(String slug) {
+        if (!SourceSlug.isValid(slug)) {
+            return Optional.empty();
+        }
+        return sources.findBySlug(slug).filter(Source::enabled);
+    }
+
+    /**
      * @throws org.postfly.crypto.DecryptionException if the source's secret cannot be decrypted.
      *     Nothing is stored then.
      */
-    public IngestResult ingest(String slug, ReceivedRequest request) {
-        Optional<Source> enabledSource = sources.findBySlug(slug).filter(Source::enabled);
-        if (enabledSource.isEmpty()) {
-            return new IngestResult.UnknownSource();
-        }
-        Source source = enabledSource.get();
+    public IngestResult ingest(Source source, ReceivedRequest request) {
         WebhookRequest webhook = new WebhookRequest(request.headers(), request.body());
 
         Optional<SignatureVerifier> verifier = verifiers.find(source.verifier());

@@ -9,12 +9,22 @@ one `NAME=value` per line.
 | `POSTFLY_DATABASE_URL` | `jdbc:postgresql://localhost:5432/postfly` | JDBC URL of the PostgreSQL database. |
 | `POSTFLY_DATABASE_USERNAME` | `postfly` | Database user. |
 | `POSTFLY_DATABASE_PASSWORD` | `postfly` | Database password. |
+| `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
 
 Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself on startup.
 
 The Compose file in `deploy/` sets the database URL and user for you. There,
 `POSTFLY_DATABASE_PASSWORD` is also the password the database container is created with, so
 choose it before the first start.
+
+## Webhook body size
+
+`POSTFLY_INGEST_MAX_BODY_BYTES` limits the body of a webhook request. A request with a larger
+body gets a `413` response and is not stored. The limit counts the bytes of the body only, not
+the headers or the URL.
+
+Postfly stores every body in the database, so raise the limit only as far as your providers
+need. Most providers send bodies far below the default of 1 MiB.
 
 ## Encryption key
 

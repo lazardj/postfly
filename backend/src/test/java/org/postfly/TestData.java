@@ -22,6 +22,7 @@ import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -35,6 +36,7 @@ public class TestData {
     private final EventRepository events;
     private final DeliveryRepository deliveries;
     private final JsonMapper json;
+    private final JdbcClient jdbc;
 
     TestData(
             SourceRepository sources,
@@ -42,7 +44,9 @@ public class TestData {
             ConnectionRepository connections,
             EventRepository events,
             DeliveryRepository deliveries,
-            JsonMapper json) {
+            JsonMapper json,
+            JdbcClient jdbc) {
+        this.jdbc = jdbc;
         this.sources = sources;
         this.destinations = destinations;
         this.connections = connections;
@@ -110,6 +114,14 @@ public class TestData {
                         DeliveryState.PENDING,
                         DeliveryOrigin.INGEST,
                         null));
+    }
+
+    /**
+     * Empties every table. For tests that commit their rows, because they go through the real HTTP
+     * server or use several threads.
+     */
+    public void deleteEverything() {
+        jdbc.sql("TRUNCATE sources, destinations, users, api_keys CASCADE").update();
     }
 
     public JsonNode json(String text) {

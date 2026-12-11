@@ -4,6 +4,15 @@ spring:
   threads:
     virtual:
       enabled: true
+  mvc:
+    formcontent:
+      filter:
+        # Off, so that nothing parses a form body before the ingest endpoint reads its bytes.
+        enabled: false
+  servlet:
+    multipart:
+      # Off for the same reason: a multipart webhook is stored as the bytes that were sent.
+      enabled: false
   datasource:
     # The defaults point at a local development database. Set the variables in a deployment.
     url: ${POSTFLY_DATABASE_URL:jdbc:postgresql://localhost:5432/postfly}
@@ -14,6 +23,9 @@ postfly:
   # The Base64 form of 32 random bytes (`openssl rand -base64 32`). Postfly encrypts the secrets
   # it stores with this key. Required: the application does not start without it.
   encryption-key: ${POSTFLY_ENCRYPTION_KEY:}
+  ingest:
+    # The largest webhook body that is accepted, in bytes. Larger requests get a 413 response.
+    max-body-bytes: ${POSTFLY_INGEST_MAX_BODY_BYTES:1048576}
 
 management:
   endpoints:

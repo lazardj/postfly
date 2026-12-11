@@ -72,9 +72,19 @@ class StaticUiTests {
                 .contains("fixture: not found page");
     }
 
+    /** The ingest endpoint takes no GET. A browser that opens an ingest URL gets no UI page. */
     @ParameterizedTest
     @ValueSource(strings = {"/in/leak", "/in/leak.html", "/in/does-not-exist"})
-    void ingestPathsNeverReachTheUi(String url) {
+    void ingestUrlsNeverReachTheUi(String url) {
+        assertThat(mvc.get().uri(url))
+                .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
+                .bodyText()
+                .doesNotContain("fixture");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/in", "/in/", "/in/deep/leak", "/in/deep/leak.html", "/in/a/b/c"})
+    void otherPathsUnderTheIngestPrefixNeverReachTheUi(String url) {
         assertThat(mvc.get().uri(url))
                 .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyText()

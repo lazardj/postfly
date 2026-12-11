@@ -21,7 +21,4 @@ public sealed interface IngestResult {
      * @param reason why, for the log. Not for the sender of the request.
      */
     record Rejected(String reason) implements IngestResult {}
-
-    /** No enabled source has this slug. */
-    record UnknownSource() implements IngestResult {}
 }
