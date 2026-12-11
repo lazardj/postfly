@@ -1,0 +1,10 @@
+# Git history and everything a build regenerates. The Dockerfile builds from source.
+.git
+**/node_modules
+**/.next
+**/.turbo
+**/out
+**/target
+
+# A local copy of the web export; the image gets a fresh one from the web build stage.
+backend/src/main/resources/static

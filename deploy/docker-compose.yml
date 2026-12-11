@@ -1,0 +1,50 @@
+# Postfly with its PostgreSQL database.
+#
+#   docker compose -f deploy/docker-compose.yml up
+#
+# Then open http://localhost:8080.
+#
+# The database is reachable only from the Postfly container. Its password defaults to
+# "postfly"; set POSTFLY_DATABASE_PASSWORD before the first start to choose another.
+name: postfly
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postfly
+      POSTGRES_USER: postfly
+      POSTGRES_PASSWORD: ${POSTFLY_DATABASE_PASSWORD:-postfly}
+    volumes:
+      # PostgreSQL 18 keeps its data in a versioned folder below this path.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP on purpose: during first-time setup the server listens on a socket only.
+      test: ["CMD-SHELL", "pg_isready --host localhost --username postfly --dbname postfly"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  postfly:
+    build:
+      context: ..
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTFLY_DATABASE_URL: jdbc:postgresql://postgres:5432/postfly
+      POSTFLY_DATABASE_USERNAME: postfly
+      POSTFLY_DATABASE_PASSWORD: ${POSTFLY_DATABASE_PASSWORD:-postfly}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+volumes:
+  postgres-data:
