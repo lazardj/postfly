@@ -1,19 +1,28 @@
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 
+import { Logo } from "@/components/logo"
+import { ThemeToggle } from "@/components/theme-toggle"
+
+// Placeholder until the admin UI exists. Its only job is to show that the theme works.
 export default function Page() {
   return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
+    <div className="flex min-h-svh flex-col">
+      <header className="flex h-14 items-center justify-between border-b px-6">
+        <Logo />
+        <ThemeToggle />
+      </header>
+      <main className="flex max-w-md flex-col items-start gap-4 p-6 text-sm">
+        <div className="flex items-center gap-2">
+          <h1 className="text-base font-medium">Webhook gateway</h1>
+          <Badge variant="secondary">Placeholder</Badge>
         </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
-        </div>
-      </div>
+        <p className="text-muted-foreground">
+          The admin UI is not built yet. This page shows that the theme works: the logo, a primary
+          button and a badge, in light and dark.
+        </p>
+        <Button>Primary button</Button>
+      </main>
     </div>
   )
 }

@@ -50,73 +50,83 @@
     --font-sans: var(--font-sans);
 }
 
+/*
+ * Postfly theme. Neutrals are Tailwind's stone, each written as Tailwind's own oklch for the
+ * step named in its comment. The brand color is the orange of the bird's body in the logo
+ * (#F97316), the same in both themes, with stone-950 text on top of it (7:1).
+ *
+ * That orange is only 2.8:1 on white: use it for fills, never for text on a light background.
+ *
+ * Charts: chart-1 is the brand orange, chart-2 to chart-4 are other hues, and chart-5 is the
+ * neutral for "other". Because of the 2.8:1, label charts or offer a table.
+ */
 :root {
     --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
+    --foreground: oklch(0.147 0.004 49.25); /* stone-950 */
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
+    --card-foreground: oklch(0.147 0.004 49.25); /* stone-950 */
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.553 0.195 38.402);
-    --primary-foreground: oklch(0.98 0.016 73.684);
-    --secondary: oklch(0.967 0.001 286.375);
-    --secondary-foreground: oklch(0.21 0.006 285.885);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.147 0.004 49.25); /* stone-950 */
+    --primary: #F97316; /* logo orange */
+    --primary-foreground: oklch(0.147 0.004 49.25); /* stone-950 */
+    --secondary: oklch(0.97 0.001 106.424); /* stone-100 */
+    --secondary-foreground: oklch(0.216 0.006 56.043); /* stone-900 */
+    --muted: oklch(0.97 0.001 106.424); /* stone-100 */
+    --muted-foreground: oklch(0.553 0.013 58.071); /* stone-500 */
+    --accent: oklch(0.97 0.001 106.424); /* stone-100 */
+    --accent-foreground: oklch(0.216 0.006 56.043); /* stone-900 */
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
-    --chart-1: oklch(0.837 0.128 66.29);
-    --chart-2: oklch(0.705 0.213 47.604);
-    --chart-3: oklch(0.646 0.222 41.116);
-    --chart-4: oklch(0.553 0.195 38.402);
-    --chart-5: oklch(0.47 0.157 37.304);
+    --border: oklch(0.923 0.003 48.717); /* stone-200 */
+    --input: oklch(0.923 0.003 48.717); /* stone-200 */
+    --ring: #F97316; /* logo orange */
+    --chart-1: #F97316; /* logo orange */
+    --chart-2: oklch(0.546 0.245 262.881); /* blue-600 */
+    --chart-3: oklch(0.6 0.118 184.704); /* teal-600 */
+    --chart-4: oklch(0.432 0.232 292.759); /* violet-800 */
+    --chart-5: oklch(0.553 0.013 58.071); /* stone-500 */
     --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.646 0.222 41.116);
-    --sidebar-primary-foreground: oklch(0.98 0.016 73.684);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --sidebar: oklch(0.985 0.001 106.423); /* stone-50 */
+    --sidebar-foreground: oklch(0.147 0.004 49.25); /* stone-950 */
+    --sidebar-primary: #F97316; /* logo orange */
+    --sidebar-primary-foreground: oklch(0.147 0.004 49.25); /* stone-950 */
+    --sidebar-accent: oklch(0.97 0.001 106.424); /* stone-100 */
+    --sidebar-accent-foreground: oklch(0.216 0.006 56.043); /* stone-900 */
+    --sidebar-border: oklch(0.923 0.003 48.717); /* stone-200 */
+    --sidebar-ring: #F97316; /* logo orange */
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.47 0.157 37.304);
-    --primary-foreground: oklch(0.98 0.016 73.684);
-    --secondary: oklch(0.274 0.006 286.033);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
+    --background: oklch(0.147 0.004 49.25); /* stone-950 */
+    --foreground: oklch(0.985 0.001 106.423); /* stone-50 */
+    --card: oklch(0.216 0.006 56.043); /* stone-900 */
+    --card-foreground: oklch(0.985 0.001 106.423); /* stone-50 */
+    --popover: oklch(0.216 0.006 56.043); /* stone-900 */
+    --popover-foreground: oklch(0.985 0.001 106.423); /* stone-50 */
+    --primary: #F97316; /* logo orange */
+    --primary-foreground: oklch(0.147 0.004 49.25); /* stone-950 */
+    --secondary: oklch(0.268 0.007 34.298); /* stone-800 */
+    --secondary-foreground: oklch(0.985 0.001 106.423); /* stone-50 */
+    --muted: oklch(0.268 0.007 34.298); /* stone-800 */
+    --muted-foreground: oklch(0.709 0.01 56.259); /* stone-400 */
+    --accent: oklch(0.268 0.007 34.298); /* stone-800 */
+    --accent-foreground: oklch(0.985 0.001 106.423); /* stone-50 */
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.837 0.128 66.29);
-    --chart-2: oklch(0.705 0.213 47.604);
-    --chart-3: oklch(0.646 0.222 41.116);
-    --chart-4: oklch(0.553 0.195 38.402);
-    --chart-5: oklch(0.47 0.157 37.304);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.705 0.213 47.604);
-    --sidebar-primary-foreground: oklch(0.98 0.016 73.684);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --ring: #F97316; /* logo orange */
+    --chart-1: #F97316; /* logo orange */
+    --chart-2: oklch(0.546 0.245 262.881); /* blue-600 */
+    --chart-3: oklch(0.6 0.118 184.704); /* teal-600 */
+    --chart-4: oklch(0.702 0.183 293.541); /* violet-400 */
+    --chart-5: oklch(0.709 0.01 56.259); /* stone-400 */
+    --sidebar: oklch(0.216 0.006 56.043); /* stone-900 */
+    --sidebar-foreground: oklch(0.985 0.001 106.423); /* stone-50 */
+    --sidebar-primary: #F97316; /* logo orange */
+    --sidebar-primary-foreground: oklch(0.147 0.004 49.25); /* stone-950 */
+    --sidebar-accent: oklch(0.268 0.007 34.298); /* stone-800 */
+    --sidebar-accent-foreground: oklch(0.985 0.001 106.423); /* stone-50 */
     --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --sidebar-ring: #F97316; /* logo orange */
 }
 
 @layer base {
