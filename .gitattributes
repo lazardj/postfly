@@ -1,0 +1,2 @@
+# Signature test fixtures are compared byte for byte, so Git must not change their line endings.
+backend/src/test/resources/fixtures/** -text

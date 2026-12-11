@@ -24,7 +24,8 @@ body gets a `413` response and is not stored. The limit counts the bytes of the 
 the headers or the URL.
 
 Postfly stores every body in the database, so raise the limit only as far as your providers
-need. Most providers send bodies far below the default of 1 MiB.
+need. Most webhooks are far below the default of 1 MiB, but a provider may send more: GitHub,
+for example, sends payloads of up to 25 MB.
 
 ## Encryption key
 

@@ -2,6 +2,8 @@ package org.postfly.sources.verify;
 
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Optional;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -33,6 +35,15 @@ public final class Hmac {
             return mac.doFinal();
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(algorithm.jcaName + " is not available", e);
+        }
+    }
+
+    /** The bytes that a signature written in hex stands for, or empty if the text is not hex. */
+    public static Optional<byte[]> parseHex(String text) {
+        try {
+            return Optional.of(HexFormat.of().parseHex(text));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
         }
     }
 

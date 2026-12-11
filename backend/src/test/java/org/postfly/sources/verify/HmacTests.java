@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class HmacTests {
 
@@ -28,6 +30,19 @@ class HmacTests {
 
         assertThat(Hmac.compute(Hmac.Algorithm.SHA256, KEY, timestamp, dot, body))
                 .isEqualTo(Hmac.compute(Hmac.Algorithm.SHA256, KEY, whole));
+    }
+
+    @Test
+    void parsesHexInEitherCase() {
+        assertThat(Hmac.parseHex("00ff7a")).contains(new byte[] {0, (byte) 0xff, 0x7a});
+        assertThat(Hmac.parseHex("00FF7A")).contains(new byte[] {0, (byte) 0xff, 0x7a});
+        assertThat(Hmac.parseHex("")).contains(new byte[0]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "00f", "zz", "00 ff", "0x00", "sha256=00"})
+    void textThatIsNotHexHasNoBytes(String text) {
+        assertThat(Hmac.parseHex(text)).isEmpty();
     }
 
     @Test
