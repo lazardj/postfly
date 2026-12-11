@@ -1,22 +1,113 @@
 # Postfly
 
+Postfly is an open source, self-hosted webhook gateway. It receives webhooks on stable URLs,
+verifies provider signatures, stores every request before acknowledging it, routes each event to
+one or more destinations, delivers with retries, and lets users inspect and replay everything
+from a web UI. It is receiving-first: sending webhooks to third parties is out of scope.
+
+Deployment is one app container plus PostgreSQL. Protect that in every decision.
+
+## Layout
+
+- `backend/`: the Spring Boot app (Java 25, Maven, PostgreSQL 18). Code is packaged by feature
+  under `org.postfly`, not by layer. It is not a pnpm workspace and has no `package.json`.
+- `apps/web/`: the Next.js app. It is built as a static export and served by Spring Boot from
+  the same origin. It has its own `AGENTS.md` with the Next.js rules; read it before changing
+  the web app.
+- `packages/ui/`: shared shadcn/ui components and the theme CSS, imported as `@workspace/ui/...`.
+- `packages/eslint-config/`, `packages/typescript-config/`: shared tooling config.
+- `brand/`: the source logo files. `deploy/`: the Docker Compose file. The root `Dockerfile`
+  builds the web app, embeds it in the backend jar and produces one image.
+
+Keep the names the shadcn CLI generated (`apps/web`, `packages/ui`, the config packages, the
+`@workspace/*` scope).
+
+## Commands
+
+Backend, run in `backend/` with JDK 25. The tests need Docker, because they start PostgreSQL in a
+container.
+
+- `./mvnw verify`: compile, run the tests and check the formatting.
+- `./mvnw spotless:apply`: format the Java code.
+- `./mvnw spring-boot:run`: start the app on port 8080. It expects PostgreSQL on
+  `localhost:5432` (see the README).
+- `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container.
+
+Web, run at the repository root. The pnpm version is pinned in `package.json`.
+
+- `pnpm install`: install dependencies.
+- `pnpm dev`: start the web app on port 3000. It proxies `/api` to the backend on port 8080.
+- `pnpm format`: format with Prettier. `pnpm format:check` only checks.
+- `pnpm exec turbo run lint typecheck build`: what CI runs. Lint fails on warnings.
+
+Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
+
+## Conventions
+
+- **Small, focused changes.** One feature or one phase of work per pull request, in small
+  commits with clear messages. Commit messages follow Conventional Commits
+  (`feat(backend): ...`, `fix(web): ...`) and carry a DCO sign-off (`git commit -s`).
+- **Tests are first-class.** Every behavior that a change promises has a test. Use
+  Testcontainers for anything that touches the database. Don't mock the database in
+  integration tests.
+- **The ingest path stays minimal.** No outbound calls, no parsing beyond what verification and
+  deduplication need, one transaction.
+- **Never lose the raw body.** Store and forward the exact bytes. Never re-serialize JSON before
+  verifying or forwarding it.
+- **Security defaults.** Constant-time signature comparison, encrypted secrets, no secrets or
+  request bodies in logs, and an SSRF guard on every delivery attempt.
+- **No new infrastructure.** No Redis, Kafka, RabbitMQ or separate frontend server. If something
+  seems to need one, stop and ask.
+- **Scope discipline.** If a feature is in the out-of-scope list below, don't build it, even
+  partially. Propose it in the pull request description instead.
+- Use `java.time` and UTC everywhere. Store timestamps as `timestamptz`.
+- Public API names and JSON fields are `camelCase`. Database columns are `snake_case`.
+- Update the docs in the same pull request as the behavior change.
+- When unsure about a provider's signature format, a library version or an API, check the
+  current official documentation instead of guessing. Use the latest stable versions.
+
+### Web
+
+- Add shadcn components with the CLI, run from `apps/web` (`pnpm dlx shadcn@latest add badge`),
+  never by copying from the website. Run `pnpm format` afterwards.
+- Shared primitives live in `packages/ui`. Change a generated component only when there is a
+  reason, and say why in the pull request.
+- No other component or CSS framework (no MUI, Chakra, Bootstrap or styled-components).
+- No server-only Next.js features: route handlers, server actions, middleware, ISR or dynamic
+  route segments. The app must stay a static export, so use query parameters
+  (`/events/view?id=...`) where a dynamic segment would otherwise go.
+- Declare every environment variable the web app reads in `turbo.json`. Turborepo does not pass
+  undeclared variables to tasks.
+
+### Brand
+
+- Use the logo files in `brand/` as they are. Don't redraw, recolor or re-typeset the logo.
+- No hard-coded hex colors in components. Use the theme tokens from
+  `packages/ui/src/styles/globals.css` or Tailwind's `orange` and `stone` classes.
+- Orange fills use the `primary` token with dark text on top. Orange text and links use
+  `text-orange-700 dark:text-orange-400`, because the primary orange is too light for text on
+  a white background.
+
 ## Code style
 
 - **Maximum 100 characters per line** in every hand-written file: code, config and Markdown.
 - Prettier enforces this in the web workspace (`printWidth: 100` in `.prettierrc`). Run
-  `pnpm format` before committing, and after adding shadcn components with the CLI.
+  `pnpm format` before committing.
 - Spotless enforces it for Java in `backend/` (google-java-format, AOSP style: 4-space indent).
   `./mvnw verify` fails on unformatted code; `./mvnw spotless:apply` fixes it.
 - Exceptions: lines that cannot be broken (URLs, long Tailwind class strings, Markdown table
   rows) and generated or tool-managed content (lockfiles, generated API clients, the Next.js
-  block below).
+  block in `apps/web/AGENTS.md`).
 
-<!-- BEGIN:nextjs-agent-rules -->
+## Out of scope for v0.1
 
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+- Multi-tenancy, teams, roles beyond admin, SSO
+- Sending webhooks to third parties (an outbound webhook platform)
+- Payload transformations (JavaScript, JSONata)
+- Rate limiting per destination beyond the concurrency cap, circuit breakers
+- Alerting (email, Slack)
+- A local CLI tunnel (`postfly listen`)
+- Object storage for large payloads, full-text body search
+- Verification challenge handlers (for example Slack `url_verification`, Meta `hub.challenge`)
+- Providers beyond GitHub, Stripe and generic HMAC
+- Horizontal scaling guarantees beyond "multiple instances can share one database safely"
