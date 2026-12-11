@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: postfly
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    # The defaults point at a local development database. Set the variables in a deployment.
+    url: ${POSTFLY_DATABASE_URL:jdbc:postgresql://localhost:5432/postfly}
+    username: ${POSTFLY_DATABASE_USERNAME:postfly}
+    password: ${POSTFLY_DATABASE_PASSWORD:postfly}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

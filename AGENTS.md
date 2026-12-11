@@ -5,6 +5,8 @@
 - **Maximum 100 characters per line** in every hand-written file: code, config and Markdown.
 - Prettier enforces this in the web workspace (`printWidth: 100` in `.prettierrc`). Run
   `pnpm format` before committing, and after adding shadcn components with the CLI.
+- Spotless enforces it for Java in `backend/` (google-java-format, AOSP style: 4-space indent).
+  `./mvnw verify` fails on unformatted code; `./mvnw spotless:apply` fixes it.
 - Exceptions: lines that cannot be broken (URLs, long Tailwind class strings, Markdown table
   rows) and generated or tool-managed content (lockfiles, generated API clients, the Next.js
   block below).
