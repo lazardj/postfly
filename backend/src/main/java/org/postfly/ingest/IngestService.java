@@ -1,0 +1,129 @@
+package org.postfly.ingest;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Meter.MeterProvider;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.util.Optional;
+import java.util.UUID;
+import org.postfly.crypto.SecretCipher;
+import org.postfly.events.Event;
+import org.postfly.events.EventRepository;
+import org.postfly.events.NewEvent;
+import org.postfly.sources.Source;
+import org.postfly.sources.SourceRepository;
+import org.postfly.sources.verify.SignatureVerifier;
+import org.postfly.sources.verify.VerificationResult;
+import org.postfly.sources.verify.VerifierRegistry;
+import org.postfly.sources.verify.WebhookRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Takes in a webhook: finds the source, checks the signature and stores the event.
+ *
+ * <p>This is the path every webhook goes through, so it stays small. It makes no network calls and
+ * parses nothing beyond what verification and deduplication need.
+ */
+@Service
+public class IngestService {
+
+    private static final Logger log = LoggerFactory.getLogger(IngestService.class);
+
+    private final SourceRepository sources;
+    private final VerifierRegistry verifiers;
+    private final SecretCipher cipher;
+    private final EventRepository events;
+    private final TransactionTemplate transaction;
+    private final MeterProvider<Counter> received;
+
+    IngestService(
+            SourceRepository sources,
+            VerifierRegistry verifiers,
+            SecretCipher cipher,
+            EventRepository events,
+            TransactionTemplate transaction,
+            MeterRegistry meters) {
+        this.sources = sources;
+        this.verifiers = verifiers;
+        this.cipher = cipher;
+        this.events = events;
+        this.transaction = transaction;
+        this.received =
+                Counter.builder("postfly.events.received")
+                        .description("Webhooks received, by source and by what became of them")
+                        .withRegistry(meters);
+    }
+
+    /**
+     * @param slug the last part of the inbound URL
+     * @throws org.postfly.crypto.DecryptionException if the source's secret cannot be decrypted.
+     *     Nothing is stored then.
+     */
+    public IngestResult ingest(String slug, ReceivedRequest request) {
+        Optional<Source> enabledSource = sources.findBySlug(slug).filter(Source::enabled);
+        if (enabledSource.isEmpty()) {
+            return new IngestResult.UnknownSource();
+        }
+        Source source = enabledSource.get();
+        WebhookRequest webhook = new WebhookRequest(request.headers(), request.body());
+
+        Optional<SignatureVerifier> verifier = verifiers.find(source.verifier());
+        if (verifier.isEmpty()) {
+            return reject(source, "The source uses an unknown verifier: " + source.verifier());
+        }
+        VerificationResult verification =
+                verifier.get().verify(webhook, secretOf(source), source.verifierConfig());
+        if (!verification.accepted()) {
+            return reject(source, verification.reason());
+        }
+
+        NewEvent event =
+                new NewEvent(
+                        source.id(),
+                        DedupeKeys.compute(source, verifier.get(), webhook),
+                        request.method(),
+                        request.path(),
+                        request.query(),
+                        request.headers(),
+                        request.body(),
+                        request.contentType(),
+                        verification.isVerified());
+        IngestResult result = transaction.execute(status -> store(event));
+        count(source, result instanceof IngestResult.Accepted ? "accepted" : "duplicate");
+        return result;
+    }
+
+    /** Runs in one transaction. Routing the event to its connections will happen here too. */
+    private IngestResult store(NewEvent event) {
+        // A second try covers the rare case that the first event with this key was deleted
+        // between the insert that found it and the lookup of its id.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Optional<Event> stored = events.insert(event);
+            if (stored.isPresent()) {
+                return new IngestResult.Accepted(stored.get().id());
+            }
+            Optional<UUID> original = events.findIdByDedupeKey(event.sourceId(), event.dedupeKey());
+            if (original.isPresent()) {
+                return new IngestResult.Duplicate(original.get());
+            }
+        }
+        throw new IllegalStateException("The event could be neither stored nor found");
+    }
+
+    private IngestResult reject(Source source, String reason) {
+        // The reason comes from the verifier and the source's settings, never from the request.
+        log.info("Rejected a webhook for source {}: {}", source.slug(), reason);
+        count(source, "rejected");
+        return new IngestResult.Rejected(reason);
+    }
+
+    private byte[] secretOf(Source source) {
+        return source.secret() == null ? null : cipher.decrypt(source.secret());
+    }
+
+    private void count(Source source, String result) {
+        received.withTags("source", source.slug(), "result", result).increment();
+    }
+}
