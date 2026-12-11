@@ -31,10 +31,15 @@ You need Docker.
 ```sh
 git clone https://github.com/lazardj/postfly.git
 cd postfly
+echo "POSTFLY_ENCRYPTION_KEY=$(openssl rand -base64 32)" > deploy/.env
 docker compose -f deploy/docker-compose.yml up --build
 ```
 
 Then open <http://localhost:8080>. The health check is at `/actuator/health`.
+
+The third command creates the key that Postfly encrypts stored secrets with. Keep `deploy/.env`:
+without the key those secrets cannot be read. All settings are in
+[docs/configuration.md](docs/configuration.md).
 
 ## Development
 
@@ -51,18 +56,21 @@ docker run --name postfly-dev-db --detach --publish 5432:5432 \
   postgres:18
 ```
 
-Then start the backend:
+Then start the backend with an encryption key:
 
 ```sh
 cd backend
+export POSTFLY_ENCRYPTION_KEY=$(openssl rand -base64 32)
 ./mvnw spring-boot:run
 ```
 
-To use another database, set `POSTFLY_DATABASE_URL` (a JDBC URL), `POSTFLY_DATABASE_USERNAME`
-and `POSTFLY_DATABASE_PASSWORD`.
+Use the same key for as long as you keep the database, for example by putting the `export` line
+with a fixed value in your shell profile. To use another database, set `POSTFLY_DATABASE_URL`
+(a JDBC URL), `POSTFLY_DATABASE_USERNAME` and `POSTFLY_DATABASE_PASSWORD`.
 
-To skip the database step, run `./mvnw spring-boot:test-run` instead. It starts the backend with
-its own PostgreSQL container and throws the data away when it stops.
+To skip both the database and the key, run `./mvnw spring-boot:test-run` instead. It starts the
+backend with its own PostgreSQL container and a fixed test key, and throws the data away when it
+stops.
 
 ### Web app
 
@@ -83,6 +91,8 @@ pnpm build
 cd backend
 SPRING_WEB_RESOURCES_STATIC_LOCATIONS=file:../apps/web/out/ ./mvnw spring-boot:run
 ```
+
+This needs `POSTFLY_ENCRYPTION_KEY` and the database too, as above.
 
 ### Checks
 

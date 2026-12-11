@@ -1,0 +1,5 @@
+# Settings for tests and for `./mvnw spring-boot:test-run`. Spring Boot reads this file on top
+# of the main application.yml. It is on the test classpath only and is never packaged.
+postfly:
+  # A fixed, public key ("postfly-test-key-not-for-prod!!!"). Never use it for real data.
+  encryption-key: cG9zdGZseS10ZXN0LWtleS1ub3QtZm9yLXByb2QhISE=

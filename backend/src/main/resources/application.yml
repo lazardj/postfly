@@ -10,6 +10,11 @@ spring:
     username: ${POSTFLY_DATABASE_USERNAME:postfly}
     password: ${POSTFLY_DATABASE_PASSWORD:postfly}
 
+postfly:
+  # The Base64 form of 32 random bytes (`openssl rand -base64 32`). Postfly encrypts the secrets
+  # it stores with this key. Required: the application does not start without it.
+  encryption-key: ${POSTFLY_ENCRYPTION_KEY:}
+
 management:
   endpoints:
     web:

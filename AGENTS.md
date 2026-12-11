@@ -30,8 +30,9 @@ container.
 - `./mvnw verify`: compile, run the tests and check the formatting.
 - `./mvnw spotless:apply`: format the Java code.
 - `./mvnw spring-boot:run`: start the app on port 8080. It expects PostgreSQL on
-  `localhost:5432` (see the README).
-- `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container.
+  `localhost:5432` and `POSTFLY_ENCRYPTION_KEY` in the environment (see the README).
+- `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container and a
+  fixed test key.
 
 Web, run at the repository root. The pnpm version is pinned in `package.json`.
 
@@ -62,7 +63,8 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   partially. Propose it in the pull request description instead.
 - Use `java.time` and UTC everywhere. Store timestamps as `timestamptz`.
 - Public API names and JSON fields are `camelCase`. Database columns are `snake_case`.
-- Update the docs in the same pull request as the behavior change.
+- Update the docs in the same pull request as the behavior change. Every setting is listed in
+  `docs/configuration.md`.
 - When unsure about a provider's signature format, a library version or an API, check the
   current official documentation instead of guessing. Use the latest stable versions.
 
