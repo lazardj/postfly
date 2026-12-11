@@ -52,3 +52,6 @@ postfly-brand.zip
 target/
 .idea/
 *.iml
+
+# the web export, copied in when the Docker image is built
+backend/src/main/resources/static/
