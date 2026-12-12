@@ -62,15 +62,20 @@ public class AttemptRecorder {
                 result instanceof AttemptResult.Failure failure
                         ? storable(failure.error(), ERROR_CHARS)
                         : null;
-        NewDeliveryAttempt attempt = attempt(claimed, result, status, error);
         return transaction.execute(tx -> {
             // The delivery first: changing it also keeps it from being deleted before
             // the attempt is stored.
             boolean changed = finish(claimed, outcome, status, error);
-            if (!changed && !deliveries.lockIfPresent(claimed.id())) {
+            if (!changed && !deliveries.lockIfPresent(claimed.getId())) {
                 return Recording.DELIVERY_GONE;
             }
-            attempts.insert(attempt);
+            // The attempt points at the delivery by a reference, which is only its id. Given
+            // the claimed delivery itself, which this transaction has not read, Hibernate would
+            // read it from the database first to see whether it exists.
+            Delivery delivery = deliveries.getReferenceById(claimed.getId());
+            int attemptNumber = claimed.getAttemptCount();
+            // Written at once, so that a failure shows here and not when the transaction ends.
+            attempts.saveAndFlush(attempt(delivery, attemptNumber, result, status, error));
             return changed ? Recording.STORED : Recording.CLAIM_LOST;
         });
     }
@@ -82,37 +87,39 @@ public class AttemptRecorder {
                 if (status == null) {
                     throw new IllegalArgumentException("A delivery succeeds with an answer only");
                 }
-                yield deliveries.succeed(claimed.id(), claimed.attemptCount(), status);
+                yield deliveries.succeed(claimed.getId(), claimed.getAttemptCount(), status);
             }
             case DeliveryOutcome.Retry retry ->
                     deliveries.retryLater(
-                            claimed.id(), claimed.attemptCount(), status, error, retry.delay());
+                            claimed.getId(),
+                            claimed.getAttemptCount(),
+                            status,
+                            error,
+                            retry.delay());
             case DeliveryOutcome.Failed failed ->
-                    deliveries.fail(claimed.id(), claimed.attemptCount(), status, error);
+                    deliveries.fail(claimed.getId(), claimed.getAttemptCount(), status, error);
         };
     }
 
-    private static NewDeliveryAttempt attempt(
-            Delivery claimed, AttemptResult result, Integer status, String error) {
+    private static DeliveryAttempt attempt(
+            Delivery delivery,
+            int attemptNumber,
+            AttemptResult result,
+            Integer status,
+            String error) {
         return switch (result) {
             case AttemptResult.Response response ->
-                    new NewDeliveryAttempt(
-                            claimed.id(),
-                            claimed.attemptCount(),
+                    new DeliveryAttempt(
+                            delivery,
+                            attemptNumber,
                             status,
                             response.durationMs(),
                             storable(response.headers()),
                             storable(response.bodySnippet(), SNIPPET_CHARS),
                             null);
             case AttemptResult.Failure failure ->
-                    new NewDeliveryAttempt(
-                            claimed.id(),
-                            claimed.attemptCount(),
-                            null,
-                            failure.durationMs(),
-                            null,
-                            null,
-                            error);
+                    new DeliveryAttempt(
+                            delivery, attemptNumber, null, failure.durationMs(), null, null, error);
         };
     }
 

@@ -1,7 +1,6 @@
 package org.postfly.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -72,7 +71,7 @@ class ConnectionLockTests {
                         Future<Integer> started =
                                 otherSession.submit(
                                         () -> connections.deleteWithId(connection.getId()));
-                        awaitThatItWaits(started);
+                        data.awaitThatItWaits(started);
                         // The connection is still there, so this cannot fail.
                         data.delivery(event, connection);
                         return started;
@@ -83,7 +82,7 @@ class ConnectionLockTests {
                     .isEqualTo(1);
         }
         assertThat(connections.findById(connection.getId())).isEmpty();
-        assertThat(deliveries.findByEventId(event.getId()))
+        assertThat(deliveries.findByEventIdOrderById(event.getId()))
                 .as("the delivery goes with its connection")
                 .isEmpty();
     }
@@ -138,30 +137,5 @@ class ConnectionLockTests {
                     .isEmpty();
         }
         assertThat(connections.findById(id)).isEmpty();
-    }
-
-    /** Returns once the other session is waiting for a row that this transaction holds. */
-    private void awaitThatItWaits(Future<?> otherSession) {
-        long deadline = System.nanoTime() + PATIENCE.toNanos();
-        while (sessionsWaitingForALock() == 0) {
-            if (otherSession.isDone()) {
-                fail("The connection was deleted while an event was being routed through it");
-            }
-            if (System.nanoTime() > deadline) {
-                fail("The deletion neither finished nor waited");
-            }
-            Thread.onSpinWait();
-        }
-    }
-
-    /**
-     * How many sessions wait for a lock right now. This reads pg_locks, which is always current.
-     * pg_stat_activity is not: inside a transaction, PostgreSQL keeps showing the copy it made when
-     * the transaction first looked, so a wait that starts later never shows up there.
-     */
-    private long sessionsWaitingForALock() {
-        return jdbc.sql("SELECT count(*) FROM pg_locks WHERE NOT granted")
-                .query(Long.class)
-                .single();
     }
 }

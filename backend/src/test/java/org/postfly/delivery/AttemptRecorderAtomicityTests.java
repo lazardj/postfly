@@ -3,8 +3,12 @@ package org.postfly.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.postfly.IntegrationTest;
@@ -32,6 +36,8 @@ class AttemptRecorderAtomicityTests {
 
     @Autowired private JdbcClient jdbc;
 
+    @Autowired private EntityManagerFactory entityManagerFactory;
+
     @AfterEach
     void cleanUp() {
         data.deleteEverything();
@@ -48,14 +54,39 @@ class AttemptRecorderAtomicityTests {
                         new DeliveryOutcome.Succeeded());
 
         assertThat(recording).isEqualTo(Recording.STORED);
-        assertThat(attempts.findByDeliveryId(claimed.id())).hasSize(1);
-        assertThat(deliveries.findById(claimed.id()).orElseThrow().state())
+        assertThat(attempts.findByDeliveryId(claimed.getId())).hasSize(1);
+        assertThat(deliveries.findById(claimed.getId()).orElseThrow().getState())
                 .isEqualTo(DeliveryState.SUCCEEDED);
+    }
+
+    /**
+     * A worker records every attempt it makes, so what recording costs is paid for every delivery.
+     * It is two statements: the new state of the delivery, and the attempt.
+     */
+    @Test
+    void recordingTakesTwoStatements() {
+        Delivery claimed = claimedDelivery();
+        Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+
+            recorder.record(
+                    claimed,
+                    new AttemptResult.Response(200, List.of(), "ok", 9),
+                    new DeliveryOutcome.Succeeded());
+
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 
     @Test
     void deliveryStaysClaimedWhenTheAttemptCannotBeStored() {
         Delivery claimed = claimedDelivery();
+        Map<String, Object> inFlight = data.deliveryRow(claimed.getId());
+        assertThat(inFlight).containsEntry("state", "IN_FLIGHT");
 
         refuseAttempts();
         try {
@@ -69,10 +100,10 @@ class AttemptRecorderAtomicityTests {
             acceptAttemptsAgain();
         }
 
-        assertThat(attempts.findByDeliveryId(claimed.id())).isEmpty();
-        assertThat(deliveries.findById(claimed.id()))
+        assertThat(attempts.findByDeliveryId(claimed.getId())).isEmpty();
+        assertThat(data.deliveryRow(claimed.getId()))
                 .as("still in flight, so that it is sent again once the claim runs out")
-                .contains(claimed);
+                .isEqualTo(inFlight);
     }
 
     private Delivery claimedDelivery() {

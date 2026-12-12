@@ -30,6 +30,23 @@ class DeliveryEnumTests {
         assertThat(DeliveryOrigin.fromDbValue(origin.dbValue())).isEqualTo(origin);
     }
 
+    @ParameterizedTest
+    @EnumSource(DeliveryOrigin.class)
+    void converterStoresAnOriginAsItsDatabaseValueAndReadsItBack(DeliveryOrigin origin) {
+        DeliveryOriginConverter converter = new DeliveryOriginConverter();
+
+        assertThat(converter.convertToDatabaseColumn(origin)).isEqualTo(origin.dbValue());
+        assertThat(converter.convertToEntityAttribute(origin.dbValue())).isEqualTo(origin);
+    }
+
+    @Test
+    void converterLeavesAMissingOriginMissing() {
+        DeliveryOriginConverter converter = new DeliveryOriginConverter();
+
+        assertThat(converter.convertToDatabaseColumn(null)).isNull();
+        assertThat(converter.convertToEntityAttribute(null)).isNull();
+    }
+
     @Test
     void rejectsAnUnknownOrigin() {
         assertThatThrownBy(() -> DeliveryOrigin.fromDbValue("magic"))

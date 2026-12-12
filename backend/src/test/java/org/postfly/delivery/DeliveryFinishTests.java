@@ -2,9 +2,12 @@ package org.postfly.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,115 +32,122 @@ class DeliveryFinishTests {
 
     @Autowired private JdbcClient jdbc;
 
+    @Autowired private EntityManager entityManager;
+
     @Test
     void succeededDeliveryIsDoneAndKeepsTheStatusOfTheAnswer() {
         Delivery claimed = claim(pendingDelivery());
-        backdate(claimed.id());
+        backdate(claimed.getId());
 
-        assertThat(deliveries.succeed(claimed.id(), 1, 204)).isTrue();
+        assertThat(deliveries.succeed(claimed.getId(), 1, 204)).isTrue();
 
-        Delivery after = deliveries.findById(claimed.id()).orElseThrow();
-        assertThat(after.state()).isEqualTo(DeliveryState.SUCCEEDED);
-        assertThat(after.lastStatus()).isEqualTo(204);
-        assertThat(after.lastError()).isNull();
-        assertThat(after.attemptCount()).isEqualTo(1);
-        assertThat(after.nextAttemptAt()).isNull();
-        assertThat(after.lockedUntil()).isNull();
-        assertThat(after.updatedAt()).isEqualTo(databaseNow());
-        assertThat(after.createdAt()).isBefore(after.updatedAt());
-        assertThat(deliveries.claimDue(10, MARGIN)).as("never due again").isEmpty();
+        Delivery after = deliveries.findById(claimed.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(DeliveryState.SUCCEEDED);
+        assertThat(after.getLastStatus()).isEqualTo(204);
+        assertThat(after.getLastError()).isNull();
+        assertThat(after.getAttemptCount()).isEqualTo(1);
+        assertThat(after.getNextAttemptAt()).isNull();
+        assertThat(after.getLockedUntil()).isNull();
+        assertThat(after.getUpdatedAt()).isEqualTo(databaseNow());
+        assertThat(after.getCreatedAt()).isBefore(after.getUpdatedAt());
+        assertThat(claimDue(10, MARGIN)).as("never due again").isEmpty();
     }
 
     @Test
     void deliveryToRetryIsDueAfterTheDelay() {
         Delivery claimed = claim(pendingDelivery());
-        backdate(claimed.id());
+        backdate(claimed.getId());
 
-        assertThat(deliveries.retryLater(claimed.id(), 1, 503, null, Duration.ofMillis(12_500)))
+        assertThat(deliveries.retryLater(claimed.getId(), 1, 503, null, Duration.ofMillis(12_500)))
                 .isTrue();
 
-        Delivery after = deliveries.findById(claimed.id()).orElseThrow();
-        assertThat(after.state()).isEqualTo(DeliveryState.RETRYING);
-        assertThat(after.nextAttemptAt()).isEqualTo(databaseNow().plusMillis(12_500));
-        assertThat(after.lastStatus()).isEqualTo(503);
-        assertThat(after.lastError()).isNull();
-        assertThat(after.attemptCount()).isEqualTo(1);
-        assertThat(after.lockedUntil()).isNull();
-        assertThat(after.updatedAt()).isEqualTo(databaseNow());
-        assertThat(deliveries.claimDue(10, MARGIN)).as("not due yet").isEmpty();
+        Delivery after = deliveries.findById(claimed.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(DeliveryState.RETRYING);
+        assertThat(after.getNextAttemptAt()).isEqualTo(databaseNow().plusMillis(12_500));
+        assertThat(after.getLastStatus()).isEqualTo(503);
+        assertThat(after.getLastError()).isNull();
+        assertThat(after.getAttemptCount()).isEqualTo(1);
+        assertThat(after.getLockedUntil()).isNull();
+        assertThat(after.getUpdatedAt()).isEqualTo(databaseNow());
+        assertThat(claimDue(10, MARGIN)).as("not due yet").isEmpty();
     }
 
     @Test
     void deliveryToRetryKeepsTheErrorWhenThereWasNoAnswer() {
         Delivery claimed = claim(pendingDelivery());
 
-        deliveries.retryLater(claimed.id(), 1, null, "Timed out after 10000 ms", Duration.ZERO);
+        deliveries.retryLater(claimed.getId(), 1, null, "Timed out after 10000 ms", Duration.ZERO);
 
-        Delivery after = deliveries.findById(claimed.id()).orElseThrow();
-        assertThat(after.state()).isEqualTo(DeliveryState.RETRYING);
-        assertThat(after.lastStatus()).isNull();
-        assertThat(after.lastError()).isEqualTo("Timed out after 10000 ms");
+        Delivery after = deliveries.findById(claimed.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(DeliveryState.RETRYING);
+        assertThat(after.getLastStatus()).isNull();
+        assertThat(after.getLastError()).isEqualTo("Timed out after 10000 ms");
     }
 
     @Test
     void deliveryToRetryWithoutADelayIsClaimedAgainAsTheNextAttempt() {
         Delivery claimed = claim(pendingDelivery());
-        deliveries.retryLater(claimed.id(), 1, 503, null, Duration.ZERO);
+        deliveries.retryLater(claimed.getId(), 1, 503, null, Duration.ZERO);
 
-        Delivery again = deliveries.claimDue(10, MARGIN).getFirst();
+        Delivery again = claimDue(10, MARGIN).getFirst();
 
-        assertThat(again.id()).isEqualTo(claimed.id());
-        assertThat(again.attemptCount()).isEqualTo(2);
-        assertThat(again.state()).isEqualTo(DeliveryState.IN_FLIGHT);
+        assertThat(again.getId()).isEqualTo(claimed.getId());
+        assertThat(again.getAttemptCount()).isEqualTo(2);
+        assertThat(again.getState()).isEqualTo(DeliveryState.IN_FLIGHT);
     }
 
     @Test
     void failedDeliveryIsDoneAndKeepsWhatWentWrong() {
         Delivery claimed = claim(pendingDelivery());
-        backdate(claimed.id());
+        backdate(claimed.getId());
 
-        assertThat(deliveries.fail(claimed.id(), 1, null, "The address is blocked")).isTrue();
+        assertThat(deliveries.fail(claimed.getId(), 1, null, "The address is blocked")).isTrue();
 
-        Delivery after = deliveries.findById(claimed.id()).orElseThrow();
-        assertThat(after.state()).isEqualTo(DeliveryState.FAILED);
-        assertThat(after.lastStatus()).isNull();
-        assertThat(after.lastError()).isEqualTo("The address is blocked");
-        assertThat(after.attemptCount()).isEqualTo(1);
-        assertThat(after.nextAttemptAt()).isNull();
-        assertThat(after.lockedUntil()).isNull();
-        assertThat(after.updatedAt()).isEqualTo(databaseNow());
-        assertThat(deliveries.claimDue(10, MARGIN)).as("never due again").isEmpty();
+        Delivery after = deliveries.findById(claimed.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(DeliveryState.FAILED);
+        assertThat(after.getLastStatus()).isNull();
+        assertThat(after.getLastError()).isEqualTo("The address is blocked");
+        assertThat(after.getAttemptCount()).isEqualTo(1);
+        assertThat(after.getNextAttemptAt()).isNull();
+        assertThat(after.getLockedUntil()).isNull();
+        assertThat(after.getUpdatedAt()).isEqualTo(databaseNow());
+        assertThat(claimDue(10, MARGIN)).as("never due again").isEmpty();
     }
 
     @Test
     void failedDeliveryKeepsTheStatusOfTheAnswer() {
         Delivery claimed = claim(pendingDelivery());
 
-        deliveries.fail(claimed.id(), 1, 404, null);
+        deliveries.fail(claimed.getId(), 1, 404, null);
 
-        Delivery after = deliveries.findById(claimed.id()).orElseThrow();
-        assertThat(after.lastStatus()).isEqualTo(404);
-        assertThat(after.lastError()).isNull();
+        Delivery after = deliveries.findById(claimed.getId()).orElseThrow();
+        assertThat(after.getLastStatus()).isEqualTo(404);
+        assertThat(after.getLastError()).isNull();
     }
 
     @Test
     void laterAttemptReplacesWhatTheOneBeforeLeft() {
         Delivery first = claim(pendingDelivery());
-        deliveries.retryLater(first.id(), 1, null, "Connection refused", Duration.ZERO);
-        Delivery second = deliveries.claimDue(10, MARGIN).getFirst();
-        deliveries.retryLater(second.id(), 2, 502, null, Duration.ZERO);
-        assertThat(deliveries.findById(first.id()).orElseThrow().lastError())
+        deliveries.retryLater(first.getId(), 1, null, "Connection refused", Duration.ZERO);
+        Delivery second = claimDue(10, MARGIN).getFirst();
+        deliveries.retryLater(second.getId(), 2, 502, null, Duration.ZERO);
+        assertThat(deliveries.findById(first.getId()).orElseThrow().getLastError())
                 .as("the answer of the second attempt is not an error of that kind")
                 .isNull();
-        Delivery third = deliveries.claimDue(10, MARGIN).getFirst();
+        Delivery third = claimDue(10, MARGIN).getFirst();
+        deliveries.retryLater(third.getId(), 3, null, "Timed out", Duration.ZERO);
+        assertThat(deliveries.findById(first.getId()).orElseThrow().getLastStatus())
+                .as("the third attempt got no answer, so there is no status of it")
+                .isNull();
+        Delivery fourth = claimDue(10, MARGIN).getFirst();
 
-        assertThat(deliveries.succeed(third.id(), 3, 200)).isTrue();
+        assertThat(deliveries.succeed(fourth.getId(), 4, 200)).isTrue();
 
-        Delivery after = deliveries.findById(first.id()).orElseThrow();
-        assertThat(after.state()).isEqualTo(DeliveryState.SUCCEEDED);
-        assertThat(after.attemptCount()).isEqualTo(3);
-        assertThat(after.lastStatus()).isEqualTo(200);
-        assertThat(after.lastError()).isNull();
+        Delivery after = deliveries.findById(first.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(DeliveryState.SUCCEEDED);
+        assertThat(after.getAttemptCount()).isEqualTo(4);
+        assertThat(after.getLastStatus()).isEqualTo(200);
+        assertThat(after.getLastError()).isNull();
     }
 
     @Test
@@ -145,25 +155,27 @@ class DeliveryFinishTests {
         Delivery first = claim(pendingDelivery());
         // The first claim runs out, the delivery goes back in the queue and is claimed again.
         jdbc.sql("UPDATE deliveries SET state = 'RETRYING', next_attempt_at = now() WHERE id = ?")
-                .param(first.id())
+                .param(first.getId())
                 .update();
-        Delivery second = deliveries.claimDue(10, MARGIN).getFirst();
-        assertThat(second.attemptCount()).isEqualTo(2);
+        Delivery second = claimDue(10, MARGIN).getFirst();
+        assertThat(second.getAttemptCount()).isEqualTo(2);
+        Map<String, Object> secondClaim = data.deliveryRow(first.getId());
 
-        assertThat(deliveries.succeed(first.id(), 1, 200)).isFalse();
-        assertThat(deliveries.retryLater(first.id(), 1, 503, null, Duration.ZERO)).isFalse();
-        assertThat(deliveries.fail(first.id(), 1, 404, null)).isFalse();
+        assertThat(deliveries.succeed(first.getId(), 1, 200)).isFalse();
+        assertThat(deliveries.retryLater(first.getId(), 1, 503, null, Duration.ZERO)).isFalse();
+        assertThat(deliveries.fail(first.getId(), 1, 404, null)).isFalse();
 
-        assertThat(deliveries.findById(first.id())).contains(second);
+        assertThat(data.deliveryRow(first.getId())).isEqualTo(secondClaim);
     }
 
     @Test
     void resultWithAnAttemptNumberFromTheFutureChangesNothing() {
         Delivery claimed = claim(pendingDelivery());
+        Map<String, Object> before = data.deliveryRow(claimed.getId());
 
-        assertThat(deliveries.succeed(claimed.id(), 2, 200)).isFalse();
+        assertThat(deliveries.succeed(claimed.getId(), 2, 200)).isFalse();
 
-        assertThat(deliveries.findById(claimed.id())).contains(claimed);
+        assertThat(data.deliveryRow(claimed.getId())).isEqualTo(before);
     }
 
     @ParameterizedTest
@@ -173,25 +185,25 @@ class DeliveryFinishTests {
     void resultForADeliveryThatIsNotInFlightChangesNothing(DeliveryState state) {
         Delivery delivery = pendingDelivery();
         jdbc.sql("UPDATE deliveries SET state = ?, attempt_count = 1 WHERE id = ?")
-                .params(state.name(), delivery.id())
+                .params(state.name(), delivery.getId())
                 .update();
-        Delivery before = deliveries.findById(delivery.id()).orElseThrow();
+        Map<String, Object> before = data.deliveryRow(delivery.getId());
 
-        assertThat(deliveries.succeed(delivery.id(), 1, 200)).isFalse();
-        assertThat(deliveries.retryLater(delivery.id(), 1, 503, null, Duration.ZERO)).isFalse();
-        assertThat(deliveries.fail(delivery.id(), 1, 404, null)).isFalse();
+        assertThat(deliveries.succeed(delivery.getId(), 1, 200)).isFalse();
+        assertThat(deliveries.retryLater(delivery.getId(), 1, 503, null, Duration.ZERO)).isFalse();
+        assertThat(deliveries.fail(delivery.getId(), 1, 404, null)).isFalse();
 
-        assertThat(deliveries.findById(delivery.id())).contains(before);
+        assertThat(data.deliveryRow(delivery.getId())).isEqualTo(before);
     }
 
     @Test
     void resultIsStoredOnce() {
         Delivery claimed = claim(pendingDelivery());
 
-        assertThat(deliveries.fail(claimed.id(), 1, 404, null)).isTrue();
-        assertThat(deliveries.succeed(claimed.id(), 1, 200)).isFalse();
+        assertThat(deliveries.fail(claimed.getId(), 1, 404, null)).isTrue();
+        assertThat(deliveries.succeed(claimed.getId(), 1, 200)).isFalse();
 
-        assertThat(deliveries.findById(claimed.id()).orElseThrow().state())
+        assertThat(deliveries.findById(claimed.getId()).orElseThrow().getState())
                 .isEqualTo(DeliveryState.FAILED);
     }
 
@@ -208,19 +220,19 @@ class DeliveryFinishTests {
     void resultOfOneDeliveryDoesNotTouchAnother() {
         Delivery one = pendingDelivery();
         Delivery other = pendingDelivery();
-        deliveries.claimDue(10, MARGIN);
-        Delivery otherClaimed = deliveries.findById(other.id()).orElseThrow();
+        claimDue(10, MARGIN);
+        Map<String, Object> otherClaimed = data.deliveryRow(other.getId());
 
-        deliveries.succeed(one.id(), 1, 200);
+        deliveries.succeed(one.getId(), 1, 200);
 
-        assertThat(deliveries.findById(other.id())).contains(otherClaimed);
+        assertThat(data.deliveryRow(other.getId())).isEqualTo(otherClaimed);
     }
 
     @Test
     void lockIfPresentSaysWhetherTheDeliveryExists() {
         Delivery delivery = pendingDelivery();
 
-        assertThat(deliveries.lockIfPresent(delivery.id())).isTrue();
+        assertThat(deliveries.lockIfPresent(delivery.getId())).isTrue();
         assertThat(deliveries.lockIfPresent(UUID.randomUUID())).isFalse();
     }
 
@@ -231,9 +243,18 @@ class DeliveryFinishTests {
     }
 
     private Delivery claim(Delivery delivery) {
-        Delivery claimed = deliveries.claimDue(10, MARGIN).getFirst();
-        assertThat(claimed.id()).isEqualTo(delivery.id());
+        Delivery claimed = claimDue(10, MARGIN).getFirst();
+        assertThat(claimed.getId()).isEqualTo(delivery.getId());
         return claimed;
+    }
+
+    /**
+     * Claims as a worker does: with nothing that Hibernate has read before. A delivery that this
+     * test's transaction has already read would come back as it was read then.
+     */
+    private List<Delivery> claimDue(int limit, Duration leaseMargin) {
+        entityManager.clear();
+        return deliveries.claimDue(limit, leaseMargin);
     }
 
     /** Moves the row's timestamps into the past, so a later change of updated_at shows. */

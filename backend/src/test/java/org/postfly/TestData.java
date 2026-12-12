@@ -1,8 +1,11 @@
 package org.postfly;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Future;
 import org.postfly.common.Header;
 import org.postfly.connections.Connection;
 import org.postfly.connections.ConnectionRepository;
@@ -125,14 +128,69 @@ public class TestData {
 
     /** A pending delivery of the event through the connection. */
     public Delivery delivery(Event event, Connection connection) {
-        return deliveries.insert(
-                new NewDelivery(
-                        event.getId(),
-                        connection.getId(),
-                        connection.getDestination().getId(),
-                        DeliveryState.PENDING,
-                        DeliveryOrigin.INGEST,
-                        null));
+        UUID id =
+                deliveries.insert(
+                        new NewDelivery(
+                                event.getId(),
+                                connection.getId(),
+                                connection.getDestination().getId(),
+                                DeliveryState.PENDING,
+                                DeliveryOrigin.INGEST,
+                                null));
+        return deliveries.findById(id).orElseThrow();
+    }
+
+    /**
+     * The delivery's row as the database has it right now. Two of these are equal when nothing in
+     * the row has changed in between.
+     */
+    public Map<String, Object> deliveryRow(UUID id) {
+        return jdbc.sql("SELECT * FROM deliveries WHERE id = ?").param(id).query().singleRow();
+    }
+
+    /**
+     * Stores the deliveries again, the newest first, so that their order in the table is no longer
+     * the order of their ids. A query that returns rows oldest first only because they happen to
+     * lie that way shows then.
+     */
+    public void storeDeliveriesAgainNewestFirst(List<UUID> ids) {
+        for (UUID id : ids.reversed()) {
+            jdbc.sql(
+                            """
+                            WITH taken AS (DELETE FROM deliveries WHERE id = ? RETURNING *)
+                            INSERT INTO deliveries SELECT * FROM taken
+                            """)
+                    .param(id)
+                    .update();
+        }
+    }
+
+    /**
+     * Returns once another database session waits for a row that the caller's transaction holds.
+     * Fails if the other session finishes instead, because nothing made it wait then.
+     */
+    public void awaitThatItWaits(Future<?> otherSession) {
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (sessionsWaitingForALock() == 0) {
+            if (otherSession.isDone()) {
+                throw new AssertionError("The other session went ahead without waiting");
+            }
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("The other session neither finished nor waited");
+            }
+            Thread.onSpinWait();
+        }
+    }
+
+    /**
+     * How many sessions wait for a lock right now. This reads pg_locks, which is always current.
+     * pg_stat_activity is not: inside a transaction, PostgreSQL keeps showing the copy it made when
+     * the transaction first looked, so a wait that starts later never shows up there.
+     */
+    private long sessionsWaitingForALock() {
+        return jdbc.sql("SELECT count(*) FROM pg_locks WHERE NOT granted")
+                .query(Long.class)
+                .single();
     }
 
     /**

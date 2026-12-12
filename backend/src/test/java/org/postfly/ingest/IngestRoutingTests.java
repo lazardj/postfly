@@ -69,12 +69,12 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
-        List<Delivery> created = deliveries.findByEventId(eventId);
+        List<Delivery> created = deliveries.findByEventIdOrderById(eventId);
         assertThat(created)
-                .extracting(Delivery::connectionId)
+                .extracting(delivery -> delivery.getConnection().getId())
                 .containsExactly(first.getId(), second.getId(), third.getId());
         assertThat(created)
-                .extracting(Delivery::destinationId)
+                .extracting(delivery -> delivery.getDestination().getId())
                 .containsExactly(
                         first.getDestination().getId(),
                         second.getDestination().getId(),
@@ -92,8 +92,8 @@ class IngestRoutingTests {
         UUID first = accepted(send("orders", request(PAID)));
         UUID second = accepted(send("orders", request(PAID)));
 
-        assertThat(deliveries.findByEventId(first)).hasSize(2);
-        assertThat(deliveries.findByEventId(second)).hasSize(2);
+        assertThat(deliveries.findByEventIdOrderById(first)).hasSize(2);
+        assertThat(deliveries.findByEventIdOrderById(second)).hasSize(2);
         assertThat(countAllDeliveries()).isEqualTo(4);
     }
 
@@ -106,8 +106,8 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
-        assertThat(deliveries.findByEventId(eventId))
-                .extracting(Delivery::connectionId)
+        assertThat(deliveries.findByEventIdOrderById(eventId))
+                .extracting(delivery -> delivery.getConnection().getId())
                 .containsExactly(first.getId(), second.getId());
     }
 
@@ -129,8 +129,8 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
-        assertThat(deliveries.findByEventId(eventId))
-                .extracting(Delivery::connectionId)
+        assertThat(deliveries.findByEventIdOrderById(eventId))
+                .extracting(delivery -> delivery.getConnection().getId())
                 .containsExactly(enabled.getId());
         assertThat(countAllDeliveries()).isEqualTo(1);
     }
@@ -155,8 +155,8 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
-        assertThat(deliveries.findByEventId(eventId))
-                .extracting(Delivery::connectionId)
+        assertThat(deliveries.findByEventIdOrderById(eventId))
+                .extracting(delivery -> delivery.getConnection().getId())
                 .containsExactly(ofOrders.getId());
         assertThat(countAllDeliveries()).isEqualTo(1);
     }
@@ -169,13 +169,14 @@ class IngestRoutingTests {
         UUID eventId = accepted(send("orders", request(PAID)));
 
         Delivery delivery = onlyDelivery(eventId);
-        assertThat(delivery.connectionId()).isEqualTo(connection.getId());
-        assertThat(delivery.destinationId()).isEqualTo(connection.getDestination().getId());
-        assertThat(delivery.state()).isEqualTo(DeliveryState.FILTERED);
-        assertThat(delivery.origin()).isEqualTo(DeliveryOrigin.INGEST);
-        assertThat(delivery.nextAttemptAt()).as("a filtered delivery is never due").isNull();
-        assertThat(delivery.attemptCount()).isZero();
-        assertThat(delivery.replayOf()).isNull();
+        assertThat(delivery.getConnection().getId()).isEqualTo(connection.getId());
+        assertThat(delivery.getDestination().getId())
+                .isEqualTo(connection.getDestination().getId());
+        assertThat(delivery.getState()).isEqualTo(DeliveryState.FILTERED);
+        assertThat(delivery.getOrigin()).isEqualTo(DeliveryOrigin.INGEST);
+        assertThat(delivery.getNextAttemptAt()).as("a filtered delivery is never due").isNull();
+        assertThat(delivery.getAttemptCount()).isZero();
+        assertThat(delivery.getReplayOf()).isNull();
     }
 
     @Test
@@ -206,8 +207,8 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
-        assertThat(deliveries.findByEventId(eventId))
-                .extracting(Delivery::connectionId, Delivery::state)
+        assertThat(deliveries.findByEventIdOrderById(eventId))
+                .extracting(delivery -> delivery.getConnection().getId(), Delivery::getState)
                 .containsExactly(
                         tuple(paid.getId(), DeliveryState.PENDING),
                         tuple(refunds.getId(), DeliveryState.FILTERED),
@@ -225,9 +226,9 @@ class IngestRoutingTests {
         UUID ping = accepted(send("orders", request(PAID, new Header("X-GitHub-Event", "ping"))));
         UUID none = accepted(send("orders", request(PAID)));
 
-        assertThat(onlyDelivery(push).state()).isEqualTo(DeliveryState.PENDING);
-        assertThat(onlyDelivery(ping).state()).isEqualTo(DeliveryState.FILTERED);
-        assertThat(onlyDelivery(none).state()).isEqualTo(DeliveryState.FILTERED);
+        assertThat(onlyDelivery(push).getState()).isEqualTo(DeliveryState.PENDING);
+        assertThat(onlyDelivery(ping).getState()).isEqualTo(DeliveryState.FILTERED);
+        assertThat(onlyDelivery(none).getState()).isEqualTo(DeliveryState.FILTERED);
     }
 
     @Test
@@ -242,8 +243,8 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(form, new Header("X-Kind", "form"))));
 
-        assertThat(deliveries.findByEventId(eventId))
-                .extracting(Delivery::connectionId, Delivery::state)
+        assertThat(deliveries.findByEventIdOrderById(eventId))
+                .extracting(delivery -> delivery.getConnection().getId(), Delivery::getState)
                 .containsExactly(
                         tuple(byBody.getId(), DeliveryState.FILTERED),
                         tuple(byHeader.getId(), DeliveryState.PENDING),
@@ -258,8 +259,8 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(new byte[0])));
 
-        assertThat(deliveries.findByEventId(eventId))
-                .extracting(Delivery::connectionId, Delivery::state)
+        assertThat(deliveries.findByEventIdOrderById(eventId))
+                .extracting(delivery -> delivery.getConnection().getId(), Delivery::getState)
                 .containsExactly(
                         tuple(everything.getId(), DeliveryState.PENDING),
                         tuple(byBody.getId(), DeliveryState.FILTERED));
@@ -276,7 +277,7 @@ class IngestRoutingTests {
         UUID eventId = accepted(send("orders", request(body)));
 
         assertThat(events.findById(eventId).orElseThrow().getBody()).isEqualTo(body);
-        assertThat(onlyDelivery(eventId).state()).isEqualTo(DeliveryState.PENDING);
+        assertThat(onlyDelivery(eventId).getState()).isEqualTo(DeliveryState.PENDING);
     }
 
     @Test
@@ -298,7 +299,7 @@ class IngestRoutingTests {
         IngestResult second = send("orders", request(PAID));
 
         assertThat(second).isEqualTo(new IngestResult.Duplicate(eventId));
-        assertThat(deliveries.findByEventId(eventId)).hasSize(2);
+        assertThat(deliveries.findByEventIdOrderById(eventId)).hasSize(2);
         assertThat(countAllDeliveries()).isEqualTo(2);
     }
 
@@ -320,7 +321,7 @@ class IngestRoutingTests {
         IngestResult right = send("orders", request(PAID, new Header("X-Signature", sign(PAID))));
 
         assertThat(wrong).isInstanceOf(IngestResult.Rejected.class);
-        assertThat(deliveries.findByEventId(accepted(right))).hasSize(1);
+        assertThat(deliveries.findByEventIdOrderById(accepted(right))).hasSize(1);
         assertThat(countAllDeliveries()).isEqualTo(1);
     }
 
@@ -337,8 +338,8 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(body)));
 
-        assertThat(deliveries.findByEventId(eventId))
-                .extracting(Delivery::connectionId, Delivery::state)
+        assertThat(deliveries.findByEventIdOrderById(eventId))
+                .extracting(delivery -> delivery.getConnection().getId(), Delivery::getState)
                 .containsExactly(
                         tuple(broken.getId(), DeliveryState.FILTERED),
                         tuple(fine.getId(), DeliveryState.PENDING));
@@ -356,19 +357,19 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
-        assertThat(onlyDelivery(eventId).state()).isEqualTo(DeliveryState.FILTERED);
+        assertThat(onlyDelivery(eventId).getState()).isEqualTo(DeliveryState.FILTERED);
         assertThat(output.getOut()).contains("Connection " + broken.getId());
     }
 
     private void assertIsDueNow(Delivery delivery, UUID eventId) {
-        assertThat(delivery.eventId()).isEqualTo(eventId);
-        assertThat(delivery.state()).isEqualTo(DeliveryState.PENDING);
-        assertThat(delivery.origin()).isEqualTo(DeliveryOrigin.INGEST);
-        assertThat(delivery.nextAttemptAt())
+        assertThat(delivery.getEvent().getId()).isEqualTo(eventId);
+        assertThat(delivery.getState()).isEqualTo(DeliveryState.PENDING);
+        assertThat(delivery.getOrigin()).isEqualTo(DeliveryOrigin.INGEST);
+        assertThat(delivery.getNextAttemptAt())
                 .isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
-        assertThat(delivery.attemptCount()).isZero();
-        assertThat(delivery.lockedUntil()).isNull();
-        assertThat(delivery.replayOf()).isNull();
+        assertThat(delivery.getAttemptCount()).isZero();
+        assertThat(delivery.getLockedUntil()).isNull();
+        assertThat(delivery.getReplayOf()).isNull();
     }
 
     /** Stores the rules as they are, without the check that saving a connection normally does. */
@@ -377,7 +378,7 @@ class IngestRoutingTests {
     }
 
     private Delivery onlyDelivery(UUID eventId) {
-        List<Delivery> found = deliveries.findByEventId(eventId);
+        List<Delivery> found = deliveries.findByEventIdOrderById(eventId);
         assertThat(found).hasSize(1);
         return found.getFirst();
     }

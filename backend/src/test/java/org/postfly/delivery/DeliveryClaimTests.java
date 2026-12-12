@@ -3,9 +3,12 @@ package org.postfly.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,29 +39,45 @@ class DeliveryClaimTests {
 
     @Autowired private JdbcClient jdbc;
 
+    @Autowired private EntityManager entityManager;
+
     @Test
     void claimsAPendingDeliveryForItsFirstAttempt() {
         Delivery pending = pendingDelivery(destination(10_000, false));
-        backdate(pending.id());
+        backdate(pending.getId());
 
-        Delivery claimed = deliveries.claimDue(10, MARGIN).getFirst();
+        Delivery claimed = claimDue(10, MARGIN).getFirst();
 
-        assertThat(claimed.id()).isEqualTo(pending.id());
-        assertThat(claimed.state()).isEqualTo(DeliveryState.IN_FLIGHT);
-        assertThat(claimed.attemptCount()).as("the number of the attempt to make").isEqualTo(1);
-        assertThat(claimed.nextAttemptAt()).isNull();
-        assertThat(claimed.lockedUntil())
+        assertThat(claimed.getId()).isEqualTo(pending.getId());
+        assertThat(claimed.getState()).isEqualTo(DeliveryState.IN_FLIGHT);
+        assertThat(claimed.getAttemptCount()).as("the number of the attempt to make").isEqualTo(1);
+        assertThat(claimed.getNextAttemptAt()).isNull();
+        assertThat(claimed.getLockedUntil())
                 .as("the destination's timeout plus the margin")
                 .isEqualTo(databaseNow().plusSeconds(10 + 30));
-        assertThat(claimed.updatedAt()).isEqualTo(databaseNow());
-        assertThat(claimed.createdAt()).isBefore(claimed.updatedAt());
-        assertThat(claimed.eventId()).isEqualTo(pending.eventId());
-        assertThat(claimed.connectionId()).isEqualTo(pending.connectionId());
-        assertThat(claimed.destinationId()).isEqualTo(pending.destinationId());
-        assertThat(claimed.origin()).isEqualTo(DeliveryOrigin.INGEST);
-        assertThat(claimed.lastStatus()).isNull();
-        assertThat(claimed.lastError()).isNull();
-        assertThat(deliveries.findById(pending.id())).contains(claimed);
+        assertThat(claimed.getUpdatedAt()).isEqualTo(databaseNow());
+        assertThat(claimed.getCreatedAt()).isBefore(claimed.getUpdatedAt());
+        assertThat(claimed.getEvent().getId()).isEqualTo(pending.getEvent().getId());
+        assertThat(claimed.getConnection().getId()).isEqualTo(pending.getConnection().getId());
+        assertThat(claimed.getDestination().getId()).isEqualTo(pending.getDestination().getId());
+        assertThat(claimed.getOrigin()).isEqualTo(DeliveryOrigin.INGEST);
+        assertThat(claimed.getLastStatus()).isNull();
+        assertThat(claimed.getLastError()).isNull();
+        assertThat(find(pending.getId()))
+                .as("what the claim returned is what is stored")
+                .usingRecursiveComparison()
+                .comparingOnlyFields(
+                        "id",
+                        "state",
+                        "origin",
+                        "attemptCount",
+                        "nextAttemptAt",
+                        "lockedUntil",
+                        "lastStatus",
+                        "lastError",
+                        "createdAt",
+                        "updatedAt")
+                .isEqualTo(claimed);
     }
 
     @Test
@@ -71,17 +90,17 @@ class DeliveryClaimTests {
                             last_error = 'HTTP 503', next_attempt_at = now() - interval '1 second'
                         WHERE id = ?
                         """)
-                .param(delivery.id())
+                .param(delivery.getId())
                 .update();
 
-        Delivery claimed = deliveries.claimDue(10, MARGIN).getFirst();
+        Delivery claimed = claimDue(10, MARGIN).getFirst();
 
-        assertThat(claimed.id()).isEqualTo(delivery.id());
-        assertThat(claimed.state()).isEqualTo(DeliveryState.IN_FLIGHT);
-        assertThat(claimed.attemptCount()).isEqualTo(4);
-        assertThat(claimed.nextAttemptAt()).isNull();
-        assertThat(claimed.lastStatus()).as("of the attempt before").isEqualTo(503);
-        assertThat(claimed.lastError()).isEqualTo("HTTP 503");
+        assertThat(claimed.getId()).isEqualTo(delivery.getId());
+        assertThat(claimed.getState()).isEqualTo(DeliveryState.IN_FLIGHT);
+        assertThat(claimed.getAttemptCount()).isEqualTo(4);
+        assertThat(claimed.getNextAttemptAt()).isNull();
+        assertThat(claimed.getLastStatus()).as("of the attempt before").isEqualTo(503);
+        assertThat(claimed.getLastError()).isEqualTo("HTTP 503");
     }
 
     @Test
@@ -89,21 +108,21 @@ class DeliveryClaimTests {
         Delivery slow = pendingDelivery(destination(120_000, false));
         Delivery fast = pendingDelivery(destination(1_500, false));
 
-        assertThat(deliveries.claimDue(10, Duration.ofMillis(2_250)))
-                .extracting(Delivery::id, Delivery::lockedUntil)
+        assertThat(claimDue(10, Duration.ofMillis(2_250)))
+                .extracting(Delivery::getId, Delivery::getLockedUntil)
                 .containsExactly(
-                        tuple(slow.id(), databaseNow().plusMillis(120_000 + 2_250)),
-                        tuple(fast.id(), databaseNow().plusMillis(1_500 + 2_250)));
+                        tuple(slow.getId(), databaseNow().plusMillis(120_000 + 2_250)),
+                        tuple(fast.getId(), databaseNow().plusMillis(1_500 + 2_250)));
     }
 
     @Test
     void leavesADeliveryThatIsNotDueYet() {
         Delivery delivery = pendingDelivery(destination(10_000, false));
-        dueIn(delivery.id(), "1 second");
-        Delivery before = deliveries.findById(delivery.id()).orElseThrow();
+        dueIn(delivery.getId(), "1 second");
+        Map<String, Object> before = data.deliveryRow(delivery.getId());
 
-        assertThat(deliveries.claimDue(10, MARGIN)).isEmpty();
-        assertThat(deliveries.findById(delivery.id())).contains(before);
+        assertThat(claimDue(10, MARGIN)).isEmpty();
+        assertThat(data.deliveryRow(delivery.getId())).isEqualTo(before);
     }
 
     @ParameterizedTest
@@ -114,12 +133,12 @@ class DeliveryClaimTests {
         Delivery delivery = pendingDelivery(destination(10_000, false));
         // With a time that has come, so that only the state keeps the delivery where it is.
         jdbc.sql("UPDATE deliveries SET state = ? WHERE id = ?")
-                .params(state.name(), delivery.id())
+                .params(state.name(), delivery.getId())
                 .update();
-        Delivery before = deliveries.findById(delivery.id()).orElseThrow();
+        Map<String, Object> before = data.deliveryRow(delivery.getId());
 
-        assertThat(deliveries.claimDue(10, MARGIN)).isEmpty();
-        assertThat(deliveries.findById(delivery.id())).contains(before);
+        assertThat(claimDue(10, MARGIN)).isEmpty();
+        assertThat(data.deliveryRow(delivery.getId())).isEqualTo(before);
     }
 
     @Test
@@ -127,36 +146,44 @@ class DeliveryClaimTests {
         Destination paused = destination(10_000, true);
         Delivery held = pendingDelivery(paused);
         Delivery other = pendingDelivery(destination(10_000, false));
+        Map<String, Object> before = data.deliveryRow(held.getId());
 
-        assertThat(deliveries.claimDue(10, MARGIN))
-                .extracting(Delivery::id)
-                .containsExactly(other.id());
-        assertThat(deliveries.findById(held.id())).contains(held);
+        assertThat(claimDue(10, MARGIN)).extracting(Delivery::getId).containsExactly(other.getId());
+        assertThat(data.deliveryRow(held.getId())).isEqualTo(before);
 
         resume(paused);
 
-        assertThat(deliveries.claimDue(10, MARGIN))
-                .extracting(Delivery::id)
-                .containsExactly(held.id());
+        assertThat(claimDue(10, MARGIN)).extracting(Delivery::getId).containsExactly(held.getId());
     }
 
-    @Test
-    void claimsTheLongestDueFirstAndNoMoreThanTheLimit() {
+    /**
+     * The order has to come from the statement, and not from the way the database happens to read
+     * the rows. So this runs twice: with the index on the due time, which hands the rows over in
+     * that order anyway, and without indexes, where the rows come as they lie in the table. The
+     * deliveries are written in an order that is not the answer, whether the rows are taken from
+     * the first one on or from the last.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void claimsTheLongestDueFirstAndNoMoreThanTheLimit(boolean withIndexes) {
+        if (!withIndexes) {
+            readWholeTablesInTheOrderOfWriting();
+        }
         Destination destination = destination(10_000, false);
+        Delivery dueForTwoMinutes = pendingDelivery(destination);
         Delivery dueForOneMinute = pendingDelivery(destination);
         Delivery dueForThreeMinutes = pendingDelivery(destination);
-        Delivery dueForTwoMinutes = pendingDelivery(destination);
-        dueIn(dueForOneMinute.id(), "-1 minute");
-        dueIn(dueForThreeMinutes.id(), "-3 minutes");
-        dueIn(dueForTwoMinutes.id(), "-2 minutes");
+        dueIn(dueForTwoMinutes.getId(), "-2 minutes");
+        dueIn(dueForOneMinute.getId(), "-1 minute");
+        dueIn(dueForThreeMinutes.getId(), "-3 minutes");
 
-        assertThat(deliveries.claimDue(2, MARGIN))
-                .extracting(Delivery::id)
-                .containsExactly(dueForThreeMinutes.id(), dueForTwoMinutes.id());
-        assertThat(deliveries.claimDue(2, MARGIN))
-                .extracting(Delivery::id)
-                .containsExactly(dueForOneMinute.id());
-        assertThat(deliveries.claimDue(2, MARGIN)).isEmpty();
+        assertThat(claimDue(2, MARGIN))
+                .extracting(Delivery::getId)
+                .containsExactly(dueForThreeMinutes.getId(), dueForTwoMinutes.getId());
+        assertThat(claimDue(2, MARGIN))
+                .extracting(Delivery::getId)
+                .containsExactly(dueForOneMinute.getId());
+        assertThat(claimDue(2, MARGIN)).isEmpty();
     }
 
     @Test
@@ -165,44 +192,50 @@ class DeliveryClaimTests {
         Delivery first = pendingDelivery(destination);
         Delivery second = pendingDelivery(destination);
         Delivery third = pendingDelivery(destination);
+        data.storeDeliveriesAgainNewestFirst(List.of(first.getId(), second.getId(), third.getId()));
 
-        assertThat(deliveries.claimDue(10, MARGIN))
-                .extracting(Delivery::id)
-                .containsExactly(first.id(), second.id(), third.id());
+        assertThat(claimDue(10, MARGIN))
+                .extracting(Delivery::getId)
+                .containsExactly(first.getId(), second.getId(), third.getId());
     }
 
     @Test
     void deliveryThatIsDueExactlyNowIsClaimed() {
         Delivery delivery = pendingDelivery(destination(10_000, false));
-        dueIn(delivery.id(), "0 seconds");
+        dueIn(delivery.getId(), "0 seconds");
 
-        assertThat(deliveries.claimDue(10, MARGIN)).hasSize(1);
+        assertThat(claimDue(10, MARGIN)).hasSize(1);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void claimsNothingWhenTheLimitIsNotPositive(int limit) {
         Delivery delivery = pendingDelivery(destination(10_000, false));
+        Map<String, Object> before = data.deliveryRow(delivery.getId());
 
-        assertThat(deliveries.claimDue(limit, MARGIN)).isEmpty();
-        assertThat(deliveries.findById(delivery.id())).contains(delivery);
+        assertThat(claimDue(limit, MARGIN)).isEmpty();
+        assertThat(data.deliveryRow(delivery.getId())).isEqualTo(before);
     }
 
     @Test
     void releasedDeliveryIsPendingAgainAndDueAfterTheDelay() {
         Delivery pending = pendingDelivery(destination(10_000, false));
-        Delivery claimed = deliveries.claimDue(10, MARGIN).getFirst();
+        Delivery claimed = claimDue(10, MARGIN).getFirst();
+        backdate(claimed.getId());
 
         boolean released =
-                deliveries.release(claimed.id(), claimed.attemptCount(), Duration.ofMillis(2_500));
+                deliveries.release(
+                        claimed.getId(), claimed.getAttemptCount(), Duration.ofMillis(2_500));
 
         assertThat(released).isTrue();
-        Delivery after = deliveries.findById(pending.id()).orElseThrow();
-        assertThat(after.state()).isEqualTo(DeliveryState.PENDING);
-        assertThat(after.attemptCount()).as("the claim was not an attempt").isZero();
-        assertThat(after.nextAttemptAt()).isEqualTo(databaseNow().plusMillis(2_500));
-        assertThat(after.lockedUntil()).isNull();
-        assertThat(deliveries.claimDue(10, MARGIN)).as("not due yet").isEmpty();
+        Delivery after = deliveries.findById(pending.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(DeliveryState.PENDING);
+        assertThat(after.getAttemptCount()).as("the claim was not an attempt").isZero();
+        assertThat(after.getNextAttemptAt()).isEqualTo(databaseNow().plusMillis(2_500));
+        assertThat(after.getLockedUntil()).isNull();
+        assertThat(after.getUpdatedAt()).isEqualTo(databaseNow());
+        assertThat(after.getCreatedAt()).isBefore(after.getUpdatedAt());
+        assertThat(claimDue(10, MARGIN)).as("not due yet").isEmpty();
     }
 
     @Test
@@ -214,40 +247,41 @@ class DeliveryClaimTests {
                         SET state = 'RETRYING', attempt_count = 3, last_status = 503
                         WHERE id = ?
                         """)
-                .param(delivery.id())
+                .param(delivery.getId())
                 .update();
-        Delivery claimed = deliveries.claimDue(10, MARGIN).getFirst();
+        Delivery claimed = claimDue(10, MARGIN).getFirst();
 
-        assertThat(deliveries.release(claimed.id(), 4, Duration.ofSeconds(1))).isTrue();
+        assertThat(deliveries.release(claimed.getId(), 4, Duration.ofSeconds(1))).isTrue();
 
-        Delivery after = deliveries.findById(delivery.id()).orElseThrow();
-        assertThat(after.state()).isEqualTo(DeliveryState.RETRYING);
-        assertThat(after.attemptCount()).isEqualTo(3);
-        assertThat(after.lastStatus()).isEqualTo(503);
-        assertThat(after.nextAttemptAt()).isEqualTo(databaseNow().plusSeconds(1));
+        Delivery after = deliveries.findById(delivery.getId()).orElseThrow();
+        assertThat(after.getState()).isEqualTo(DeliveryState.RETRYING);
+        assertThat(after.getAttemptCount()).isEqualTo(3);
+        assertThat(after.getLastStatus()).isEqualTo(503);
+        assertThat(after.getNextAttemptAt()).isEqualTo(databaseNow().plusSeconds(1));
     }
 
     @Test
     void deliveryReleasedWithoutADelayCanBeClaimedAgainAtOnce() {
         Delivery delivery = pendingDelivery(destination(10_000, false));
-        deliveries.claimDue(10, MARGIN);
+        claimDue(10, MARGIN);
 
-        assertThat(deliveries.release(delivery.id(), 1, Duration.ZERO)).isTrue();
+        assertThat(deliveries.release(delivery.getId(), 1, Duration.ZERO)).isTrue();
 
-        Delivery again = deliveries.claimDue(10, MARGIN).getFirst();
-        assertThat(again.id()).isEqualTo(delivery.id());
-        assertThat(again.attemptCount()).isEqualTo(1);
+        Delivery again = claimDue(10, MARGIN).getFirst();
+        assertThat(again.getId()).isEqualTo(delivery.getId());
+        assertThat(again.getAttemptCount()).isEqualTo(1);
     }
 
     @Test
     void releaseChangesNothingWhenTheClaimIsOfAnotherAttempt() {
         Delivery delivery = pendingDelivery(destination(10_000, false));
-        Delivery claimed = deliveries.claimDue(10, MARGIN).getFirst();
+        claimDue(10, MARGIN);
+        Map<String, Object> claimed = data.deliveryRow(delivery.getId());
 
-        assertThat(deliveries.release(delivery.id(), 2, Duration.ZERO)).isFalse();
-        assertThat(deliveries.release(delivery.id(), 0, Duration.ZERO)).isFalse();
+        assertThat(deliveries.release(delivery.getId(), 2, Duration.ZERO)).isFalse();
+        assertThat(deliveries.release(delivery.getId(), 0, Duration.ZERO)).isFalse();
 
-        assertThat(deliveries.findById(delivery.id())).contains(claimed);
+        assertThat(data.deliveryRow(delivery.getId())).isEqualTo(claimed);
     }
 
     @ParameterizedTest
@@ -257,13 +291,13 @@ class DeliveryClaimTests {
     void releaseChangesNothingWhenTheDeliveryIsNotInFlight(DeliveryState state) {
         Delivery delivery = pendingDelivery(destination(10_000, false));
         jdbc.sql("UPDATE deliveries SET state = ?, attempt_count = 1 WHERE id = ?")
-                .params(state.name(), delivery.id())
+                .params(state.name(), delivery.getId())
                 .update();
-        Delivery before = deliveries.findById(delivery.id()).orElseThrow();
+        Map<String, Object> before = data.deliveryRow(delivery.getId());
 
-        assertThat(deliveries.release(delivery.id(), 1, Duration.ZERO)).isFalse();
+        assertThat(deliveries.release(delivery.getId(), 1, Duration.ZERO)).isFalse();
 
-        assertThat(deliveries.findById(delivery.id())).contains(before);
+        assertThat(data.deliveryRow(delivery.getId())).isEqualTo(before);
     }
 
     @Test
@@ -285,6 +319,21 @@ class DeliveryClaimTests {
         return data.delivery(data.event(source), connection);
     }
 
+    /**
+     * Claims as a worker does: with nothing that Hibernate has read before. A delivery that this
+     * test's transaction has already read would come back as it was read then.
+     */
+    private List<Delivery> claimDue(int limit, Duration leaseMargin) {
+        entityManager.clear();
+        return deliveries.claimDue(limit, leaseMargin);
+    }
+
+    /** Reads the delivery from the database, and not from what Hibernate has read before. */
+    private Delivery find(UUID id) {
+        entityManager.clear();
+        return deliveries.findById(id).orElseThrow();
+    }
+
     private void resume(Destination destination) {
         destination.setPaused(false);
         destinations.saveAndFlush(destination);
@@ -295,6 +344,19 @@ class DeliveryClaimTests {
         jdbc.sql("UPDATE deliveries SET next_attempt_at = now() + CAST(? AS interval) WHERE id = ?")
                 .params(interval, id)
                 .update();
+    }
+
+    /**
+     * For the rest of the test's transaction, makes the database read whole tables instead of using
+     * indexes, and gives it an empty table of deliveries, in which rows lie in the order in which
+     * they are written. In a table that earlier tests have used, new rows fill the gaps that those
+     * left, in no order that a test could rely on.
+     */
+    private void readWholeTablesInTheOrderOfWriting() {
+        jdbc.sql("SET LOCAL enable_indexscan = off").update();
+        jdbc.sql("SET LOCAL enable_indexonlyscan = off").update();
+        jdbc.sql("SET LOCAL enable_bitmapscan = off").update();
+        jdbc.sql("TRUNCATE deliveries CASCADE").update();
     }
 
     /** Moves the row's timestamps into the past, so a later change of updated_at shows. */

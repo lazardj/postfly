@@ -75,7 +75,7 @@ class DeliveryClaimConcurrencyTests {
             if (batch.isEmpty()) {
                 return mine;
             }
-            batch.forEach(delivery -> mine.add(delivery.id()));
+            batch.forEach(delivery -> mine.add(delivery.getId()));
         }
     }
 

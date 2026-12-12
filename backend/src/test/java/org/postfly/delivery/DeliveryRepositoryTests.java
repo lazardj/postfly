@@ -3,15 +3,18 @@ package org.postfly.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.postfly.IntegrationTest;
 import org.postfly.TestData;
-import org.postfly.common.Columns;
 import org.postfly.connections.Connection;
 import org.postfly.events.Event;
 import org.postfly.sources.Source;
@@ -30,13 +33,15 @@ class DeliveryRepositoryTests {
 
     @Autowired private JdbcClient jdbc;
 
+    @Autowired private EntityManager entityManager;
+
     @Test
     void pendingDeliveryIsDueAtOnce() {
         Source source = data.source("orders");
         Connection connection = data.connection(source, data.destination());
         Event event = data.event(source);
 
-        Delivery delivery =
+        UUID id =
                 deliveries.insert(
                         new NewDelivery(
                                 event.getId(),
@@ -46,23 +51,25 @@ class DeliveryRepositoryTests {
                                 DeliveryOrigin.INGEST,
                                 null));
 
-        assertThat(delivery.id().version()).as("ids are UUIDv7").isEqualTo(7);
-        assertThat(delivery.eventId()).isEqualTo(event.getId());
-        assertThat(delivery.connectionId()).isEqualTo(connection.getId());
-        assertThat(delivery.destinationId()).isEqualTo(connection.getDestination().getId());
-        assertThat(delivery.state()).isEqualTo(DeliveryState.PENDING);
-        assertThat(delivery.origin()).isEqualTo(DeliveryOrigin.INGEST);
-        assertThat(delivery.replayOf()).isNull();
-        assertThat(delivery.attemptCount()).isZero();
-        assertThat(delivery.nextAttemptAt())
+        Delivery delivery = find(id);
+        assertThat(delivery.getId()).isEqualTo(id);
+        assertThat(id.version()).as("ids are UUIDv7").isEqualTo(7);
+        assertThat(delivery.getEvent().getId()).isEqualTo(event.getId());
+        assertThat(delivery.getConnection().getId()).isEqualTo(connection.getId());
+        assertThat(delivery.getDestination().getId())
+                .isEqualTo(connection.getDestination().getId());
+        assertThat(delivery.getState()).isEqualTo(DeliveryState.PENDING);
+        assertThat(delivery.getOrigin()).isEqualTo(DeliveryOrigin.INGEST);
+        assertThat(delivery.getReplayOf()).isNull();
+        assertThat(delivery.getAttemptCount()).isZero();
+        assertThat(delivery.getNextAttemptAt())
                 .as("due by the database clock")
                 .isEqualTo(databaseNow());
-        assertThat(delivery.lockedUntil()).isNull();
-        assertThat(delivery.lastStatus()).isNull();
-        assertThat(delivery.lastError()).isNull();
-        assertThat(delivery.createdAt()).isEqualTo(databaseNow());
-        assertThat(delivery.updatedAt()).isEqualTo(delivery.createdAt());
-        assertThat(deliveries.findById(delivery.id())).contains(delivery);
+        assertThat(delivery.getLockedUntil()).isNull();
+        assertThat(delivery.getLastStatus()).isNull();
+        assertThat(delivery.getLastError()).isNull();
+        assertThat(delivery.getCreatedAt()).isEqualTo(databaseNow());
+        assertThat(delivery.getUpdatedAt()).isEqualTo(delivery.getCreatedAt());
     }
 
     @Test
@@ -70,7 +77,7 @@ class DeliveryRepositoryTests {
         Source source = data.source("orders");
         Connection connection = data.connection(source, data.destination());
 
-        Delivery delivery =
+        UUID id =
                 deliveries.insert(
                         new NewDelivery(
                                 data.event(source).getId(),
@@ -80,8 +87,9 @@ class DeliveryRepositoryTests {
                                 DeliveryOrigin.INGEST,
                                 null));
 
-        assertThat(delivery.state()).isEqualTo(DeliveryState.FILTERED);
-        assertThat(delivery.nextAttemptAt()).isNull();
+        Delivery delivery = find(id);
+        assertThat(delivery.getState()).isEqualTo(DeliveryState.FILTERED);
+        assertThat(delivery.getNextAttemptAt()).isNull();
     }
 
     @ParameterizedTest
@@ -93,20 +101,45 @@ class DeliveryRepositoryTests {
         Connection connection = data.connection(source, data.destination());
         Delivery original = data.delivery(data.event(source), connection);
 
-        Delivery repeat =
+        UUID id =
                 deliveries.insert(
                         new NewDelivery(
-                                original.eventId(),
+                                original.getEvent().getId(),
                                 connection.getId(),
                                 connection.getDestination().getId(),
                                 DeliveryState.PENDING,
                                 origin,
-                                original.id()));
+                                original.getId()));
 
-        Delivery found = deliveries.findById(repeat.id()).orElseThrow();
-        assertThat(found.origin()).isEqualTo(origin);
-        assertThat(found.replayOf()).isEqualTo(original.id());
-        assertThat(found.attemptCount()).as("a fresh attempt budget").isZero();
+        Delivery found = find(id);
+        assertThat(found.getOrigin()).isEqualTo(origin);
+        assertThat(found.getReplayOf().getId()).isEqualTo(original.getId());
+        assertThat(found.getAttemptCount()).as("a fresh attempt budget").isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource(DeliveryOrigin.class)
+    void everyOriginIsStoredAsItsValueAndReadBack(DeliveryOrigin origin) {
+        Source source = data.source("orders");
+        Connection connection = data.connection(source, data.destination());
+
+        UUID id =
+                deliveries.insert(
+                        new NewDelivery(
+                                data.event(source).getId(),
+                                connection.getId(),
+                                connection.getDestination().getId(),
+                                DeliveryState.PENDING,
+                                origin,
+                                null));
+
+        assertThat(
+                        jdbc.sql("SELECT origin FROM deliveries WHERE id = ?")
+                                .param(id)
+                                .query(String.class)
+                                .single())
+                .isEqualTo(origin.dbValue());
+        assertThat(find(id).getOrigin()).isEqualTo(origin);
     }
 
     @ParameterizedTest
@@ -141,19 +174,19 @@ class DeliveryRepositoryTests {
                         WHERE id = ?
                         """)
                 .params(
-                        Columns.timestamptz(nextAttemptAt),
-                        Columns.timestamptz(lockedUntil),
-                        delivery.id())
+                        nextAttemptAt.atOffset(ZoneOffset.UTC),
+                        lockedUntil.atOffset(ZoneOffset.UTC),
+                        delivery.getId())
                 .update();
 
-        Delivery found = deliveries.findById(delivery.id()).orElseThrow();
+        Delivery found = find(delivery.getId());
 
-        assertThat(found.state()).isEqualTo(DeliveryState.IN_FLIGHT);
-        assertThat(found.attemptCount()).isEqualTo(3);
-        assertThat(found.nextAttemptAt()).isEqualTo(nextAttemptAt);
-        assertThat(found.lockedUntil()).isEqualTo(lockedUntil);
-        assertThat(found.lastStatus()).isEqualTo(503);
-        assertThat(found.lastError()).isEqualTo("HTTP 503");
+        assertThat(found.getState()).isEqualTo(DeliveryState.IN_FLIGHT);
+        assertThat(found.getAttemptCount()).isEqualTo(3);
+        assertThat(found.getNextAttemptAt()).isEqualTo(nextAttemptAt);
+        assertThat(found.getLockedUntil()).isEqualTo(lockedUntil);
+        assertThat(found.getLastStatus()).isEqualTo(503);
+        assertThat(found.getLastError()).isEqualTo("HTTP 503");
     }
 
     @ParameterizedTest
@@ -163,24 +196,63 @@ class DeliveryRepositoryTests {
         Delivery delivery =
                 data.delivery(data.event(source), data.connection(source, data.destination()));
         jdbc.sql("UPDATE deliveries SET state = ? WHERE id = ?")
-                .params(state.name(), delivery.id())
+                .params(state.name(), delivery.getId())
                 .update();
 
-        assertThat(deliveries.findById(delivery.id()).orElseThrow().state()).isEqualTo(state);
+        assertThat(find(delivery.getId()).getState()).isEqualTo(state);
+    }
+
+    /**
+     * A worker reads many deliveries and needs only the ids of what they belong to. Reading a
+     * delivery must not fetch its event, with the body, or anything else along with it.
+     */
+    @Test
+    void whatADeliveryBelongsToIsLoadedOnlyWhenItIsRead() {
+        Source source = data.source("orders");
+        Connection connection = data.connection(source, data.destination());
+        Event event = data.event(source);
+        Delivery original = data.delivery(event, connection);
+        UUID id =
+                deliveries.insert(
+                        new NewDelivery(
+                                event.getId(),
+                                connection.getId(),
+                                connection.getDestination().getId(),
+                                DeliveryState.PENDING,
+                                DeliveryOrigin.REPLAY,
+                                original.getId()));
+
+        Delivery found = find(id);
+
+        assertThat(found.getEvent().getId()).isEqualTo(event.getId());
+        assertThat(found.getConnection().getId()).isEqualTo(connection.getId());
+        assertThat(found.getDestination().getId()).isEqualTo(connection.getDestination().getId());
+        assertThat(found.getReplayOf().getId()).isEqualTo(original.getId());
+        assertThat(Hibernate.isInitialized(found.getEvent())).isFalse();
+        assertThat(Hibernate.isInitialized(found.getConnection())).isFalse();
+        assertThat(Hibernate.isInitialized(found.getDestination())).isFalse();
+        assertThat(Hibernate.isInitialized(found.getReplayOf())).isFalse();
+        assertThat(found.getEvent().getPath()).as("loaded now").isEqualTo("/in/orders");
+        assertThat(found.getReplayOf().getOrigin()).isEqualTo(DeliveryOrigin.INGEST);
     }
 
     @Test
-    void findByEventIdReturnsThatEventsDeliveriesOldestFirst() {
+    void findsTheDeliveriesOfOneEventOldestFirst() {
         Source source = data.source("orders");
         Connection toBilling = data.connection(source, data.destination());
         Connection toShipping = data.connection(source, data.destination());
         Event event = data.event(source);
-        Delivery first = data.delivery(event, toBilling);
-        Delivery second = data.delivery(event, toShipping);
+        UUID first = data.delivery(event, toBilling).getId();
+        UUID second = data.delivery(event, toShipping).getId();
+        UUID third = data.delivery(event, toBilling).getId();
         data.delivery(data.event(source), toBilling);
+        data.storeDeliveriesAgainNewestFirst(List.of(first, second, third));
+        entityManager.clear();
 
-        assertThat(deliveries.findByEventId(event.getId())).containsExactly(first, second);
-        assertThat(deliveries.findByEventId(UUID.randomUUID())).isEmpty();
+        assertThat(deliveries.findByEventIdOrderById(event.getId()))
+                .extracting(Delivery::getId)
+                .containsExactly(first, second, third);
+        assertThat(deliveries.findByEventIdOrderById(UUID.randomUUID())).isEmpty();
     }
 
     @Test
@@ -189,7 +261,7 @@ class DeliveryRepositoryTests {
     }
 
     @Test
-    void insertRejectsAnUnknownEvent() {
+    void deliveryOfAnUnknownEventIsRefused() {
         Connection connection = data.connection(data.source("orders"), data.destination());
         NewDelivery delivery =
                 new NewDelivery(
@@ -202,6 +274,12 @@ class DeliveryRepositoryTests {
 
         assertThatThrownBy(() -> deliveries.insert(delivery))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** Reads the delivery from the database, and not from what the test already holds. */
+    private Delivery find(UUID id) {
+        entityManager.clear();
+        return deliveries.findById(id).orElseThrow();
     }
 
     /** The database's now(), which stays the same for the whole test transaction. */

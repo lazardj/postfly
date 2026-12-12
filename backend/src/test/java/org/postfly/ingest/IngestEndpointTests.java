@@ -491,8 +491,8 @@ class IngestEndpointTests {
                 send(request("/in/orders").POST(BodyPublishers.ofString("{\"type\": \"paid\"}")));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(deliveries.findByEventId(eventId(response)))
-                .extracting(Delivery::connectionId, Delivery::state)
+        assertThat(deliveries.findByEventIdOrderById(eventId(response)))
+                .extracting(delivery -> delivery.getConnection().getId(), Delivery::getState)
                 .containsExactly(
                         tuple(everything.getId(), DeliveryState.PENDING),
                         tuple(refunds.getId(), DeliveryState.FILTERED));
@@ -525,7 +525,7 @@ class IngestEndpointTests {
 
         assertThat(retried.statusCode()).isEqualTo(200);
         assertThat(countAllEvents()).isEqualTo(1);
-        assertThat(deliveries.findByEventId(eventId(retried))).hasSize(2);
+        assertThat(deliveries.findByEventIdOrderById(eventId(retried))).hasSize(2);
     }
 
     /**
