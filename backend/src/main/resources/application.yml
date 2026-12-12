@@ -26,6 +26,13 @@ postfly:
   ingest:
     # The largest webhook body that is accepted, in bytes. Larger requests get a 413 response.
     max-body-bytes: ${POSTFLY_INGEST_MAX_BODY_BYTES:1048576}
+  destinations:
+    # Whether Postfly sends to addresses that are not on the public internet: private networks,
+    # this host. The addresses of cloud instance metadata are blocked either way.
+    allow-private: ${POSTFLY_DESTINATIONS_ALLOW_PRIVATE:true}
+    # Host names, IP addresses and address blocks, with commas between them. If set, Postfly
+    # sends to nothing else.
+    allowlist: ${POSTFLY_DESTINATIONS_ALLOWLIST:}
 
 management:
   endpoints:

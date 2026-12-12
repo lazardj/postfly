@@ -1,2 +1,3 @@
 org.springframework.boot.diagnostics.FailureAnalyzer=\
-org.postfly.crypto.InvalidEncryptionKeyFailureAnalyzer
+org.postfly.crypto.InvalidEncryptionKeyFailureAnalyzer,\
+org.postfly.destinations.guard.InvalidAllowlistFailureAnalyzer

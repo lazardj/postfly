@@ -6,7 +6,8 @@
 # Then open http://localhost:8080.
 #
 # Docker Compose reads deploy/.env. Keep that file: Postfly encrypts the secrets it stores with
-# POSTFLY_ENCRYPTION_KEY and cannot read them without it.
+# POSTFLY_ENCRYPTION_KEY and cannot read them without it. Other settings go in the same file;
+# docs/configuration.md lists them.
 #
 # The database is reachable only from the Postfly container. Its password defaults to
 # "postfly"; set POSTFLY_DATABASE_PASSWORD before the first start to choose another.
@@ -37,6 +38,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Every setting in deploy/.env reaches Postfly. The ones under "environment" win over it.
+    env_file:
+      - path: .env
+        required: false
     environment:
       POSTFLY_DATABASE_URL: jdbc:postgresql://postgres:5432/postfly
       POSTFLY_DATABASE_USERNAME: postfly

@@ -10,6 +10,8 @@ one `NAME=value` per line.
 | `POSTFLY_DATABASE_USERNAME` | `postfly` | Database user. |
 | `POSTFLY_DATABASE_PASSWORD` | `postfly` | Database password. |
 | `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
+| `POSTFLY_DESTINATIONS_ALLOW_PRIVATE` | `true` | Whether Postfly sends to addresses that are not on the public internet. See below. |
+| `POSTFLY_DESTINATIONS_ALLOWLIST` | empty | If set, the only hosts and addresses that Postfly sends to. See below. |
 
 Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself on startup.
 
@@ -26,6 +28,83 @@ the headers or the URL.
 Postfly stores every body in the database, so raise the limit only as far as your providers
 need. Most webhooks are far below the default of 1 MiB, but a provider may send more: GitHub,
 for example, sends payloads of up to 25 MB.
+
+## Where Postfly may send
+
+A destination is a URL that someone enters in Postfly. Postfly then sends requests to it from
+inside your network, so a destination could point at something that only Postfly can reach.
+Three rules limit that. Each rule is checked on its own, and a destination must pass all three.
+
+Postfly judges a destination by its IP addresses. It looks a host name up and checks every
+address that the name has. If one of them is blocked, the destination is blocked.
+
+### Addresses that are always blocked
+
+Cloud providers serve instance metadata on these addresses, and that includes credentials for
+your cloud account. Postfly never sends to them, whatever the settings say.
+
+| Addresses | What is there |
+|---|---|
+| `169.254.0.0/16`, `fe80::/10` | Link-local addresses. `169.254.169.254` is the metadata address at AWS, Google Cloud, Azure and Oracle Cloud. |
+| `fd00:ec2::/32` | AWS, over IPv6 |
+| `fd20:ce::254` | Google Cloud, over IPv6 |
+| `fd00:c1::a9fe:a9fe` | Oracle Cloud, over IPv6 |
+| `100.100.100.200` | Alibaba Cloud |
+| `168.63.129.16` | Azure: the platform services for virtual machines |
+
+### Private addresses
+
+`POSTFLY_DESTINATIONS_ALLOW_PRIVATE` says whether Postfly sends to addresses that are not on
+the public internet. It is `true` unless you set it, because a self-hosted Postfly usually
+delivers to services that run next to it, such as `http://billing:8080/hooks`.
+
+Set it to `false` if Postfly should only reach the public internet, for example when the
+people who add destinations must not reach the network that Postfly runs in. Postfly then
+cannot send to other containers by their service names either, because those names have
+private addresses.
+
+| Addresses | What they are |
+|---|---|
+| `127.0.0.0/8`, `::1` | Loopback: the machine or container that Postfly runs on |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`, `fec0::/10` | Private networks |
+| `100.64.0.0/10` | Addresses that internet providers share between customers |
+| `0.0.0.0/8`, `::` | "This host" |
+| `224.0.0.0/4`, `ff00::/8` | Multicast |
+| `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `240.0.0.0/4` | Reserved for documentation, tests and protocols |
+| `64:ff9b:1::/48`, `100::/64`, `2001::/23`, `2001:db8::/32`, `3fff::/20`, `5f00::/16` | The same, for IPv6 |
+
+An IPv6 address that stands for an IPv4 address, such as `::ffff:10.0.0.5`, is judged as that
+IPv4 address.
+
+### Allowlist
+
+`POSTFLY_DESTINATIONS_ALLOWLIST` limits Postfly to the destinations that you name. It is a
+list with commas between the entries. While it is empty, there is no such limit.
+
+| Entry | What it allows |
+|---|---|
+| `hooks.example.com` | That host name |
+| `*.example.com` | Every name under `example.com`, but not `example.com` itself |
+| `192.0.2.7` | That IP address |
+| `10.20.0.0/16` | Every address in the block |
+
+An entry is a host or an address only, without `https://`, a port or a path. A destination is
+on the list if its host name is, or if every one of its addresses is in a listed address or
+block.
+
+```sh
+POSTFLY_DESTINATIONS_ALLOWLIST=hooks.example.com,*.internal.example.com,10.20.0.0/16
+```
+
+The list does not open anything that the other two rules block. With
+`POSTFLY_DESTINATIONS_ALLOW_PRIVATE=false`, a listed host that has a private address stays
+blocked.
+
+Postfly does not start with an entry that it cannot use, and says which one it is:
+
+```text
+POSTFLY_DESTINATIONS_ALLOWLIST has an entry that cannot be used: "https://hooks.example.com".
+```
 
 ## Encryption key
 
