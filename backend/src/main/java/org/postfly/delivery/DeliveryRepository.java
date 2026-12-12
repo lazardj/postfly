@@ -2,6 +2,7 @@ package org.postfly.delivery;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -145,6 +146,89 @@ public class DeliveryRepository {
                         .param("delayMs", delay.toMillis())
                         .update()
                 > 0;
+    }
+
+    /**
+     * Ends a claimed attempt with the delivery delivered.
+     *
+     * <p>This and the two methods after it change the delivery only while the claim is still the
+     * caller's: the delivery is in flight, and its attempt count is the one the claim returned.
+     * They return whether they changed it. {@code false} means that the claim ran out and the
+     * delivery went back in the queue, or that the delivery is gone.
+     *
+     * @param attemptNumber the delivery's attempt count as the claim returned it
+     * @param status the HTTP status of the destination's answer
+     */
+    public boolean succeed(UUID id, int attemptNumber, int status) {
+        return finish(id, attemptNumber, DeliveryState.SUCCEEDED, status, null, null);
+    }
+
+    /**
+     * Ends a claimed attempt that failed, and makes the delivery due again after the delay. See
+     * {@link #succeed} for the return value.
+     *
+     * @param status the HTTP status of the destination's answer, or {@code null} if there was none
+     * @param error what went wrong if there was no answer, otherwise {@code null}
+     */
+    public boolean retryLater(
+            UUID id, int attemptNumber, Integer status, String error, Duration delay) {
+        return finish(id, attemptNumber, DeliveryState.RETRYING, status, error, delay);
+    }
+
+    /**
+     * Ends a claimed attempt that failed, with the delivery failed for good. See {@link #succeed}
+     * for the return value.
+     *
+     * @param status the HTTP status of the destination's answer, or {@code null} if there was none
+     * @param error what went wrong if there was no answer, otherwise {@code null}
+     */
+    public boolean fail(UUID id, int attemptNumber, Integer status, String error) {
+        return finish(id, attemptNumber, DeliveryState.FAILED, status, error, null);
+    }
+
+    private boolean finish(
+            UUID id,
+            int attemptNumber,
+            DeliveryState state,
+            Integer status,
+            String error,
+            Duration retryDelay) {
+        return jdbc.sql(
+                                """
+                                UPDATE deliveries
+                                SET state = :state,
+                                    next_attempt_at =
+                                      CASE WHEN :retry
+                                           THEN now() + :delayMs * interval '1 millisecond' END,
+                                    locked_until = NULL,
+                                    last_status = :status,
+                                    last_error = :error,
+                                    updated_at = now()
+                                WHERE id = :id
+                                  AND state = 'IN_FLIGHT'
+                                  AND attempt_count = :attemptNumber
+                                """)
+                        .param("id", id)
+                        .param("attemptNumber", attemptNumber)
+                        .param("state", state.name())
+                        .param("retry", retryDelay != null)
+                        .param("delayMs", retryDelay == null ? 0L : retryDelay.toMillis())
+                        .param("status", status, Types.INTEGER)
+                        .param("error", error, Types.VARCHAR)
+                        .update()
+                > 0;
+    }
+
+    /**
+     * Whether the delivery exists. If it does, it cannot be deleted until the calling transaction
+     * ends, so that rows which belong to it can be stored in that transaction.
+     */
+    public boolean lockIfPresent(UUID id) {
+        return jdbc.sql("SELECT 1 FROM deliveries WHERE id = :id FOR KEY SHARE")
+                .param("id", id)
+                .query(Integer.class)
+                .optional()
+                .isPresent();
     }
 
     private static Delivery map(ResultSet rs, int rowNum) throws SQLException {
