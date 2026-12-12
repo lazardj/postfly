@@ -117,12 +117,13 @@ class ConnectionLockTests {
         }
     }
 
+    /**
+     * How many sessions wait for a lock right now. This reads pg_locks, which is always current.
+     * pg_stat_activity is not: inside a transaction, PostgreSQL keeps showing the copy it made when
+     * the transaction first looked, so a wait that starts later never shows up there.
+     */
     private long sessionsWaitingForALock() {
-        return jdbc.sql(
-                        """
-                        SELECT count(*) FROM pg_stat_activity
-                        WHERE datname = current_database() AND wait_event_type = 'Lock'
-                        """)
+        return jdbc.sql("SELECT count(*) FROM pg_locks WHERE NOT granted")
                 .query(Long.class)
                 .single();
     }
