@@ -2,11 +2,13 @@ package org.postfly.connections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -28,6 +30,7 @@ import org.postfly.sources.SourceRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @IntegrationTest
@@ -46,13 +49,15 @@ class ConnectionServiceTests {
 
     @Autowired private ConnectionRepository connections;
 
-    @Autowired private SourceRepository sources;
-
     @Autowired private DestinationRepository destinations;
 
     @Autowired private TestData data;
 
     @Autowired private JdbcClient jdbc;
+
+    @Autowired private EntityManager entityManager;
+
+    @Autowired private TransactionTemplate transaction;
 
     @Test
     void createsAConnectionWithTheDefaults() {
@@ -63,13 +68,13 @@ class ConnectionServiceTests {
                 service.create(
                         source.getId(), destination.getId(), settings(null, null, null, true));
 
-        assertThat(created.sourceId()).isEqualTo(source.getId());
-        assertThat(created.destinationId()).isEqualTo(destination.getId());
-        assertThat(created.name()).isNull();
-        assertThat(created.filterRules()).isNull();
-        assertThat(created.retryPolicy()).isEqualTo(RetryPolicy.DEFAULT.toJson());
-        assertThat(created.enabled()).isTrue();
-        assertThat(connections.findById(created.id())).contains(created);
+        Connection found = reload(created.getId());
+        assertThat(found.getSource().getId()).isEqualTo(source.getId());
+        assertThat(found.getDestination().getId()).isEqualTo(destination.getId());
+        assertThat(found.getName()).isNull();
+        assertThat(found.getFilterRules()).isNull();
+        assertThat(found.getRetryPolicy()).isEqualTo(RetryPolicy.DEFAULT.toJson());
+        assertThat(found.isEnabled()).isTrue();
     }
 
     @Test
@@ -86,10 +91,33 @@ class ConnectionServiceTests {
                         destination.getId(),
                         settings("Paid invoices", RULES, policy, false));
 
-        assertThat(created.name()).isEqualTo("Paid invoices");
-        assertThat(created.filterRules()).isEqualTo(data.json(RULES));
-        assertThat(created.retryPolicy()).isEqualTo(data.json(policy));
-        assertThat(created.enabled()).isFalse();
+        Connection found = reload(created.getId());
+        assertThat(found.getName()).isEqualTo("Paid invoices");
+        assertThat(found.getFilterRules()).isEqualTo(data.json(RULES));
+        assertThat(found.getRetryPolicy()).isEqualTo(data.json(policy));
+        assertThat(found.isEnabled()).isFalse();
+    }
+
+    @Test
+    void createdConnectionIsReturnedAsItWasStored() {
+        Source source = data.source("orders");
+        Destination destination = data.destination();
+
+        Connection created =
+                service.create(
+                        source.getId(),
+                        destination.getId(),
+                        settings(" Paid invoices ", RULES, "{\"maxAttempts\": 3}", false));
+
+        Connection found = reload(created.getId());
+        assertThat(created.getSource().getId()).isEqualTo(source.getId());
+        assertThat(created.getDestination().getId()).isEqualTo(destination.getId());
+        assertThat(created.getName()).isEqualTo(found.getName()).isEqualTo("Paid invoices");
+        assertThat(created.getFilterRules()).isEqualTo(found.getFilterRules());
+        assertThat(created.getRetryPolicy()).isEqualTo(found.getRetryPolicy());
+        assertThat(created.isEnabled()).isEqualTo(found.isEnabled()).isFalse();
+        assertThat(created.getCreatedAt()).isEqualTo(found.getCreatedAt());
+        assertThat(created.getUpdatedAt()).isEqualTo(found.getUpdatedAt());
     }
 
     /** The stored policy shows what applies, also where the default was taken. */
@@ -97,7 +125,7 @@ class ConnectionServiceTests {
     void storesTheRetryPolicyWithEveryFieldWrittenOut() {
         Connection created = create(settings(null, null, "{\"maxAttempts\": 3}", true));
 
-        assertThat(created.retryPolicy())
+        assertThat(reload(created.getId()).getRetryPolicy())
                 .isEqualTo(
                         data.json(
                                 """
@@ -113,7 +141,7 @@ class ConnectionServiceTests {
     void storesNoFilterRulesWhenTheListIsEmpty(String rules) {
         Connection created = create(settings(null, rules, null, true));
 
-        assertThat(created.filterRules()).isNull();
+        assertThat(created.getFilterRules()).isNull();
         assertThat(filterRulesColumnIsNull(created)).isTrue();
     }
 
@@ -125,12 +153,15 @@ class ConnectionServiceTests {
     void storesTheNameWithoutSpacesAroundIt(String given, String stored) {
         Connection created = create(settings(given, null, null, true));
 
-        assertThat(created.name()).isEqualTo(stored);
+        assertThat(created.getName()).isEqualTo(stored);
+        assertThat(reload(created.getId()).getName()).isEqualTo(stored);
     }
 
     @Test
     void nameCanBe200CharactersLong() {
-        assertThat(create(settings("n".repeat(200), null, null, true)).name()).hasSize(200);
+        Connection created = create(settings("n".repeat(200), null, null, true));
+
+        assertThat(reload(created.getId()).getName()).hasSize(200);
         assertRefused(
                 () -> create(settings("n".repeat(201), null, null, true)),
                 "name",
@@ -149,7 +180,10 @@ class ConnectionServiceTests {
                 service.create(
                         source.getId(), destination.getId(), settings("B", RULES, null, true));
 
-        assertThat(service.listForSource(source.getId())).containsExactly(first, second);
+        entityManager.clear();
+        assertThat(service.listForSource(source.getId()))
+                .extracting(Connection::getId, Connection::getName)
+                .containsExactly(tuple(first.getId(), "A"), tuple(second.getId(), "B"));
     }
 
     @Test
@@ -242,12 +276,12 @@ class ConnectionServiceTests {
     @Test
     void refusesWhenTheSourceDisappearsWhileTheConnectionIsCreated() {
         Source gone = data.source("orders");
-        sources.deleteById(gone.getId());
-        // Written at once: the code under test reads with SQL and would not see it otherwise.
-        sources.flush();
+        // With SQL, as another session would do it: what this one has read does not notice.
+        jdbc.sql("DELETE FROM sources WHERE id = ?").param(gone.getId()).update();
         SourceRepository claimsItExists = mock(SourceRepository.class);
         when(claimsItExists.findById(any())).thenReturn(Optional.of(gone));
-        ConnectionService racing = new ConnectionService(connections, claimsItExists, destinations);
+        ConnectionService racing =
+                new ConnectionService(connections, claimsItExists, destinations, transaction);
         Destination destination = data.destination();
 
         assertRefused(
@@ -262,40 +296,53 @@ class ConnectionServiceTests {
 
     @Test
     void updateReplacesTheSettingsAndKeepsSourceAndDestination() {
-        Connection created = create(settings("Old", null, null, true));
-        backdate(created);
+        Source source = data.source("orders");
+        Destination destination = data.destination();
+        UUID id =
+                service.create(
+                                source.getId(),
+                                destination.getId(),
+                                settings("Old", null, null, true))
+                        .getId();
+        backdate(id);
+        Instant createdAt = reload(id).getCreatedAt();
 
         Optional<Connection> updated =
-                service.update(
-                        created.id(), settings(" New ", RULES, "{\"maxAttempts\": 2}", false));
+                service.update(id, settings(" New ", RULES, "{\"maxAttempts\": 2}", false));
 
         assertThat(updated).isPresent();
-        Connection connection = updated.get();
-        assertThat(connection.id()).isEqualTo(created.id());
-        assertThat(connection.sourceId()).isEqualTo(created.sourceId());
-        assertThat(connection.destinationId()).isEqualTo(created.destinationId());
-        assertThat(connection.name()).isEqualTo("New");
-        assertThat(connection.filterRules()).isEqualTo(data.json(RULES));
-        assertThat(connection.retryPolicy().get("maxAttempts").intValue()).isEqualTo(2);
-        assertThat(connection.retryPolicy().get("jitter").doubleValue()).isEqualTo(0.2);
-        assertThat(connection.enabled()).isFalse();
-        assertThat(connection.createdAt())
-                .isEqualTo(created.createdAt().minus(1, ChronoUnit.HOURS));
-        assertThat(connection.updatedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
-        assertThat(service.find(created.id())).contains(connection);
+        Connection found = reload(id);
+        assertThat(found.getSource().getId()).isEqualTo(source.getId());
+        assertThat(found.getDestination().getId()).isEqualTo(destination.getId());
+        assertThat(found.getName()).isEqualTo("New");
+        assertThat(found.getFilterRules()).isEqualTo(data.json(RULES));
+        assertThat(found.getRetryPolicy().get("maxAttempts").intValue()).isEqualTo(2);
+        assertThat(found.getRetryPolicy().get("jitter").doubleValue()).isEqualTo(0.2);
+        assertThat(found.isEnabled()).isFalse();
+        assertThat(found.getCreatedAt()).as("created_at never changes").isEqualTo(createdAt);
+        assertThat(createdAt).isBefore(Instant.now().minus(50, ChronoUnit.MINUTES));
+        assertThat(found.getUpdatedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+        Connection returned = updated.get();
+        assertThat(returned.getId()).isEqualTo(id);
+        assertThat(returned.getName()).isEqualTo("New");
+        assertThat(returned.getFilterRules()).isEqualTo(found.getFilterRules());
+        assertThat(returned.getRetryPolicy()).isEqualTo(found.getRetryPolicy());
+        assertThat(returned.isEnabled()).isFalse();
+        assertThat(returned.getCreatedAt()).isEqualTo(found.getCreatedAt());
+        assertThat(returned.getUpdatedAt()).isEqualTo(found.getUpdatedAt());
     }
 
     @Test
     void updateCanTakeTheFilterRulesAwayAndGoBackToTheDefaultPolicy() {
         Connection created = create(settings("Paid", RULES, "{\"maxAttempts\": 2}", true));
 
-        Connection updated =
-                service.update(created.id(), settings(null, null, null, true)).orElseThrow();
+        service.update(created.getId(), settings(null, null, null, true)).orElseThrow();
 
-        assertThat(updated.name()).isNull();
-        assertThat(updated.filterRules()).isNull();
-        assertThat(filterRulesColumnIsNull(updated)).isTrue();
-        assertThat(updated.retryPolicy()).isEqualTo(RetryPolicy.DEFAULT.toJson());
+        Connection found = reload(created.getId());
+        assertThat(found.getName()).isNull();
+        assertThat(found.getFilterRules()).isNull();
+        assertThat(filterRulesColumnIsNull(found)).isTrue();
+        assertThat(found.getRetryPolicy()).isEqualTo(RetryPolicy.DEFAULT.toJson());
     }
 
     @Test
@@ -304,7 +351,17 @@ class ConnectionServiceTests {
 
         assertThat(service.update(UUID.randomUUID(), settings("Other", null, null, false)))
                 .isEmpty();
-        assertThat(service.list()).extracting(Connection::name).containsExactly("Kept");
+        entityManager.clear();
+        assertThat(service.list()).extracting(Connection::getName).containsExactly("Kept");
+    }
+
+    @Test
+    void updateWithoutAnIdChangesNothing() {
+        create(settings("Kept", null, null, true));
+
+        assertThat(service.update(null, settings("Other", null, null, false))).isEmpty();
+        entityManager.clear();
+        assertThat(service.list()).extracting(Connection::getName).containsExactly("Kept");
     }
 
     @ParameterizedTest
@@ -316,13 +373,15 @@ class ConnectionServiceTests {
             })
     void updateWithASettingThatCannotBeUsedChangesNothing(
             String rules, String policy, String field) {
-        Connection created = create(settings("Kept", RULES, "{\"maxAttempts\": 2}", true));
+        UUID id = create(settings("Kept", RULES, "{\"maxAttempts\": 2}", true)).getId();
 
         assertRefused(
-                () -> service.update(created.id(), settings("Changed", rules, policy, false)),
-                field,
-                "");
-        assertThat(service.find(created.id())).contains(created);
+                () -> service.update(id, settings("Changed", rules, policy, false)), field, "");
+        Connection found = reload(id);
+        assertThat(found.getName()).isEqualTo("Kept");
+        assertThat(found.getFilterRules()).isEqualTo(data.json(RULES));
+        assertThat(found.getRetryPolicy().get("maxAttempts").intValue()).isEqualTo(2);
+        assertThat(found.isEnabled()).isTrue();
     }
 
     /** Also for a connection that does not exist: what is wrong with the input is said first. */
@@ -338,9 +397,10 @@ class ConnectionServiceTests {
     void deleteRemovesTheConnection() {
         Connection created = create(settings(null, null, null, true));
 
-        assertThat(service.delete(created.id())).isTrue();
-        assertThat(service.find(created.id())).isEmpty();
-        assertThat(service.delete(created.id())).isFalse();
+        assertThat(service.delete(created.getId())).isTrue();
+        assertThat(service.find(created.getId())).isEmpty();
+        assertThat(service.delete(created.getId())).isFalse();
+        assertThat(service.delete(null)).isFalse();
     }
 
     @ParameterizedTest
@@ -365,9 +425,16 @@ class ConnectionServiceTests {
                 service.create(
                         orders.getId(), destination.getId(), settings("3", null, null, false));
 
-        assertThat(service.list()).containsExactly(first, second, third);
-        assertThat(service.listForSource(orders.getId())).containsExactly(first, third);
-        assertThat(service.listForSource(invoices.getId())).containsExactly(second);
+        entityManager.clear();
+        assertThat(service.list())
+                .extracting(Connection::getId)
+                .containsExactly(first.getId(), second.getId(), third.getId());
+        assertThat(service.listForSource(orders.getId()))
+                .extracting(Connection::getId)
+                .containsExactly(first.getId(), third.getId());
+        assertThat(service.listForSource(invoices.getId()))
+                .extracting(Connection::getId)
+                .containsExactly(second.getId());
         assertThat(service.listForSource(UUID.randomUUID())).isEmpty();
     }
 
@@ -390,13 +457,20 @@ class ConnectionServiceTests {
 
     private boolean filterRulesColumnIsNull(Connection connection) {
         return jdbc.sql("SELECT filter_rules IS NULL FROM connections WHERE id = ?")
-                .param(connection.id())
+                .param(connection.getId())
                 .query(Boolean.class)
                 .single();
     }
 
-    /** now() does not move inside a transaction, so the row is made older to see a change. */
-    private void backdate(Connection connection) {
+    /** Reads the connection from the database again, and not from what the test already holds. */
+    private Connection reload(UUID id) {
+        entityManager.flush();
+        entityManager.clear();
+        return connections.findById(id).orElseThrow();
+    }
+
+    /** Moves the row's timestamps into the past, so a later change of updated_at shows. */
+    private void backdate(UUID id) {
         jdbc.sql(
                         """
                         UPDATE connections
@@ -404,7 +478,7 @@ class ConnectionServiceTests {
                             updated_at = updated_at - interval '1 hour'
                         WHERE id = ?
                         """)
-                .param(connection.id())
+                .param(id)
                 .update();
     }
 

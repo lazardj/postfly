@@ -27,8 +27,6 @@ import org.postfly.RawHttp;
 import org.postfly.TestData;
 import org.postfly.common.Header;
 import org.postfly.connections.Connection;
-import org.postfly.connections.ConnectionRepository;
-import org.postfly.connections.NewConnection;
 import org.postfly.crypto.SecretCipher;
 import org.postfly.delivery.Delivery;
 import org.postfly.delivery.DeliveryRepository;
@@ -59,8 +57,6 @@ class IngestEndpointTests {
     @Autowired private SourceRepository sources;
 
     @Autowired private EventRepository events;
-
-    @Autowired private ConnectionRepository connections;
 
     @Autowired private DeliveryRepository deliveries;
 
@@ -482,17 +478,14 @@ class IngestEndpointTests {
         Source source = data.source("orders");
         Connection everything = data.connection(source, data.destination());
         Connection refunds =
-                connections.insert(
-                        new NewConnection(
-                                source.getId(),
-                                data.destination().getId(),
-                                null,
-                                data.json(
-                                        """
-                                        [{"path": "$.type", "op": "eq", "value": "refund"}]
-                                        """),
-                                data.json("{}"),
-                                true));
+                data.connection(
+                        source,
+                        data.destination(),
+                        data.json(
+                                """
+                                [{"path": "$.type", "op": "eq", "value": "refund"}]
+                                """),
+                        true);
 
         HttpResponse<String> response =
                 send(request("/in/orders").POST(BodyPublishers.ofString("{\"type\": \"paid\"}")));
@@ -501,8 +494,8 @@ class IngestEndpointTests {
         assertThat(deliveries.findByEventId(eventId(response)))
                 .extracting(Delivery::connectionId, Delivery::state)
                 .containsExactly(
-                        tuple(everything.id(), DeliveryState.PENDING),
-                        tuple(refunds.id(), DeliveryState.FILTERED));
+                        tuple(everything.getId(), DeliveryState.PENDING),
+                        tuple(refunds.getId(), DeliveryState.FILTERED));
     }
 
     @Test

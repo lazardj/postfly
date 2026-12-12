@@ -44,8 +44,8 @@ class EventRouter {
             deliveries.insert(
                     new NewDelivery(
                             eventId,
-                            connection.id(),
-                            connection.destinationId(),
+                            connection.getId(),
+                            connection.getDestination().getId(),
                             state,
                             DeliveryOrigin.INGEST,
                             null));
@@ -54,7 +54,7 @@ class EventRouter {
 
     private static boolean matches(Connection connection, FilterSubject subject) {
         try {
-            return FilterRules.parse(connection.filterRules()).matches(subject);
+            return FilterRules.parse(connection.getFilterRules()).matches(subject);
         } catch (InvalidFilterRulesException e) {
             // Rules are checked when a connection is saved, so these got into the database some
             // other way. Sending everything could deliver what the rules were meant to keep out.
@@ -62,7 +62,7 @@ class EventRouter {
             log.warn(
                     "Connection {} has filter rules that cannot be used, so its deliveries are"
                             + " filtered: {}",
-                    connection.id(),
+                    connection.getId(),
                     e.getMessage());
             return false;
         }

@@ -5,10 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 import org.postfly.common.InvalidInputException;
 import org.postfly.connections.filter.FilterRules;
+import org.postfly.destinations.Destination;
 import org.postfly.destinations.DestinationRepository;
+import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -24,13 +28,17 @@ public class ConnectionService {
     private final SourceRepository sources;
     private final DestinationRepository destinations;
 
+    private final TransactionTemplate transaction;
+
     ConnectionService(
             ConnectionRepository connections,
             SourceRepository sources,
-            DestinationRepository destinations) {
+            DestinationRepository destinations,
+            TransactionTemplate transaction) {
         this.connections = connections;
         this.sources = sources;
         this.destinations = destinations;
+        this.transaction = transaction;
     }
 
     /**
@@ -42,22 +50,22 @@ public class ConnectionService {
      */
     public Connection create(UUID sourceId, UUID destinationId, ConnectionSettings settings) {
         ConnectionSettings checked = checked(settings);
-        if (sourceId == null || sources.findById(sourceId).isEmpty()) {
-            throw new InvalidInputException("sourceId", "There is no source with this id");
-        }
-        if (destinationId == null || destinations.findById(destinationId).isEmpty()) {
-            throw new InvalidInputException(
-                    "destinationId", "There is no destination with this id");
-        }
+        Source source =
+                Optional.ofNullable(sourceId)
+                        .flatMap(sources::findById)
+                        .orElseThrow(() ->
+                                new InvalidInputException(
+                                        "sourceId", "There is no source with this id"));
+        Destination destination =
+                Optional.ofNullable(destinationId)
+                        .flatMap(destinations::findById)
+                        .orElseThrow(() ->
+                                new InvalidInputException(
+                                        "destinationId", "There is no destination with this id"));
+        Connection connection = new Connection(source, destination);
+        apply(checked, connection);
         try {
-            return connections.insert(
-                    new NewConnection(
-                            sourceId,
-                            destinationId,
-                            checked.name(),
-                            checked.filterRules(),
-                            checked.retryPolicy(),
-                            checked.enabled()));
+            return connections.saveAndFlush(connection);
         } catch (DataIntegrityViolationException e) {
             // Deleted by someone else between the check above and the insert.
             throw new InvalidInputException(
@@ -73,20 +81,21 @@ public class ConnectionService {
      */
     public Optional<Connection> update(UUID id, ConnectionSettings settings) {
         ConnectionSettings checked = checked(settings);
-        return connections
-                .findById(id)
-                .flatMap(existing ->
-                        connections.update(
-                                new Connection(
-                                        existing.id(),
-                                        existing.sourceId(),
-                                        existing.destinationId(),
-                                        checked.name(),
-                                        checked.filterRules(),
-                                        checked.retryPolicy(),
-                                        checked.enabled(),
-                                        existing.createdAt(),
-                                        existing.updatedAt())));
+        if (id == null) {
+            return Optional.empty();
+        }
+        try {
+            return transaction.execute(tx ->
+                    connections
+                            .findById(id)
+                            .map(connection -> {
+                                apply(checked, connection);
+                                return connections.saveAndFlush(connection);
+                            }));
+        } catch (ObjectOptimisticLockingFailureException e) {
+            // Deleted by someone else between the read and the write.
+            return Optional.empty();
+        }
     }
 
     /**
@@ -95,21 +104,28 @@ public class ConnectionService {
      * @return whether there was a connection with this id
      */
     public boolean delete(UUID id) {
-        return connections.delete(id);
+        return connections.deleteWithId(id) > 0;
     }
 
     public Optional<Connection> find(UUID id) {
-        return connections.findById(id);
+        return Optional.ofNullable(id).flatMap(connections::findById);
     }
 
     /** All connections, oldest first. */
     public List<Connection> list() {
-        return connections.findAll();
+        return connections.findAllByOrderById();
     }
 
     /** The connections of one source, enabled or not, oldest first. */
     public List<Connection> listForSource(UUID sourceId) {
-        return connections.findBySourceId(sourceId);
+        return connections.findBySourceIdOrderById(sourceId);
+    }
+
+    private static void apply(ConnectionSettings checked, Connection connection) {
+        connection.rename(checked.name());
+        connection.setFilterRules(checked.filterRules());
+        connection.setRetryPolicy(checked.retryPolicy());
+        connection.setEnabled(checked.enabled());
     }
 
     /**

@@ -40,16 +40,16 @@ class DeliveryRepositoryTests {
                 deliveries.insert(
                         new NewDelivery(
                                 event.id(),
-                                connection.id(),
-                                connection.destinationId(),
+                                connection.getId(),
+                                connection.getDestination().getId(),
                                 DeliveryState.PENDING,
                                 DeliveryOrigin.INGEST,
                                 null));
 
         assertThat(delivery.id().version()).as("ids are UUIDv7").isEqualTo(7);
         assertThat(delivery.eventId()).isEqualTo(event.id());
-        assertThat(delivery.connectionId()).isEqualTo(connection.id());
-        assertThat(delivery.destinationId()).isEqualTo(connection.destinationId());
+        assertThat(delivery.connectionId()).isEqualTo(connection.getId());
+        assertThat(delivery.destinationId()).isEqualTo(connection.getDestination().getId());
         assertThat(delivery.state()).isEqualTo(DeliveryState.PENDING);
         assertThat(delivery.origin()).isEqualTo(DeliveryOrigin.INGEST);
         assertThat(delivery.replayOf()).isNull();
@@ -74,8 +74,8 @@ class DeliveryRepositoryTests {
                 deliveries.insert(
                         new NewDelivery(
                                 data.event(source).id(),
-                                connection.id(),
-                                connection.destinationId(),
+                                connection.getId(),
+                                connection.getDestination().getId(),
                                 DeliveryState.FILTERED,
                                 DeliveryOrigin.INGEST,
                                 null));
@@ -97,8 +97,8 @@ class DeliveryRepositoryTests {
                 deliveries.insert(
                         new NewDelivery(
                                 original.eventId(),
-                                connection.id(),
-                                connection.destinationId(),
+                                connection.getId(),
+                                connection.getDestination().getId(),
                                 DeliveryState.PENDING,
                                 origin,
                                 original.id()));
@@ -194,8 +194,8 @@ class DeliveryRepositoryTests {
         NewDelivery delivery =
                 new NewDelivery(
                         UUID.randomUUID(),
-                        connection.id(),
-                        connection.destinationId(),
+                        connection.getId(),
+                        connection.getDestination().getId(),
                         DeliveryState.PENDING,
                         DeliveryOrigin.INGEST,
                         null);

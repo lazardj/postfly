@@ -16,8 +16,6 @@ import org.postfly.IntegrationTest;
 import org.postfly.TestData;
 import org.postfly.common.Header;
 import org.postfly.connections.Connection;
-import org.postfly.connections.ConnectionRepository;
-import org.postfly.connections.NewConnection;
 import org.postfly.crypto.SecretCipher;
 import org.postfly.delivery.Delivery;
 import org.postfly.delivery.DeliveryOrigin;
@@ -34,7 +32,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.JsonNode;
 
 /** Which deliveries a received webhook gets. */
 @IntegrationTest
@@ -52,8 +49,6 @@ class IngestRoutingTests {
     @Autowired private IngestService ingest;
 
     @Autowired private SourceRepository sources;
-
-    @Autowired private ConnectionRepository connections;
 
     @Autowired private DeliveryRepository deliveries;
 
@@ -77,11 +72,13 @@ class IngestRoutingTests {
         List<Delivery> created = deliveries.findByEventId(eventId);
         assertThat(created)
                 .extracting(Delivery::connectionId)
-                .containsExactly(first.id(), second.id(), third.id());
+                .containsExactly(first.getId(), second.getId(), third.getId());
         assertThat(created)
                 .extracting(Delivery::destinationId)
                 .containsExactly(
-                        first.destinationId(), second.destinationId(), third.destinationId());
+                        first.getDestination().getId(),
+                        second.getDestination().getId(),
+                        third.getDestination().getId());
         assertThat(created).allSatisfy(delivery -> assertIsDueNow(delivery, eventId));
         assertThat(countAllDeliveries()).isEqualTo(3);
     }
@@ -111,7 +108,7 @@ class IngestRoutingTests {
 
         assertThat(deliveries.findByEventId(eventId))
                 .extracting(Delivery::connectionId)
-                .containsExactly(first.id(), second.id());
+                .containsExactly(first.getId(), second.getId());
     }
 
     @Test
@@ -128,34 +125,20 @@ class IngestRoutingTests {
     void disabledConnectionGetsNoDelivery() {
         Source source = data.source("orders");
         Connection enabled = data.connection(source, data.destination());
-        connections.insert(
-                new NewConnection(
-                        source.getId(),
-                        data.destination().getId(),
-                        null,
-                        null,
-                        retryPolicy(),
-                        false));
+        data.connection(source, data.destination(), null, false);
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
         assertThat(deliveries.findByEventId(eventId))
                 .extracting(Delivery::connectionId)
-                .containsExactly(enabled.id());
+                .containsExactly(enabled.getId());
         assertThat(countAllDeliveries()).isEqualTo(1);
     }
 
     @Test
     void disabledConnectionGetsNoDeliveryEvenWhenItsRulesDoNotMatch() {
         Source source = data.source("orders");
-        connections.insert(
-                new NewConnection(
-                        source.getId(),
-                        data.destination().getId(),
-                        null,
-                        data.json(ONLY_REFUNDS),
-                        retryPolicy(),
-                        false));
+        data.connection(source, data.destination(), data.json(ONLY_REFUNDS), false);
 
         accepted(send("orders", request(PAID)));
 
@@ -174,7 +157,7 @@ class IngestRoutingTests {
 
         assertThat(deliveries.findByEventId(eventId))
                 .extracting(Delivery::connectionId)
-                .containsExactly(ofOrders.id());
+                .containsExactly(ofOrders.getId());
         assertThat(countAllDeliveries()).isEqualTo(1);
     }
 
@@ -186,8 +169,8 @@ class IngestRoutingTests {
         UUID eventId = accepted(send("orders", request(PAID)));
 
         Delivery delivery = onlyDelivery(eventId);
-        assertThat(delivery.connectionId()).isEqualTo(connection.id());
-        assertThat(delivery.destinationId()).isEqualTo(connection.destinationId());
+        assertThat(delivery.connectionId()).isEqualTo(connection.getId());
+        assertThat(delivery.destinationId()).isEqualTo(connection.getDestination().getId());
         assertThat(delivery.state()).isEqualTo(DeliveryState.FILTERED);
         assertThat(delivery.origin()).isEqualTo(DeliveryOrigin.INGEST);
         assertThat(delivery.nextAttemptAt()).as("a filtered delivery is never due").isNull();
@@ -226,10 +209,10 @@ class IngestRoutingTests {
         assertThat(deliveries.findByEventId(eventId))
                 .extracting(Delivery::connectionId, Delivery::state)
                 .containsExactly(
-                        tuple(paid.id(), DeliveryState.PENDING),
-                        tuple(refunds.id(), DeliveryState.FILTERED),
-                        tuple(everything.id(), DeliveryState.PENDING),
-                        tuple(large.id(), DeliveryState.FILTERED));
+                        tuple(paid.getId(), DeliveryState.PENDING),
+                        tuple(refunds.getId(), DeliveryState.FILTERED),
+                        tuple(everything.getId(), DeliveryState.PENDING),
+                        tuple(large.getId(), DeliveryState.FILTERED));
     }
 
     @Test
@@ -262,9 +245,9 @@ class IngestRoutingTests {
         assertThat(deliveries.findByEventId(eventId))
                 .extracting(Delivery::connectionId, Delivery::state)
                 .containsExactly(
-                        tuple(byBody.id(), DeliveryState.FILTERED),
-                        tuple(byHeader.id(), DeliveryState.PENDING),
-                        tuple(everything.id(), DeliveryState.PENDING));
+                        tuple(byBody.getId(), DeliveryState.FILTERED),
+                        tuple(byHeader.getId(), DeliveryState.PENDING),
+                        tuple(everything.getId(), DeliveryState.PENDING));
     }
 
     @Test
@@ -278,8 +261,8 @@ class IngestRoutingTests {
         assertThat(deliveries.findByEventId(eventId))
                 .extracting(Delivery::connectionId, Delivery::state)
                 .containsExactly(
-                        tuple(everything.id(), DeliveryState.PENDING),
-                        tuple(byBody.id(), DeliveryState.FILTERED));
+                        tuple(everything.getId(), DeliveryState.PENDING),
+                        tuple(byBody.getId(), DeliveryState.FILTERED));
     }
 
     @Test
@@ -357,11 +340,11 @@ class IngestRoutingTests {
         assertThat(deliveries.findByEventId(eventId))
                 .extracting(Delivery::connectionId, Delivery::state)
                 .containsExactly(
-                        tuple(broken.id(), DeliveryState.FILTERED),
-                        tuple(fine.id(), DeliveryState.PENDING));
+                        tuple(broken.getId(), DeliveryState.FILTERED),
+                        tuple(fine.getId(), DeliveryState.PENDING));
         assertThat(output.getOut())
                 .contains("WARN")
-                .contains("Connection " + broken.id() + " has filter rules that cannot be used")
+                .contains("Connection " + broken.getId() + " has filter rules that cannot be used")
                 .contains("Rule 1: \"op\" must be one of")
                 .doesNotContain("4242-secret-in-the-body");
     }
@@ -374,7 +357,7 @@ class IngestRoutingTests {
         UUID eventId = accepted(send("orders", request(PAID)));
 
         assertThat(onlyDelivery(eventId).state()).isEqualTo(DeliveryState.FILTERED);
-        assertThat(output.getOut()).contains("Connection " + broken.id());
+        assertThat(output.getOut()).contains("Connection " + broken.getId());
     }
 
     private void assertIsDueNow(Delivery delivery, UUID eventId) {
@@ -390,18 +373,7 @@ class IngestRoutingTests {
 
     /** Stores the rules as they are, without the check that saving a connection normally does. */
     private Connection connectionWithRules(Source source, String rules) {
-        return connections.insert(
-                new NewConnection(
-                        source.getId(),
-                        data.destination().getId(),
-                        null,
-                        data.json(rules),
-                        retryPolicy(),
-                        true));
-    }
-
-    private JsonNode retryPolicy() {
-        return data.json("{\"maxAttempts\": 8}");
+        return data.connection(source, data.destination(), data.json(rules), true);
     }
 
     private Delivery onlyDelivery(UUID eventId) {

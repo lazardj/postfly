@@ -5,7 +5,6 @@ import java.util.List;
 import org.postfly.common.Header;
 import org.postfly.connections.Connection;
 import org.postfly.connections.ConnectionRepository;
-import org.postfly.connections.NewConnection;
 import org.postfly.crypto.EncryptedValue;
 import org.postfly.delivery.Delivery;
 import org.postfly.delivery.DeliveryOrigin;
@@ -88,14 +87,21 @@ public class TestData {
 
     /** An enabled connection that matches every event. */
     public Connection connection(Source source, Destination destination) {
-        return connections.insert(
-                new NewConnection(
-                        source.getId(),
-                        destination.getId(),
-                        null,
-                        null,
-                        json("{\"maxAttempts\": 8}"),
-                        true));
+        return connection(source, destination, null, true);
+    }
+
+    /**
+     * A connection with the filter rules as given. They are stored as they are, without the check
+     * that saving a connection normally does.
+     */
+    public Connection connection(
+            Source source, Destination destination, JsonNode filterRules, boolean enabled) {
+        Connection connection = new Connection(source, destination);
+        connection.setFilterRules(filterRules);
+        connection.setRetryPolicy(json("{\"maxAttempts\": 8}"));
+        connection.setEnabled(enabled);
+        // Written at once, so that rows which a test stores with SQL can refer to it.
+        return connections.saveAndFlush(connection);
     }
 
     /** A verified JSON event with no dedupe key. */
@@ -119,8 +125,8 @@ public class TestData {
         return deliveries.insert(
                 new NewDelivery(
                         event.id(),
-                        connection.id(),
-                        connection.destinationId(),
+                        connection.getId(),
+                        connection.getDestination().getId(),
                         DeliveryState.PENDING,
                         DeliveryOrigin.INGEST,
                         null));

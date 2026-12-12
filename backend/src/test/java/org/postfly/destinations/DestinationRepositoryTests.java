@@ -276,6 +276,8 @@ class DestinationRepositoryTests {
     void destinationUsedByAConnectionCannotBeDeleted() {
         Destination destination = data.destination();
         data.connection(data.source("orders"), destination);
+        // A deletion does not have the connection in memory. Only the database knows about it.
+        entityManager.clear();
 
         destinations.deleteById(destination.getId());
 
