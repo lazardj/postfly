@@ -275,7 +275,7 @@ class IngestRoutingTests {
 
         UUID eventId = accepted(send("orders", request(body)));
 
-        assertThat(events.findById(eventId).orElseThrow().body()).isEqualTo(body);
+        assertThat(events.findById(eventId).orElseThrow().getBody()).isEqualTo(body);
         assertThat(onlyDelivery(eventId).state()).isEqualTo(DeliveryState.PENDING);
     }
 

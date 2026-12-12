@@ -77,14 +77,14 @@ class IngestServiceTests {
                                 "PUT", "/in/orders", "a=1&b=2", headers, body, "application/json"));
 
         Event event = events.findById(accepted(result)).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.getId());
-        assertThat(event.method()).isEqualTo("PUT");
-        assertThat(event.path()).isEqualTo("/in/orders");
-        assertThat(event.query()).isEqualTo("a=1&b=2");
-        assertThat(event.headers()).containsExactlyElementsOf(headers);
-        assertThat(event.body()).isEqualTo(body);
-        assertThat(event.contentType()).isEqualTo("application/json");
-        assertThat(event.dedupeKey()).isNull();
+        assertThat(event.getSource().getId()).isEqualTo(source.getId());
+        assertThat(event.getMethod()).isEqualTo("PUT");
+        assertThat(event.getPath()).isEqualTo("/in/orders");
+        assertThat(event.getQuery()).isEqualTo("a=1&b=2");
+        assertThat(event.getHeaders()).containsExactlyElementsOf(headers);
+        assertThat(event.getBody()).isEqualTo(body);
+        assertThat(event.getContentType()).isEqualTo("application/json");
+        assertThat(event.getDedupeKey()).isNull();
     }
 
     @Test
@@ -93,7 +93,7 @@ class IngestServiceTests {
 
         IngestResult result = send("orders", request(BODY));
 
-        assertThat(events.findById(accepted(result)).orElseThrow().verified()).isFalse();
+        assertThat(events.findById(accepted(result)).orElseThrow().isVerified()).isFalse();
     }
 
     @Test
@@ -133,7 +133,7 @@ class IngestServiceTests {
 
         IngestResult result = send("orders", request(BODY, new Header("X-Signature", sign(BODY))));
 
-        assertThat(events.findById(accepted(result)).orElseThrow().verified()).isTrue();
+        assertThat(events.findById(accepted(result)).orElseThrow().isVerified()).isTrue();
     }
 
     @Test
@@ -242,7 +242,8 @@ class IngestServiceTests {
 
         assertThat(second).isEqualTo(new IngestResult.Duplicate(accepted(first)));
         assertThat(accepted(third)).isNotEqualTo(accepted(first));
-        assertThat(events.findById(accepted(first)).orElseThrow().dedupeKey()).isEqualTo("req_1");
+        assertThat(events.findById(accepted(first)).orElseThrow().getDedupeKey())
+                .isEqualTo("req_1");
         assertThat(countEvents(source)).isEqualTo(2);
     }
 

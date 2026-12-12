@@ -7,7 +7,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.postfly.connections.filter.FilterSubject;
 import org.postfly.crypto.SecretCipher;
-import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
 import org.postfly.events.NewEvent;
 import org.postfly.sources.Source;
@@ -117,10 +116,10 @@ public class IngestService {
         // A second try covers the rare case that the first event with this key was deleted
         // between the insert that found it and the lookup of its id.
         for (int attempt = 0; attempt < 2; attempt++) {
-            Optional<Event> stored = events.insert(event);
+            Optional<UUID> stored = events.insertUnlessDuplicate(event);
             if (stored.isPresent()) {
-                router.route(stored.get().id(), event.sourceId(), subject);
-                return new IngestResult.Accepted(stored.get().id());
+                router.route(stored.get(), event.sourceId(), subject);
+                return new IngestResult.Accepted(stored.get());
             }
             Optional<UUID> original = events.findIdByDedupeKey(event.sourceId(), event.dedupeKey());
             if (original.isPresent()) {

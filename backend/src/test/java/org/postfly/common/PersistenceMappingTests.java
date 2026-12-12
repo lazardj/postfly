@@ -25,19 +25,28 @@ class PersistenceMappingTests {
      *
      * <p>No value in an entity is edited in place: it is replaced. The converters say so with
      * {@code @Immutable}. A new kind of value that does not say so shows up here.
+     *
+     * <p>An entity that never changes as a whole, like an event, is not compared at all, so nothing
+     * of it is copied either. That matters for the body of an event, which can be large.
      */
     @Test
     void noValueIsCopiedWhenARowIsRead() {
         List<String> all = new ArrayList<>();
         List<String> copied = new ArrayList<>();
+        List<String> neverChanging = new ArrayList<>();
         entityManagerFactory
                 .unwrap(SessionFactoryImplementor.class)
                 .getMappingMetamodel()
                 .forEachEntityDescriptor(entity -> {
+                    String name = entity.getMappedClass().getSimpleName();
+                    if (!entity.isMutable()) {
+                        neverChanging.add(name);
+                        return;
+                    }
                     String[] names = entity.getPropertyNames();
                     Type[] types = entity.getPropertyTypes();
                     for (int i = 0; i < names.length; i++) {
-                        String attribute = entity.getMappedClass().getSimpleName() + "." + names[i];
+                        String attribute = name + "." + names[i];
                         all.add(attribute);
                         if (types[i].isMutable()) {
                             copied.add(attribute);
@@ -56,5 +65,6 @@ class PersistenceMappingTests {
                         "Connection.filterRules",
                         "Connection.retryPolicy");
         assertThat(copied).isEmpty();
+        assertThat(neverChanging).containsExactly("Event");
     }
 }

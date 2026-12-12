@@ -76,10 +76,10 @@ class ProviderWebhookTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.getId());
-        assertThat(event.verified()).isTrue();
-        assertThat(event.dedupeKey()).isEqualTo(GITHUB_DELIVERY);
-        assertThat(event.body()).isEqualTo(GITHUB_PING);
+        assertThat(event.getSource().getId()).isEqualTo(source.getId());
+        assertThat(event.isVerified()).isTrue();
+        assertThat(event.getDedupeKey()).isEqualTo(GITHUB_DELIVERY);
+        assertThat(event.getBody()).isEqualTo(GITHUB_PING);
     }
 
     /** GitHub sends a redelivery with the id of the first delivery. */
@@ -146,10 +146,10 @@ class ProviderWebhookTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.getId());
-        assertThat(event.verified()).isTrue();
-        assertThat(event.dedupeKey()).isEqualTo(STRIPE_EVENT_ID);
-        assertThat(event.body()).isEqualTo(STRIPE_EVENT);
+        assertThat(event.getSource().getId()).isEqualTo(source.getId());
+        assertThat(event.isVerified()).isTrue();
+        assertThat(event.getDedupeKey()).isEqualTo(STRIPE_EVENT_ID);
+        assertThat(event.getBody()).isEqualTo(STRIPE_EVENT);
     }
 
     /** Stripe signs every attempt anew: a retry has another header and the same body. */

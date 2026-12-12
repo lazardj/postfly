@@ -39,7 +39,7 @@ class DeliveryRepositoryTests {
         Delivery delivery =
                 deliveries.insert(
                         new NewDelivery(
-                                event.id(),
+                                event.getId(),
                                 connection.getId(),
                                 connection.getDestination().getId(),
                                 DeliveryState.PENDING,
@@ -47,7 +47,7 @@ class DeliveryRepositoryTests {
                                 null));
 
         assertThat(delivery.id().version()).as("ids are UUIDv7").isEqualTo(7);
-        assertThat(delivery.eventId()).isEqualTo(event.id());
+        assertThat(delivery.eventId()).isEqualTo(event.getId());
         assertThat(delivery.connectionId()).isEqualTo(connection.getId());
         assertThat(delivery.destinationId()).isEqualTo(connection.getDestination().getId());
         assertThat(delivery.state()).isEqualTo(DeliveryState.PENDING);
@@ -73,7 +73,7 @@ class DeliveryRepositoryTests {
         Delivery delivery =
                 deliveries.insert(
                         new NewDelivery(
-                                data.event(source).id(),
+                                data.event(source).getId(),
                                 connection.getId(),
                                 connection.getDestination().getId(),
                                 DeliveryState.FILTERED,
@@ -179,7 +179,7 @@ class DeliveryRepositoryTests {
         Delivery second = data.delivery(event, toShipping);
         data.delivery(data.event(source), toBilling);
 
-        assertThat(deliveries.findByEventId(event.id())).containsExactly(first, second);
+        assertThat(deliveries.findByEventId(event.getId())).containsExactly(first, second);
         assertThat(deliveries.findByEventId(UUID.randomUUID())).isEmpty();
     }
 

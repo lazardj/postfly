@@ -94,13 +94,13 @@ class IngestEndpointTests {
         assertThat(response.headers().firstValue("Postfly-Event-Id")).contains(id.toString());
         assertThat(response.headers().firstValue("Postfly-Duplicate")).isEmpty();
         Event event = events.findById(id).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.getId());
-        assertThat(event.method()).isEqualTo("POST");
-        assertThat(event.path()).isEqualTo("/in/orders");
-        assertThat(event.query()).isEqualTo("a=1&b=two%20words&a=3");
-        assertThat(event.body()).isEqualTo(body);
-        assertThat(event.contentType()).isEqualTo("application/json; charset=utf-8");
-        assertThat(event.verified()).isFalse();
+        assertThat(event.getSource().getId()).isEqualTo(source.getId());
+        assertThat(event.getMethod()).isEqualTo("POST");
+        assertThat(event.getPath()).isEqualTo("/in/orders");
+        assertThat(event.getQuery()).isEqualTo("a=1&b=two%20words&a=3");
+        assertThat(event.getBody()).isEqualTo(body);
+        assertThat(event.getContentType()).isEqualTo("application/json; charset=utf-8");
+        assertThat(event.isVerified()).isFalse();
     }
 
     @ParameterizedTest
@@ -114,8 +114,8 @@ class IngestEndpointTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.method()).isEqualTo(method);
-        assertThat(event.body()).isEqualTo(body);
+        assertThat(event.getMethod()).isEqualTo(method);
+        assertThat(event.getBody()).isEqualTo(body);
     }
 
     @ParameterizedTest
@@ -146,9 +146,9 @@ class IngestEndpointTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.method()).isEqualTo(method);
-        assertThat(event.body()).isEqualTo(body);
-        assertThat(event.contentType()).isEqualTo("application/x-www-form-urlencoded");
+        assertThat(event.getMethod()).isEqualTo(method);
+        assertThat(event.getBody()).isEqualTo(body);
+        assertThat(event.getContentType()).isEqualTo("application/x-www-form-urlencoded");
     }
 
     @Test
@@ -166,7 +166,7 @@ class IngestEndpointTests {
                                 .POST(BodyPublishers.ofByteArray(body)));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(events.findById(eventId(response)).orElseThrow().body()).isEqualTo(body);
+        assertThat(events.findById(eventId(response)).orElseThrow().getBody()).isEqualTo(body);
     }
 
     @Test
@@ -179,8 +179,8 @@ class IngestEndpointTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.body()).isEqualTo(body);
-        assertThat(event.headers())
+        assertThat(event.getBody()).isEqualTo(body);
+        assertThat(event.getHeaders())
                 .as("sent with chunked transfer encoding")
                 .anySatisfy(header -> {
                     assertThat(header.name()).isEqualToIgnoringCase("Transfer-Encoding");
@@ -196,9 +196,9 @@ class IngestEndpointTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.body()).isEmpty();
-        assertThat(event.query()).isNull();
-        assertThat(event.contentType()).isNull();
+        assertThat(event.getBody()).isEmpty();
+        assertThat(event.getQuery()).isNull();
+        assertThat(event.getContentType()).isNull();
     }
 
     @Test
@@ -225,7 +225,7 @@ class IngestEndpointTests {
         assertThat(response.status()).isEqualTo(200);
         Event event =
                 events.findById(UUID.fromString(response.header("Postfly-Event-Id"))).orElseThrow();
-        assertThat(event.headers())
+        assertThat(event.getHeaders())
                 .containsExactly(
                         new Header("Host", "localhost"),
                         new Header("X-GitHub-Event", "push"),
@@ -236,7 +236,7 @@ class IngestEndpointTests {
                         new Header("X-Empty", ""),
                         new Header("Content-Length", "2"),
                         new Header("Connection", "close"));
-        assertThat(event.body()).isEqualTo("hi".getBytes(StandardCharsets.UTF_8));
+        assertThat(event.getBody()).isEqualTo("hi".getBytes(StandardCharsets.UTF_8));
     }
 
     /** UTF-8 text in a header has bytes that Spring Security's request wrapper refuses. */
@@ -257,7 +257,7 @@ class IngestEndpointTests {
         assertThat(response.status()).isEqualTo(200);
         Event event =
                 events.findById(UUID.fromString(response.header("Postfly-Event-Id"))).orElseThrow();
-        assertThat(event.headers())
+        assertThat(event.getHeaders())
                 .contains(new Header("X-Shop-Name", shopName), new Header("X-Tab", "a\tb"));
     }
 
@@ -309,7 +309,7 @@ class IngestEndpointTests {
                                 .POST(BodyPublishers.ofByteArray(body)));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(events.findById(eventId(response)).orElseThrow().verified()).isTrue();
+        assertThat(events.findById(eventId(response)).orElseThrow().isVerified()).isTrue();
     }
 
     @Test
@@ -374,7 +374,7 @@ class IngestEndpointTests {
                 send(request("/in/orders").POST(BodyPublishers.ofByteArray(body)));
 
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(events.findById(eventId(response)).orElseThrow().body()).isEqualTo(body);
+        assertThat(events.findById(eventId(response)).orElseThrow().getBody()).isEqualTo(body);
     }
 
     @Test

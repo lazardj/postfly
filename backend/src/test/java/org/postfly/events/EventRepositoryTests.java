@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -11,11 +12,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
 import org.postfly.IntegrationTest;
 import org.postfly.TestData;
 import org.postfly.common.Header;
 import org.postfly.sources.Source;
+import org.postfly.sources.SourceRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -27,12 +30,16 @@ class EventRepositoryTests {
 
     @Autowired private EventRepository events;
 
+    @Autowired private SourceRepository sources;
+
     @Autowired private TestData data;
 
     @Autowired private JdbcClient jdbc;
 
+    @Autowired private EntityManager entityManager;
+
     @Test
-    void insertReturnsTheStoredEvent() {
+    void storedEventIsReadBackWithEveryField() {
         Source source = data.source("orders");
         List<Header> headers =
                 List.of(
@@ -40,8 +47,8 @@ class EventRepositoryTests {
                         new Header("X-Signature", "sha256=abc"));
         byte[] body = "{\"type\": \"order.paid\"}".getBytes(StandardCharsets.UTF_8);
 
-        Event event =
-                events.insert(
+        UUID id =
+                events.insertUnlessDuplicate(
                                 new NewEvent(
                                         source.getId(),
                                         "evt_1",
@@ -54,28 +61,27 @@ class EventRepositoryTests {
                                         true))
                         .orElseThrow();
 
-        assertThat(event.id().version()).as("ids are UUIDv7").isEqualTo(7);
-        assertThat(event.sourceId()).isEqualTo(source.getId());
-        assertThat(event.dedupeKey()).isEqualTo("evt_1");
-        assertThat(event.method()).isEqualTo("PUT");
-        assertThat(event.path()).isEqualTo("/in/orders");
-        assertThat(event.query()).isEqualTo("a=1&b=two%20words");
-        assertThat(event.headers()).isEqualTo(headers);
-        assertThat(event.body()).isEqualTo(body);
-        assertThat(event.contentType()).isEqualTo("application/json");
-        assertThat(event.verified()).isTrue();
-        assertThat(event.receivedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
-        assertThat(events.findById(event.id()))
-                .as("what was returned is what was stored")
-                .contains(event);
+        Event event = events.findById(id).orElseThrow();
+        assertThat(event.getId()).isEqualTo(id);
+        assertThat(id.version()).as("ids are UUIDv7").isEqualTo(7);
+        assertThat(event.getSource().getId()).isEqualTo(source.getId());
+        assertThat(event.getDedupeKey()).isEqualTo("evt_1");
+        assertThat(event.getMethod()).isEqualTo("PUT");
+        assertThat(event.getPath()).isEqualTo("/in/orders");
+        assertThat(event.getQuery()).isEqualTo("a=1&b=two%20words");
+        assertThat(event.getHeaders()).isEqualTo(headers);
+        assertThat(event.getBody()).isEqualTo(body);
+        assertThat(event.getContentType()).isEqualTo("application/json");
+        assertThat(event.isVerified()).isTrue();
+        assertThat(event.getReceivedAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
     }
 
     @Test
     void optionalFieldsCanBeMissing() {
         Source source = data.source("orders");
 
-        Event event =
-                events.insert(
+        UUID id =
+                events.insertUnlessDuplicate(
                                 new NewEvent(
                                         source.getId(),
                                         null,
@@ -88,13 +94,13 @@ class EventRepositoryTests {
                                         false))
                         .orElseThrow();
 
-        Event found = events.findById(event.id()).orElseThrow();
-        assertThat(found.dedupeKey()).isNull();
-        assertThat(found.query()).isNull();
-        assertThat(found.headers()).isEmpty();
-        assertThat(found.body()).isEmpty();
-        assertThat(found.contentType()).isNull();
-        assertThat(found.verified()).isFalse();
+        Event found = events.findById(id).orElseThrow();
+        assertThat(found.getDedupeKey()).isNull();
+        assertThat(found.getQuery()).isNull();
+        assertThat(found.getHeaders()).isEmpty();
+        assertThat(found.getBody()).isEmpty();
+        assertThat(found.getContentType()).isNull();
+        assertThat(found.isVerified()).isFalse();
     }
 
     @Test
@@ -114,9 +120,9 @@ class EventRepositoryTests {
             '\n'
         };
 
-        Event event = insertWithBody(body);
+        UUID id = insertWithBody(body);
 
-        assertThat(events.findById(event.id()).orElseThrow().body()).isEqualTo(body);
+        assertThat(events.findById(id).orElseThrow().getBody()).isEqualTo(body);
     }
 
     @Test
@@ -124,9 +130,30 @@ class EventRepositoryTests {
         byte[] body = new byte[1024 * 1024];
         new Random(42).nextBytes(body);
 
-        Event event = insertWithBody(body);
+        UUID id = insertWithBody(body);
 
-        assertThat(events.findById(event.id()).orElseThrow().body()).isEqualTo(body);
+        assertThat(events.findById(id).orElseThrow().getBody()).isEqualTo(body);
+    }
+
+    /**
+     * Whoever holds an event holds the stored body itself, not a copy. Should a byte of it ever be
+     * changed by mistake, the stored body must stay as it was received.
+     */
+    @Test
+    void bodyThatWasChangedInMemoryIsNeverWrittenBack() {
+        byte[] body = "{\"type\": \"order.paid\"}".getBytes(StandardCharsets.UTF_8);
+        UUID id = insertWithBody(body);
+
+        Event event = events.findById(id).orElseThrow();
+        event.getBody()[0] = '!';
+        entityManager.flush();
+
+        assertThat(
+                        jdbc.sql("SELECT body FROM events WHERE id = ?")
+                                .param(id)
+                                .query(byte[].class)
+                                .single())
+                .isEqualTo(body);
     }
 
     @Test
@@ -140,8 +167,8 @@ class EventRepositoryTests {
                         new Header("X-Quotes", "say \"hi\" \\ back"),
                         new Header("X-Latin", "café ü"));
 
-        Event event =
-                events.insert(
+        UUID id =
+                events.insertUnlessDuplicate(
                                 new NewEvent(
                                         data.source("orders").getId(),
                                         null,
@@ -154,11 +181,11 @@ class EventRepositoryTests {
                                         true))
                         .orElseThrow();
 
-        assertThat(events.findById(event.id()).orElseThrow().headers())
+        assertThat(events.findById(id).orElseThrow().getHeaders())
                 .containsExactlyElementsOf(headers);
         assertThat(
                         jdbc.sql("SELECT headers::text FROM events WHERE id = ?")
-                                .param(event.id())
+                                .param(id)
                                 .query(String.class)
                                 .single())
                 .as("stored as an array of [name, value] pairs")
@@ -166,14 +193,24 @@ class EventRepositoryTests {
     }
 
     @Test
+    void headersThatWereReadCannotBeChanged() {
+        UUID id = insertWithDedupeKey(data.source("orders"), null).orElseThrow();
+
+        List<Header> headers = events.findById(id).orElseThrow().getHeaders();
+
+        assertThatThrownBy(() -> headers.add(new Header("X-Added", "later")))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
     void duplicateDedupeKeyIsNotStoredAgain() {
         Source source = data.source("orders");
 
-        Event first = insertWithDedupeKey(source, "evt_1").orElseThrow();
-        Optional<Event> second = insertWithDedupeKey(source, "evt_1");
+        UUID first = insertWithDedupeKey(source, "evt_1").orElseThrow();
+        Optional<UUID> second = insertWithDedupeKey(source, "evt_1");
 
         assertThat(second).isEmpty();
-        assertThat(events.findIdByDedupeKey(source.getId(), "evt_1")).contains(first.id());
+        assertThat(events.findIdByDedupeKey(source.getId(), "evt_1")).contains(first);
         assertThat(countEvents(source)).isEqualTo(1);
     }
 
@@ -182,12 +219,12 @@ class EventRepositoryTests {
         Source orders = data.source("orders");
         Source invoices = data.source("invoices");
 
-        Event first = insertWithDedupeKey(orders, "evt_1").orElseThrow();
-        Event second = insertWithDedupeKey(invoices, "evt_1").orElseThrow();
+        UUID first = insertWithDedupeKey(orders, "evt_1").orElseThrow();
+        UUID second = insertWithDedupeKey(invoices, "evt_1").orElseThrow();
 
-        assertThat(second.id()).isNotEqualTo(first.id());
-        assertThat(events.findIdByDedupeKey(orders.getId(), "evt_1")).contains(first.id());
-        assertThat(events.findIdByDedupeKey(invoices.getId(), "evt_1")).contains(second.id());
+        assertThat(second).isNotEqualTo(first);
+        assertThat(events.findIdByDedupeKey(orders.getId(), "evt_1")).contains(first);
+        assertThat(events.findIdByDedupeKey(invoices.getId(), "evt_1")).contains(second);
     }
 
     @Test
@@ -210,7 +247,7 @@ class EventRepositoryTests {
     }
 
     @Test
-    void insertRejectsAnUnknownSource() {
+    void eventForAnUnknownSourceIsRefused() {
         NewEvent event =
                 new NewEvent(
                         UUID.randomUUID(),
@@ -223,12 +260,60 @@ class EventRepositoryTests {
                         null,
                         true);
 
-        assertThatThrownBy(() -> events.insert(event))
+        assertThatThrownBy(() -> events.insertUnlessDuplicate(event))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    private Event insertWithBody(byte[] body) {
-        return events.insert(
+    @Test
+    void sourceIsLoadedOnlyWhenItIsRead() {
+        Source source = data.source("orders");
+        UUID id = insertWithDedupeKey(source, null).orElseThrow();
+        entityManager.clear();
+
+        Event event = events.findById(id).orElseThrow();
+
+        assertThat(event.getSource().getId()).isEqualTo(source.getId());
+        assertThat(Hibernate.isInitialized(event.getSource())).isFalse();
+        assertThat(event.getSource().getSlug()).isEqualTo("orders");
+    }
+
+    @Test
+    void toStringLeavesOutHeadersQueryAndBody() {
+        Source source = data.source("orders");
+        UUID id =
+                events.insertUnlessDuplicate(
+                                new NewEvent(
+                                        source.getId(),
+                                        "evt_1",
+                                        "POST",
+                                        "/in/orders",
+                                        "token=abc",
+                                        List.of(new Header("Authorization", "Bearer tok_s3cret")),
+                                        "{\"card\": \"4242\"}".getBytes(StandardCharsets.UTF_8),
+                                        "application/json",
+                                        true))
+                        .orElseThrow();
+
+        assertThat(events.findById(id).orElseThrow().toString())
+                .contains(id.toString(), source.getId().toString(), "POST", "/in/orders")
+                .contains("bodyBytes=16")
+                .doesNotContain("4242", "tok_s3cret", "Authorization", "token=abc");
+    }
+
+    @Test
+    void deletingTheSourceDeletesItsEvents() {
+        Source source = data.source("orders");
+        insertWithDedupeKey(source, "evt_1");
+        insertWithDedupeKey(source, null);
+
+        sources.deleteById(source.getId());
+        sources.flush();
+
+        assertThat(countEvents(source)).isZero();
+    }
+
+    private UUID insertWithBody(byte[] body) {
+        return events.insertUnlessDuplicate(
                         new NewEvent(
                                 data.source("orders").getId(),
                                 null,
@@ -242,8 +327,8 @@ class EventRepositoryTests {
                 .orElseThrow();
     }
 
-    private Optional<Event> insertWithDedupeKey(Source source, String dedupeKey) {
-        return events.insert(
+    private Optional<UUID> insertWithDedupeKey(Source source, String dedupeKey) {
+        return events.insertUnlessDuplicate(
                 new NewEvent(
                         source.getId(),
                         dedupeKey,

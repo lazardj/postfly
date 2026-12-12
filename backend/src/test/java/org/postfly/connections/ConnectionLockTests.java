@@ -83,7 +83,7 @@ class ConnectionLockTests {
                     .isEqualTo(1);
         }
         assertThat(connections.findById(connection.getId())).isEmpty();
-        assertThat(deliveries.findByEventId(event.id()))
+        assertThat(deliveries.findByEventId(event.getId()))
                 .as("the delivery goes with its connection")
                 .isEmpty();
     }

@@ -2,6 +2,7 @@ package org.postfly;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 import org.postfly.common.Header;
 import org.postfly.connections.Connection;
 import org.postfly.connections.ConnectionRepository;
@@ -106,25 +107,27 @@ public class TestData {
 
     /** A verified JSON event with no dedupe key. */
     public Event event(Source source) {
-        return events.insert(
-                        new NewEvent(
-                                source.getId(),
-                                null,
-                                "POST",
-                                "/in/" + source.getSlug(),
-                                null,
-                                List.of(new Header("Content-Type", "application/json")),
-                                "{\"type\": \"test\"}".getBytes(StandardCharsets.UTF_8),
-                                "application/json",
-                                true))
-                .orElseThrow();
+        UUID id =
+                events.insertUnlessDuplicate(
+                                new NewEvent(
+                                        source.getId(),
+                                        null,
+                                        "POST",
+                                        "/in/" + source.getSlug(),
+                                        null,
+                                        List.of(new Header("Content-Type", "application/json")),
+                                        "{\"type\": \"test\"}".getBytes(StandardCharsets.UTF_8),
+                                        "application/json",
+                                        true))
+                        .orElseThrow();
+        return events.findById(id).orElseThrow();
     }
 
     /** A pending delivery of the event through the connection. */
     public Delivery delivery(Event event, Connection connection) {
         return deliveries.insert(
                 new NewDelivery(
-                        event.id(),
+                        event.getId(),
                         connection.getId(),
                         connection.getDestination().getId(),
                         DeliveryState.PENDING,
