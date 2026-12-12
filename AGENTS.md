@@ -70,6 +70,28 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A new provider verifier follows `docs/adding-a-verifier.md`. Keep that guide accurate when
   the verifier interface or its test helpers change.
 
+### Persistence
+
+- Every table has an entity class and a `JpaRepository` interface, in the package of its
+  feature. Flyway owns the schema. Hibernate only checks that the entities fit it
+  (`ddl-auto: validate`).
+- An entity has a `protected` no-argument constructor, a public constructor that takes what a
+  new row needs, and getters. Setters and methods named for what they do (`rename`) exist only
+  for what may change. Relations are lazy `@ManyToOne`.
+- Ids are UUIDv7: `@UuidGenerator(style = VERSION_7)` where Hibernate inserts the row, the
+  column default `uuidv7()` where SQL does.
+- A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
+  repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
+  (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock) and the lock reads
+  (`FOR KEY SHARE`). Don't turn one into changes of an entity.
+- An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery` and
+  `DeliveryAttempt`. A delivery changes only through the statements in `DeliveryRepository`.
+- A value inside an entity, such as JSON or an encrypted value, is replaced and never edited in
+  place. Its converter says so with `@Immutable`, which spares Hibernate a copy of the value for
+  every row it reads. `PersistenceMappingTests` checks this rule and the one before it.
+- A test that reads back what it stored clears the persistence context first
+  (`entityManager.clear()`), so that it reads the database and not memory.
+
 ### Web
 
 - Add shadcn components with the CLI, run from `apps/web` (`pnpm dlx shadcn@latest add badge`),
