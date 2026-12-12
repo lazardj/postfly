@@ -3,10 +3,8 @@ package org.postfly.ingest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -156,18 +154,10 @@ class DedupeKeysTests {
     }
 
     private static Source source(DedupeMode mode, String dedupeHeader) {
-        return new Source(
-                UUID.randomUUID(),
-                "orders",
-                "Orders",
-                "none",
-                null,
-                null,
-                mode,
-                dedupeHeader,
-                true,
-                Instant.EPOCH,
-                Instant.EPOCH);
+        Source source = new Source("orders", "Orders", "none");
+        source.setDedupeMode(mode);
+        source.setDedupeHeader(dedupeHeader);
+        return source;
     }
 
     private static SignatureVerifier verifier(String providerEventId) {

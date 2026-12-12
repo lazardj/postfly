@@ -51,7 +51,7 @@ class ConnectionRepositoryTests {
         Connection connection =
                 connections.insert(
                         new NewConnection(
-                                source.id(),
+                                source.getId(),
                                 destination.id(),
                                 "Orders to billing",
                                 data.json(FILTER_RULES),
@@ -59,7 +59,7 @@ class ConnectionRepositoryTests {
                                 false));
 
         assertThat(connection.id().version()).as("ids are UUIDv7").isEqualTo(7);
-        assertThat(connection.sourceId()).isEqualTo(source.id());
+        assertThat(connection.sourceId()).isEqualTo(source.getId());
         assertThat(connection.destinationId()).isEqualTo(destination.id());
         assertThat(connection.name()).isEqualTo("Orders to billing");
         assertThat(connection.filterRules()).isEqualTo(data.json(FILTER_RULES));
@@ -85,7 +85,7 @@ class ConnectionRepositoryTests {
         Connection connection =
                 connections.insert(
                         new NewConnection(
-                                source.id(),
+                                source.getId(),
                                 data.destination().id(),
                                 null,
                                 NullNode.getInstance(),
@@ -127,7 +127,7 @@ class ConnectionRepositoryTests {
         Connection disabled = disable(data.connection(orders, data.destination()));
         data.connection(invoices, destination);
 
-        assertThat(connections.findBySourceId(orders.id())).containsExactly(first, disabled);
+        assertThat(connections.findBySourceId(orders.getId())).containsExactly(first, disabled);
         assertThat(connections.findBySourceId(UUID.randomUUID())).isEmpty();
     }
 
@@ -141,7 +141,7 @@ class ConnectionRepositoryTests {
         Connection third = data.connection(orders, destination);
         data.connection(invoices, destination);
 
-        assertThat(connections.lockEnabledBySourceId(orders.id())).containsExactly(first, third);
+        assertThat(connections.lockEnabledBySourceId(orders.getId())).containsExactly(first, third);
         assertThat(connections.lockEnabledBySourceId(UUID.randomUUID())).isEmpty();
     }
 
@@ -149,7 +149,7 @@ class ConnectionRepositoryTests {
     void connectionThatIsEnabledAgainIsFoundAgain() {
         Source source = data.source("orders");
         Connection connection = disable(data.connection(source, data.destination()));
-        assertThat(connections.lockEnabledBySourceId(source.id())).isEmpty();
+        assertThat(connections.lockEnabledBySourceId(source.getId())).isEmpty();
 
         Connection enabled =
                 connections
@@ -166,7 +166,7 @@ class ConnectionRepositoryTests {
                                         connection.updatedAt()))
                         .orElseThrow();
 
-        assertThat(connections.lockEnabledBySourceId(source.id())).containsExactly(enabled);
+        assertThat(connections.lockEnabledBySourceId(source.getId())).containsExactly(enabled);
     }
 
     @Test
@@ -177,7 +177,7 @@ class ConnectionRepositoryTests {
         data.connection(source, destination);
         data.connection(source, destination);
 
-        assertThat(connections.findBySourceId(source.id())).hasSize(2);
+        assertThat(connections.findBySourceId(source.getId())).hasSize(2);
     }
 
     @Test
@@ -220,7 +220,7 @@ class ConnectionRepositoryTests {
         Connection connection =
                 connections.insert(
                         new NewConnection(
-                                source.id(),
+                                source.getId(),
                                 data.destination().id(),
                                 "Named",
                                 data.json(FILTER_RULES),
@@ -257,7 +257,7 @@ class ConnectionRepositoryTests {
                         .update(
                                 new Connection(
                                         connection.id(),
-                                        otherSource.id(),
+                                        otherSource.getId(),
                                         otherDestination.id(),
                                         connection.name(),
                                         connection.filterRules(),
@@ -293,7 +293,9 @@ class ConnectionRepositoryTests {
         Source source = data.source("orders");
         Connection connection = data.connection(source, data.destination());
 
-        sources.delete(source.id());
+        sources.deleteById(source.getId());
+        // Written at once: the code under test reads with SQL and would not see it otherwise.
+        sources.flush();
 
         assertThat(connections.findById(connection.id())).isEmpty();
     }
@@ -314,7 +316,7 @@ class ConnectionRepositoryTests {
         Source source = data.source("orders");
         NewConnection connection =
                 new NewConnection(
-                        source.id(), UUID.randomUUID(), null, null, data.json("{}"), true);
+                        source.getId(), UUID.randomUUID(), null, null, data.json("{}"), true);
 
         assertThatThrownBy(() -> connections.insert(connection))
                 .isInstanceOf(DataIntegrityViolationException.class);

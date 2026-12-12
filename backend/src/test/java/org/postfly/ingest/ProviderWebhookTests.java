@@ -22,7 +22,6 @@ import org.postfly.crypto.SecretCipher;
 import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
 import org.postfly.sources.DedupeMode;
-import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.postfly.sources.verify.Hmac;
@@ -77,7 +76,7 @@ class ProviderWebhookTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.id());
+        assertThat(event.sourceId()).isEqualTo(source.getId());
         assertThat(event.verified()).isTrue();
         assertThat(event.dedupeKey()).isEqualTo(GITHUB_DELIVERY);
         assertThat(event.body()).isEqualTo(GITHUB_PING);
@@ -147,7 +146,7 @@ class ProviderWebhookTests {
 
         assertThat(response.statusCode()).isEqualTo(200);
         Event event = events.findById(eventId(response)).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.id());
+        assertThat(event.sourceId()).isEqualTo(source.getId());
         assertThat(event.verified()).isTrue();
         assertThat(event.dedupeKey()).isEqualTo(STRIPE_EVENT_ID);
         assertThat(event.body()).isEqualTo(STRIPE_EVENT);
@@ -212,16 +211,15 @@ class ProviderWebhookTests {
     }
 
     private Source stripeSource(String config) {
-        return sources.insert(
-                new NewSource(
-                        "stripe",
-                        "Stripe",
-                        "stripe",
-                        data.json(config),
-                        cipher.encrypt(STRIPE_SECRET),
-                        DedupeMode.PROVIDER_ID,
-                        null,
-                        true));
+        return data.source(
+                "stripe",
+                "Stripe",
+                "stripe",
+                data.json(config),
+                cipher.encrypt(STRIPE_SECRET),
+                DedupeMode.PROVIDER_ID,
+                null,
+                true);
     }
 
     private HttpRequest.Builder stripeEvent(long timestamp, byte[] body) {
@@ -251,16 +249,15 @@ class ProviderWebhookTests {
     }
 
     private Source githubSource() {
-        return sources.insert(
-                new NewSource(
-                        "github",
-                        "GitHub",
-                        "github",
-                        data.json("{}"),
-                        cipher.encrypt(GITHUB_SECRET),
-                        DedupeMode.PROVIDER_ID,
-                        null,
-                        true));
+        return data.source(
+                "github",
+                "GitHub",
+                "github",
+                data.json("{}"),
+                cipher.encrypt(GITHUB_SECRET),
+                DedupeMode.PROVIDER_ID,
+                null,
+                true);
     }
 
     private HttpRequest.Builder githubPing(String deliveryId, byte[] body) {
@@ -289,7 +286,7 @@ class ProviderWebhookTests {
 
     private long countEvents(Source source) {
         return jdbc.sql("SELECT count(*) FROM events WHERE source_id = ?")
-                .param(source.id())
+                .param(source.getId())
                 .query(Long.class)
                 .single();
     }

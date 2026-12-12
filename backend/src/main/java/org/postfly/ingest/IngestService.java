@@ -71,7 +71,7 @@ public class IngestService {
         if (!SourceSlug.isValid(slug)) {
             return Optional.empty();
         }
-        return sources.findBySlug(slug).filter(Source::enabled);
+        return sources.findBySlug(slug).filter(Source::isEnabled);
     }
 
     /**
@@ -81,19 +81,19 @@ public class IngestService {
     public IngestResult ingest(Source source, ReceivedRequest request) {
         WebhookRequest webhook = new WebhookRequest(request.headers(), request.body());
 
-        Optional<SignatureVerifier> verifier = verifiers.find(source.verifier());
+        Optional<SignatureVerifier> verifier = verifiers.find(source.getVerifier());
         if (verifier.isEmpty()) {
-            return reject(source, "The source uses an unknown verifier: " + source.verifier());
+            return reject(source, "The source uses an unknown verifier: " + source.getVerifier());
         }
         VerificationResult verification =
-                verifier.get().verify(webhook, secretOf(source), source.verifierConfig());
+                verifier.get().verify(webhook, secretOf(source), source.getVerifierConfig());
         if (!verification.accepted()) {
             return reject(source, verification.reason());
         }
 
         NewEvent event =
                 new NewEvent(
-                        source.id(),
+                        source.getId(),
                         DedupeKeys.compute(source, verifier.get(), webhook),
                         request.method(),
                         request.path(),
@@ -132,16 +132,16 @@ public class IngestService {
 
     private IngestResult reject(Source source, String reason) {
         // The reason comes from the verifier and the source's settings, never from the request.
-        log.info("Rejected a webhook for source {}: {}", source.slug(), reason);
+        log.info("Rejected a webhook for source {}: {}", source.getSlug(), reason);
         count(source, "rejected");
         return new IngestResult.Rejected(reason);
     }
 
     private byte[] secretOf(Source source) {
-        return source.secret() == null ? null : cipher.decrypt(source.secret());
+        return source.getSecret() == null ? null : cipher.decrypt(source.getSecret());
     }
 
     private void count(Source source, String result) {
-        received.withTags("source", source.slug(), "result", result).increment();
+        received.withTags("source", source.getSlug(), "result", result).increment();
     }
 }

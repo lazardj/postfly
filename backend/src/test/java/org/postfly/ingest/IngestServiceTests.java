@@ -26,7 +26,6 @@ import org.postfly.crypto.SecretCipher;
 import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
 import org.postfly.sources.DedupeMode;
-import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.postfly.sources.verify.Hmac;
@@ -78,7 +77,7 @@ class IngestServiceTests {
                                 "PUT", "/in/orders", "a=1&b=2", headers, body, "application/json"));
 
         Event event = events.findById(accepted(result)).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.id());
+        assertThat(event.sourceId()).isEqualTo(source.getId());
         assertThat(event.method()).isEqualTo("PUT");
         assertThat(event.path()).isEqualTo("/in/orders");
         assertThat(event.query()).isEqualTo("a=1&b=2");
@@ -122,16 +121,8 @@ class IngestServiceTests {
 
     @Test
     void findsNoSourceWhenItIsDisabled() {
-        sources.insert(
-                new NewSource(
-                        "orders",
-                        "Orders",
-                        "none",
-                        data.json("{}"),
-                        null,
-                        DedupeMode.NONE,
-                        null,
-                        false));
+        data.source(
+                "orders", "Orders", "none", data.json("{}"), null, DedupeMode.NONE, null, false);
 
         assertThat(ingest.findSource("orders")).isEmpty();
     }
@@ -174,16 +165,15 @@ class IngestServiceTests {
     @Test
     void sourceWithAnUnknownVerifierRejectsEverything() {
         Source source =
-                sources.insert(
-                        new NewSource(
-                                "orders",
-                                "Orders",
-                                "carrier-pigeon",
-                                data.json("{}"),
-                                null,
-                                DedupeMode.NONE,
-                                null,
-                                true));
+                data.source(
+                        "orders",
+                        "Orders",
+                        "carrier-pigeon",
+                        data.json("{}"),
+                        null,
+                        DedupeMode.NONE,
+                        null,
+                        true);
 
         IngestResult result = send("orders", request(BODY));
 
@@ -201,16 +191,15 @@ class IngestServiceTests {
         EncryptedValue foreign =
                 new SecretCipher(new SecretKeySpec(otherKey, "AES")).encrypt(SECRET);
         Source source =
-                sources.insert(
-                        new NewSource(
-                                "orders",
-                                "Orders",
-                                "hmac",
-                                data.json("{\"header\": \"X-Signature\"}"),
-                                foreign,
-                                DedupeMode.NONE,
-                                null,
-                                true));
+                data.source(
+                        "orders",
+                        "Orders",
+                        "hmac",
+                        data.json("{\"header\": \"X-Signature\"}"),
+                        foreign,
+                        DedupeMode.NONE,
+                        null,
+                        true);
 
         assertThatThrownBy(
                         () -> send("orders", request(BODY, new Header("X-Signature", sign(BODY)))))
@@ -363,29 +352,27 @@ class IngestServiceTests {
     }
 
     private Source hmacSource(String slug, DedupeMode dedupeMode) {
-        return sources.insert(
-                new NewSource(
-                        slug,
-                        "Source " + slug,
-                        "hmac",
-                        data.json("{\"header\": \"X-Signature\"}"),
-                        cipher.encrypt(SECRET),
-                        dedupeMode,
-                        null,
-                        true));
+        return data.source(
+                slug,
+                "Source " + slug,
+                "hmac",
+                data.json("{\"header\": \"X-Signature\"}"),
+                cipher.encrypt(SECRET),
+                dedupeMode,
+                null,
+                true);
     }
 
     private Source sourceWith(String slug, DedupeMode dedupeMode, String dedupeHeader) {
-        return sources.insert(
-                new NewSource(
-                        slug,
-                        "Source " + slug,
-                        "none",
-                        data.json("{}"),
-                        null,
-                        dedupeMode,
-                        dedupeHeader,
-                        true));
+        return data.source(
+                slug,
+                "Source " + slug,
+                "none",
+                data.json("{}"),
+                null,
+                dedupeMode,
+                dedupeHeader,
+                true);
     }
 
     private static ReceivedRequest request(byte[] body, Header... headers) {
@@ -409,7 +396,7 @@ class IngestServiceTests {
 
     private long countEvents(Source source) {
         return jdbc.sql("SELECT count(*) FROM events WHERE source_id = ?")
-                .param(source.id())
+                .param(source.getId())
                 .query(Long.class)
                 .single();
     }

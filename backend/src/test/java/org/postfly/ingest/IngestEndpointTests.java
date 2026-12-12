@@ -36,7 +36,6 @@ import org.postfly.delivery.DeliveryState;
 import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
 import org.postfly.sources.DedupeMode;
-import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.postfly.sources.verify.Hmac;
@@ -99,7 +98,7 @@ class IngestEndpointTests {
         assertThat(response.headers().firstValue("Postfly-Event-Id")).contains(id.toString());
         assertThat(response.headers().firstValue("Postfly-Duplicate")).isEmpty();
         Event event = events.findById(id).orElseThrow();
-        assertThat(event.sourceId()).isEqualTo(source.id());
+        assertThat(event.sourceId()).isEqualTo(source.getId());
         assertThat(event.method()).isEqualTo("POST");
         assertThat(event.path()).isEqualTo("/in/orders");
         assertThat(event.query()).isEqualTo("a=1&b=two%20words&a=3");
@@ -281,16 +280,8 @@ class IngestEndpointTests {
 
     @Test
     void disabledSourceIs404AndStoresNothing() throws Exception {
-        sources.insert(
-                new NewSource(
-                        "orders",
-                        "Orders",
-                        "none",
-                        data.json("{}"),
-                        null,
-                        DedupeMode.NONE,
-                        null,
-                        false));
+        data.source(
+                "orders", "Orders", "none", data.json("{}"), null, DedupeMode.NONE, null, false);
 
         HttpResponse<String> response =
                 send(request("/in/orders").POST(BodyPublishers.ofString("{}")));
@@ -464,17 +455,15 @@ class IngestEndpointTests {
         byte[] otherKey = new byte[32];
         Arrays.fill(otherKey, (byte) 9);
         Source source =
-                sources.insert(
-                        new NewSource(
-                                "orders",
-                                "Orders",
-                                "hmac",
-                                data.json("{\"header\": \"X-Signature\"}"),
-                                new SecretCipher(new SecretKeySpec(otherKey, "AES"))
-                                        .encrypt(SECRET),
-                                DedupeMode.NONE,
-                                null,
-                                true));
+                data.source(
+                        "orders",
+                        "Orders",
+                        "hmac",
+                        data.json("{\"header\": \"X-Signature\"}"),
+                        new SecretCipher(new SecretKeySpec(otherKey, "AES")).encrypt(SECRET),
+                        DedupeMode.NONE,
+                        null,
+                        true);
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
 
         HttpResponse<String> response =
@@ -495,7 +484,7 @@ class IngestEndpointTests {
         Connection refunds =
                 connections.insert(
                         new NewConnection(
-                                source.id(),
+                                source.getId(),
                                 data.destination().id(),
                                 null,
                                 data.json(
@@ -596,22 +585,20 @@ class IngestEndpointTests {
     }
 
     private Source hmacSource(DedupeMode dedupeMode) {
-        return sources.insert(
-                new NewSource(
-                        "orders",
-                        "Orders",
-                        "hmac",
-                        data.json("{\"header\": \"X-Signature\"}"),
-                        cipher.encrypt(SECRET),
-                        dedupeMode,
-                        null,
-                        true));
+        return data.source(
+                "orders",
+                "Orders",
+                "hmac",
+                data.json("{\"header\": \"X-Signature\"}"),
+                cipher.encrypt(SECRET),
+                dedupeMode,
+                null,
+                true);
     }
 
     private Source sourceWith(DedupeMode dedupeMode) {
-        return sources.insert(
-                new NewSource(
-                        "orders", "Orders", "none", data.json("{}"), null, dedupeMode, null, true));
+        return data.source(
+                "orders", "Orders", "none", data.json("{}"), null, dedupeMode, null, true);
     }
 
     private static String sign(byte[] body) {
@@ -625,7 +612,7 @@ class IngestEndpointTests {
 
     private long countEvents(Source source) {
         return jdbc.sql("SELECT count(*) FROM events WHERE source_id = ?")
-                .param(source.id())
+                .param(source.getId())
                 .query(Long.class)
                 .single();
     }

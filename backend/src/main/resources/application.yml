@@ -13,6 +13,13 @@ spring:
     multipart:
       # Off for the same reason: a multipart webhook is stored as the bytes that were sent.
       enabled: false
+  jpa:
+    hibernate:
+      # Flyway creates and changes the tables. Hibernate only checks that the entity classes
+      # fit them, and stops the start if they do not.
+      ddl-auto: validate
+    # A database connection is held for the length of a transaction, not of a web request.
+    open-in-view: false
   datasource:
     # The defaults point at a local development database. Set the variables in a deployment.
     url: ${POSTFLY_DATABASE_URL:jdbc:postgresql://localhost:5432/postfly}
@@ -33,6 +40,13 @@ postfly:
     # Host names, IP addresses and address blocks, with commas between them. If set, Postfly
     # sends to nothing else.
     allowlist: ${POSTFLY_DESTINATIONS_ALLOWLIST:}
+
+logging:
+  level:
+    # Hibernate would log every SQL error itself, and PostgreSQL's error text can hold the
+    # values of the row that caused it. The error still reaches the code as an exception, and
+    # that code decides what is safe to log.
+    org.hibernate.orm.jdbc.error: "off"
 
 management:
   endpoints:

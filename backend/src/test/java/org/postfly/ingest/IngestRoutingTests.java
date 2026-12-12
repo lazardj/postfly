@@ -26,7 +26,6 @@ import org.postfly.delivery.DeliveryState;
 import org.postfly.destinations.Destination;
 import org.postfly.events.EventRepository;
 import org.postfly.sources.DedupeMode;
-import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.postfly.sources.verify.Hmac;
@@ -131,7 +130,7 @@ class IngestRoutingTests {
         Connection enabled = data.connection(source, data.destination());
         connections.insert(
                 new NewConnection(
-                        source.id(), data.destination().id(), null, null, retryPolicy(), false));
+                        source.getId(), data.destination().id(), null, null, retryPolicy(), false));
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
@@ -146,7 +145,7 @@ class IngestRoutingTests {
         Source source = data.source("orders");
         connections.insert(
                 new NewConnection(
-                        source.id(),
+                        source.getId(),
                         data.destination().id(),
                         null,
                         data.json(ONLY_REFUNDS),
@@ -295,16 +294,15 @@ class IngestRoutingTests {
     @Test
     void duplicateGetsNoNewDeliveries() {
         Source source =
-                sources.insert(
-                        new NewSource(
-                                "orders",
-                                "Orders",
-                                "none",
-                                data.json("{}"),
-                                null,
-                                DedupeMode.BODY_HASH,
-                                null,
-                                true));
+                data.source(
+                        "orders",
+                        "Orders",
+                        "none",
+                        data.json("{}"),
+                        null,
+                        DedupeMode.BODY_HASH,
+                        null,
+                        true);
         data.connection(source, data.destination());
         data.connection(source, data.destination());
 
@@ -319,16 +317,15 @@ class IngestRoutingTests {
     @Test
     void rejectedWebhookGetsNoDeliveries() {
         Source source =
-                sources.insert(
-                        new NewSource(
-                                "orders",
-                                "Orders",
-                                "hmac",
-                                data.json("{\"header\": \"X-Signature\"}"),
-                                cipher.encrypt(SECRET),
-                                DedupeMode.NONE,
-                                null,
-                                true));
+                data.source(
+                        "orders",
+                        "Orders",
+                        "hmac",
+                        data.json("{\"header\": \"X-Signature\"}"),
+                        cipher.encrypt(SECRET),
+                        DedupeMode.NONE,
+                        null,
+                        true);
         data.connection(source, data.destination());
 
         IngestResult wrong = send("orders", request(PAID, new Header("X-Signature", "00")));
@@ -390,7 +387,7 @@ class IngestRoutingTests {
     private Connection connectionWithRules(Source source, String rules) {
         return connections.insert(
                 new NewConnection(
-                        source.id(),
+                        source.getId(),
                         data.destination().id(),
                         null,
                         data.json(rules),

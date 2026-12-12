@@ -6,7 +6,7 @@ public enum DedupeMode {
     PROVIDER_ID("provider_id"),
     /** By a hash of the request body. */
     BODY_HASH("body_hash"),
-    /** By the value of the header named in {@link Source#dedupeHeader()}. */
+    /** By the value of the header named in {@link Source#getDedupeHeader()}. */
     HEADER("header"),
     /** Every request is a new event. */
     NONE("none");

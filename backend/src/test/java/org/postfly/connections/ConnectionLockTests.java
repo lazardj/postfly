@@ -52,7 +52,7 @@ class ConnectionLockTests {
         try (ExecutorService otherSession = Executors.newSingleThreadExecutor()) {
             Future<Boolean> deletion =
                     transaction.execute(status -> {
-                        assertThat(connections.lockEnabledBySourceId(source.id()))
+                        assertThat(connections.lockEnabledBySourceId(source.getId()))
                                 .containsExactly(connection);
                         Future<Boolean> started =
                                 otherSession.submit(() -> connections.delete(connection.id()));
@@ -90,7 +90,7 @@ class ConnectionLockTests {
 
         try (ExecutorService otherSession = Executors.newSingleThreadExecutor()) {
             transaction.executeWithoutResult(status -> {
-                connections.lockEnabledBySourceId(source.id());
+                connections.lockEnabledBySourceId(source.getId());
                 Future<?> change = otherSession.submit(() -> connections.update(disabled));
                 try {
                     // Without waiting for this transaction to end.

@@ -6,6 +6,7 @@ import org.postfly.common.Header;
 import org.postfly.connections.Connection;
 import org.postfly.connections.ConnectionRepository;
 import org.postfly.connections.NewConnection;
+import org.postfly.crypto.EncryptedValue;
 import org.postfly.delivery.Delivery;
 import org.postfly.delivery.DeliveryOrigin;
 import org.postfly.delivery.DeliveryRepository;
@@ -18,7 +19,6 @@ import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
 import org.postfly.events.NewEvent;
 import org.postfly.sources.DedupeMode;
-import org.postfly.sources.NewSource;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.springframework.boot.test.context.TestComponent;
@@ -57,16 +57,28 @@ public class TestData {
 
     /** An enabled source with no verification and no deduplication. */
     public Source source(String slug) {
-        return sources.insert(
-                new NewSource(
-                        slug,
-                        "Source " + slug,
-                        "none",
-                        json("{}"),
-                        null,
-                        DedupeMode.NONE,
-                        null,
-                        true));
+        return source(
+                slug, "Source " + slug, "none", json("{}"), null, DedupeMode.NONE, null, true);
+    }
+
+    /** A source with every setting as given. */
+    public Source source(
+            String slug,
+            String name,
+            String verifier,
+            JsonNode verifierConfig,
+            EncryptedValue secret,
+            DedupeMode dedupeMode,
+            String dedupeHeader,
+            boolean enabled) {
+        Source source = new Source(slug, name, verifier);
+        source.setVerifierConfig(verifierConfig);
+        source.setSecret(secret);
+        source.setDedupeMode(dedupeMode);
+        source.setDedupeHeader(dedupeHeader);
+        source.setEnabled(enabled);
+        // Written at once, so that rows which a test stores with SQL can refer to the source.
+        return sources.saveAndFlush(source);
     }
 
     /** A destination with no headers and no signing secret. */
@@ -80,7 +92,7 @@ public class TestData {
     public Connection connection(Source source, Destination destination) {
         return connections.insert(
                 new NewConnection(
-                        source.id(),
+                        source.getId(),
                         destination.id(),
                         null,
                         null,
@@ -92,10 +104,10 @@ public class TestData {
     public Event event(Source source) {
         return events.insert(
                         new NewEvent(
-                                source.id(),
+                                source.getId(),
                                 null,
                                 "POST",
-                                "/in/" + source.slug(),
+                                "/in/" + source.getSlug(),
                                 null,
                                 List.of(new Header("Content-Type", "application/json")),
                                 "{\"type\": \"test\"}".getBytes(StandardCharsets.UTF_8),

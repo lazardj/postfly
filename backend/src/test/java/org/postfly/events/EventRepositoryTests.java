@@ -43,7 +43,7 @@ class EventRepositoryTests {
         Event event =
                 events.insert(
                                 new NewEvent(
-                                        source.id(),
+                                        source.getId(),
                                         "evt_1",
                                         "PUT",
                                         "/in/orders",
@@ -55,7 +55,7 @@ class EventRepositoryTests {
                         .orElseThrow();
 
         assertThat(event.id().version()).as("ids are UUIDv7").isEqualTo(7);
-        assertThat(event.sourceId()).isEqualTo(source.id());
+        assertThat(event.sourceId()).isEqualTo(source.getId());
         assertThat(event.dedupeKey()).isEqualTo("evt_1");
         assertThat(event.method()).isEqualTo("PUT");
         assertThat(event.path()).isEqualTo("/in/orders");
@@ -77,7 +77,7 @@ class EventRepositoryTests {
         Event event =
                 events.insert(
                                 new NewEvent(
-                                        source.id(),
+                                        source.getId(),
                                         null,
                                         "POST",
                                         "/in/orders",
@@ -143,7 +143,7 @@ class EventRepositoryTests {
         Event event =
                 events.insert(
                                 new NewEvent(
-                                        data.source("orders").id(),
+                                        data.source("orders").getId(),
                                         null,
                                         "POST",
                                         "/in/orders",
@@ -173,7 +173,7 @@ class EventRepositoryTests {
         Optional<Event> second = insertWithDedupeKey(source, "evt_1");
 
         assertThat(second).isEmpty();
-        assertThat(events.findIdByDedupeKey(source.id(), "evt_1")).contains(first.id());
+        assertThat(events.findIdByDedupeKey(source.getId(), "evt_1")).contains(first.id());
         assertThat(countEvents(source)).isEqualTo(1);
     }
 
@@ -186,8 +186,8 @@ class EventRepositoryTests {
         Event second = insertWithDedupeKey(invoices, "evt_1").orElseThrow();
 
         assertThat(second.id()).isNotEqualTo(first.id());
-        assertThat(events.findIdByDedupeKey(orders.id(), "evt_1")).contains(first.id());
-        assertThat(events.findIdByDedupeKey(invoices.id(), "evt_1")).contains(second.id());
+        assertThat(events.findIdByDedupeKey(orders.getId(), "evt_1")).contains(first.id());
+        assertThat(events.findIdByDedupeKey(invoices.getId(), "evt_1")).contains(second.id());
     }
 
     @Test
@@ -205,7 +205,7 @@ class EventRepositoryTests {
         insertWithDedupeKey(source, "evt_1");
 
         assertThat(events.findById(UUID.randomUUID())).isEmpty();
-        assertThat(events.findIdByDedupeKey(source.id(), "evt_2")).isEmpty();
+        assertThat(events.findIdByDedupeKey(source.getId(), "evt_2")).isEmpty();
         assertThat(events.findIdByDedupeKey(UUID.randomUUID(), "evt_1")).isEmpty();
     }
 
@@ -230,7 +230,7 @@ class EventRepositoryTests {
     private Event insertWithBody(byte[] body) {
         return events.insert(
                         new NewEvent(
-                                data.source("orders").id(),
+                                data.source("orders").getId(),
                                 null,
                                 "POST",
                                 "/in/orders",
@@ -245,10 +245,10 @@ class EventRepositoryTests {
     private Optional<Event> insertWithDedupeKey(Source source, String dedupeKey) {
         return events.insert(
                 new NewEvent(
-                        source.id(),
+                        source.getId(),
                         dedupeKey,
                         "POST",
-                        "/in/" + source.slug(),
+                        "/in/" + source.getSlug(),
                         null,
                         List.of(),
                         new byte[0],
@@ -258,7 +258,7 @@ class EventRepositoryTests {
 
     private long countEvents(Source source) {
         return jdbc.sql("SELECT count(*) FROM events WHERE source_id = ?")
-                .param(source.id())
+                .param(source.getId())
                 .query(Long.class)
                 .single();
     }

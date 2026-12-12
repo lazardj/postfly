@@ -25,14 +25,14 @@ final class DedupeKeys {
      */
     static String compute(Source source, SignatureVerifier verifier, WebhookRequest request) {
         String key =
-                switch (source.dedupeMode()) {
+                switch (source.getDedupeMode()) {
                     case NONE -> null;
                     case PROVIDER_ID -> verifier.providerEventId(request).orElse(null);
                     case BODY_HASH -> sha256(request.body());
                     case HEADER ->
-                            source.dedupeHeader() == null
+                            source.getDedupeHeader() == null
                                     ? null
-                                    : request.header(source.dedupeHeader()).orElse(null);
+                                    : request.header(source.getDedupeHeader()).orElse(null);
                 };
         if (key == null || key.isBlank()) {
             return null;
