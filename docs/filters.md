@@ -97,6 +97,15 @@ The path leads nowhere, or the request does not have the header:
 
 A position outside a list counts as no value: `$.items[5]` for a list of two entries.
 
+## When a rule is wrong
+
+Rules are checked when a connection is saved. A list that cannot be used is refused, and the
+message names the rule and the problem:
+
+```text
+Rule 2: "op" must be one of eq, neq, in, contains, exists, gt, gte, lt, lte
+```
+
 ## Examples
 
 Pushes to the main branch of a GitHub repository:
