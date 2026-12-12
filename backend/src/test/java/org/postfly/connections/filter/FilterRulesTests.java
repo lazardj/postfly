@@ -339,7 +339,9 @@ class FilterRulesTests {
 
     private static void assertRefused(String rules, String message) {
         assertThatThrownBy(() -> parse(rules))
-                .isInstanceOf(InvalidFilterRulesException.class)
+                .isInstanceOfSatisfying(
+                        InvalidFilterRulesException.class,
+                        e -> assertThat(e.field()).isEqualTo("filterRules"))
                 .hasMessageStartingWith(message);
     }
 
