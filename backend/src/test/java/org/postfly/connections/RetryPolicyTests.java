@@ -36,6 +36,33 @@ class RetryPolicyTests {
         assertThat(RetryPolicy.DEFAULT.retryOn4xx()).isFalse();
     }
 
+    @ParameterizedTest
+    @CsvSource({"1, PT10S", "2, PT30S", "3, PT2M", "4, PT10M", "5, PT1H", "6, PT6H", "7, PT12H"})
+    void waitAfterAFailedTryComesFromTheSchedule(int attemptNumber, Duration wait) {
+        assertThat(RetryPolicy.DEFAULT.waitAfter(attemptNumber)).isEqualTo(wait);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {8, 9, 50, 100, Integer.MAX_VALUE})
+    void lastWaitIsUsedAgainWhenThereAreMoreTriesThanWaits(int attemptNumber) {
+        assertThat(RetryPolicy.DEFAULT.waitAfter(attemptNumber)).isEqualTo(Duration.ofHours(12));
+    }
+
+    @Test
+    void scheduleWithOneWaitUsesItEveryTime() {
+        RetryPolicy policy = new RetryPolicy(5, List.of(Duration.ofSeconds(3)), 0, false);
+
+        assertThat(policy.waitAfter(1)).isEqualTo(Duration.ofSeconds(3));
+        assertThat(policy.waitAfter(4)).isEqualTo(Duration.ofSeconds(3));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1, Integer.MIN_VALUE})
+    void triesAreNumberedFromOne(int attemptNumber) {
+        assertThatThrownBy(() -> RetryPolicy.DEFAULT.waitAfter(attemptNumber))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void defaultIsWrittenOutInFull() {
         JsonNode expected =

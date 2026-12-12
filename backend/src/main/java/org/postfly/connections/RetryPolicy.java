@@ -90,6 +90,18 @@ public record RetryPolicy(
                 retryOn4xx(json.get("retryOn4xx")));
     }
 
+    /**
+     * The wait of the schedule after a failed try, before jitter.
+     *
+     * @param attemptNumber the number of the try that failed: 1 for the first one
+     */
+    public Duration waitAfter(int attemptNumber) {
+        if (attemptNumber < 1) {
+            throw new IllegalArgumentException("Attempts are numbered from 1");
+        }
+        return schedule.get(Math.min(attemptNumber, schedule.size()) - 1);
+    }
+
     /** The JSON form, with every field written out. */
     public JsonNode toJson() {
         ObjectNode json = JsonMapper.shared().createObjectNode();
