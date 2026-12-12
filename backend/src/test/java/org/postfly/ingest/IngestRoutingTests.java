@@ -130,7 +130,12 @@ class IngestRoutingTests {
         Connection enabled = data.connection(source, data.destination());
         connections.insert(
                 new NewConnection(
-                        source.getId(), data.destination().id(), null, null, retryPolicy(), false));
+                        source.getId(),
+                        data.destination().getId(),
+                        null,
+                        null,
+                        retryPolicy(),
+                        false));
 
         UUID eventId = accepted(send("orders", request(PAID)));
 
@@ -146,7 +151,7 @@ class IngestRoutingTests {
         connections.insert(
                 new NewConnection(
                         source.getId(),
-                        data.destination().id(),
+                        data.destination().getId(),
                         null,
                         data.json(ONLY_REFUNDS),
                         retryPolicy(),
@@ -388,7 +393,7 @@ class IngestRoutingTests {
         return connections.insert(
                 new NewConnection(
                         source.getId(),
-                        data.destination().id(),
+                        data.destination().getId(),
                         null,
                         data.json(rules),
                         retryPolicy(),

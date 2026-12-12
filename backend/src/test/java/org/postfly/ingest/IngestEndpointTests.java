@@ -485,7 +485,7 @@ class IngestEndpointTests {
                 connections.insert(
                         new NewConnection(
                                 source.getId(),
-                                data.destination().id(),
+                                data.destination().getId(),
                                 null,
                                 data.json(
                                         """

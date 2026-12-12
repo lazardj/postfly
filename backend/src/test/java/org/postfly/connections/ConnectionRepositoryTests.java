@@ -52,7 +52,7 @@ class ConnectionRepositoryTests {
                 connections.insert(
                         new NewConnection(
                                 source.getId(),
-                                destination.id(),
+                                destination.getId(),
                                 "Orders to billing",
                                 data.json(FILTER_RULES),
                                 data.json(RETRY_POLICY),
@@ -60,7 +60,7 @@ class ConnectionRepositoryTests {
 
         assertThat(connection.id().version()).as("ids are UUIDv7").isEqualTo(7);
         assertThat(connection.sourceId()).isEqualTo(source.getId());
-        assertThat(connection.destinationId()).isEqualTo(destination.id());
+        assertThat(connection.destinationId()).isEqualTo(destination.getId());
         assertThat(connection.name()).isEqualTo("Orders to billing");
         assertThat(connection.filterRules()).isEqualTo(data.json(FILTER_RULES));
         assertThat(connection.retryPolicy()).isEqualTo(data.json(RETRY_POLICY));
@@ -86,7 +86,7 @@ class ConnectionRepositoryTests {
                 connections.insert(
                         new NewConnection(
                                 source.getId(),
-                                data.destination().id(),
+                                data.destination().getId(),
                                 null,
                                 NullNode.getInstance(),
                                 data.json(RETRY_POLICY),
@@ -221,7 +221,7 @@ class ConnectionRepositoryTests {
                 connections.insert(
                         new NewConnection(
                                 source.getId(),
-                                data.destination().id(),
+                                data.destination().getId(),
                                 "Named",
                                 data.json(FILTER_RULES),
                                 data.json(RETRY_POLICY),
@@ -258,7 +258,7 @@ class ConnectionRepositoryTests {
                                 new Connection(
                                         connection.id(),
                                         otherSource.getId(),
-                                        otherDestination.id(),
+                                        otherDestination.getId(),
                                         connection.name(),
                                         connection.filterRules(),
                                         connection.retryPolicy(),
@@ -305,7 +305,7 @@ class ConnectionRepositoryTests {
         Destination destination = data.destination();
         NewConnection connection =
                 new NewConnection(
-                        UUID.randomUUID(), destination.id(), null, null, data.json("{}"), true);
+                        UUID.randomUUID(), destination.getId(), null, null, data.json("{}"), true);
 
         assertThatThrownBy(() -> connections.insert(connection))
                 .isInstanceOf(DataIntegrityViolationException.class);

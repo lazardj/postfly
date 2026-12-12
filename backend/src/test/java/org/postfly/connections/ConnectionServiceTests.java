@@ -60,10 +60,11 @@ class ConnectionServiceTests {
         Destination destination = data.destination();
 
         Connection created =
-                service.create(source.getId(), destination.id(), settings(null, null, null, true));
+                service.create(
+                        source.getId(), destination.getId(), settings(null, null, null, true));
 
         assertThat(created.sourceId()).isEqualTo(source.getId());
-        assertThat(created.destinationId()).isEqualTo(destination.id());
+        assertThat(created.destinationId()).isEqualTo(destination.getId());
         assertThat(created.name()).isNull();
         assertThat(created.filterRules()).isNull();
         assertThat(created.retryPolicy()).isEqualTo(RetryPolicy.DEFAULT.toJson());
@@ -82,7 +83,7 @@ class ConnectionServiceTests {
         Connection created =
                 service.create(
                         source.getId(),
-                        destination.id(),
+                        destination.getId(),
                         settings("Paid invoices", RULES, policy, false));
 
         assertThat(created.name()).isEqualTo("Paid invoices");
@@ -142,9 +143,11 @@ class ConnectionServiceTests {
         Destination destination = data.destination();
 
         Connection first =
-                service.create(source.getId(), destination.id(), settings("A", null, null, true));
+                service.create(
+                        source.getId(), destination.getId(), settings("A", null, null, true));
         Connection second =
-                service.create(source.getId(), destination.id(), settings("B", RULES, null, true));
+                service.create(
+                        source.getId(), destination.getId(), settings("B", RULES, null, true));
 
         assertThat(service.listForSource(source.getId())).containsExactly(first, second);
     }
@@ -158,7 +161,7 @@ class ConnectionServiceTests {
         assertThatThrownBy(() ->
                         service.create(
                                 source.getId(),
-                                destination.id(),
+                                destination.getId(),
                                 settings(null, rules, null, true)))
                 .isInstanceOf(InvalidFilterRulesException.class)
                 .hasMessageStartingWith("Rule 1: \"op\" must be one of");
@@ -202,12 +205,12 @@ class ConnectionServiceTests {
                 () ->
                         service.create(
                                 UUID.randomUUID(),
-                                destination.id(),
+                                destination.getId(),
                                 settings(null, null, null, true)),
                 "sourceId",
                 "There is no source with this id");
         assertRefused(
-                () -> service.create(null, destination.id(), settings(null, null, null, true)),
+                () -> service.create(null, destination.getId(), settings(null, null, null, true)),
                 "sourceId",
                 "There is no source with this id");
         assertThat(service.list()).isEmpty();
@@ -250,7 +253,9 @@ class ConnectionServiceTests {
         assertRefused(
                 () ->
                         racing.create(
-                                gone.getId(), destination.id(), settings(null, null, null, true)),
+                                gone.getId(),
+                                destination.getId(),
+                                settings(null, null, null, true)),
                 null,
                 "The source or the destination does not exist any more");
     }
@@ -351,12 +356,14 @@ class ConnectionServiceTests {
         Source invoices = data.source("invoices");
         Destination destination = data.destination();
         Connection first =
-                service.create(orders.getId(), destination.id(), settings("1", null, null, true));
+                service.create(
+                        orders.getId(), destination.getId(), settings("1", null, null, true));
         Connection second =
                 service.create(
-                        invoices.getId(), destination.id(), settings("2", null, null, false));
+                        invoices.getId(), destination.getId(), settings("2", null, null, false));
         Connection third =
-                service.create(orders.getId(), destination.id(), settings("3", null, null, false));
+                service.create(
+                        orders.getId(), destination.getId(), settings("3", null, null, false));
 
         assertThat(service.list()).containsExactly(first, second, third);
         assertThat(service.listForSource(orders.getId())).containsExactly(first, third);
@@ -366,7 +373,7 @@ class ConnectionServiceTests {
 
     private Connection create(ConnectionSettings settings) {
         return service.create(
-                data.source("orders-" + shortId()).getId(), data.destination().id(), settings);
+                data.source("orders-" + shortId()).getId(), data.destination().getId(), settings);
     }
 
     private ConnectionSettings settings(String name, String rules, String policy, boolean enabled) {

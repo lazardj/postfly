@@ -16,7 +16,6 @@ import org.postfly.TestData;
 import org.postfly.connections.Connection;
 import org.postfly.destinations.Destination;
 import org.postfly.destinations.DestinationRepository;
-import org.postfly.destinations.NewDestination;
 import org.postfly.sources.Source;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -273,9 +272,10 @@ class DeliveryClaimTests {
     }
 
     private Destination destination(int timeoutMs, boolean paused) {
-        return destinations.insert(
-                new NewDestination(
-                        "Billing", "https://example.com/hooks", null, null, timeoutMs, 5, paused));
+        Destination destination = new Destination("Billing", "https://example.com/hooks");
+        destination.setTimeoutMs(timeoutMs);
+        destination.setPaused(paused);
+        return destinations.saveAndFlush(destination);
     }
 
     /** A pending delivery to the destination, due now. */
@@ -286,20 +286,8 @@ class DeliveryClaimTests {
     }
 
     private void resume(Destination destination) {
-        destinations
-                .update(
-                        new Destination(
-                                destination.id(),
-                                destination.name(),
-                                destination.url(),
-                                destination.headers(),
-                                destination.signingSecret(),
-                                destination.timeoutMs(),
-                                destination.maxConcurrency(),
-                                false,
-                                destination.createdAt(),
-                                destination.updatedAt()))
-                .orElseThrow();
+        destination.setPaused(false);
+        destinations.saveAndFlush(destination);
     }
 
     /** Makes the delivery due at the database's now() plus the interval, which can be negative. */

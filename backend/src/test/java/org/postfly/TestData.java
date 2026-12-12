@@ -14,7 +14,6 @@ import org.postfly.delivery.DeliveryState;
 import org.postfly.delivery.NewDelivery;
 import org.postfly.destinations.Destination;
 import org.postfly.destinations.DestinationRepository;
-import org.postfly.destinations.NewDestination;
 import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
 import org.postfly.events.NewEvent;
@@ -83,9 +82,8 @@ public class TestData {
 
     /** A destination with no headers and no signing secret. */
     public Destination destination() {
-        return destinations.insert(
-                new NewDestination(
-                        "Billing", "https://example.com/hooks", null, null, 10_000, 5, false));
+        // Written at once, so that rows which a test stores with SQL can refer to it.
+        return destinations.saveAndFlush(new Destination("Billing", "https://example.com/hooks"));
     }
 
     /** An enabled connection that matches every event. */
@@ -93,7 +91,7 @@ public class TestData {
         return connections.insert(
                 new NewConnection(
                         source.getId(),
-                        destination.id(),
+                        destination.getId(),
                         null,
                         null,
                         json("{\"maxAttempts\": 8}"),
