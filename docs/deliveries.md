@@ -1,0 +1,188 @@
+# Deliveries
+
+When an event matches a connection, Postfly sends it to the destination of that connection.
+This page says what the destination gets, how it can check that a request comes from Postfly,
+and what Postfly makes of the answer. What happens after an attempt that failed is in
+[Retries](retries.md).
+
+## The request
+
+Postfly sends the event as it received it:
+
+- **The same method.** A webhook arrives as `POST`, `PUT` or `PATCH`.
+- **The same body**, byte for byte. Postfly never parses a body and writes it out again.
+- **To the URL of the destination**, exactly as it was entered. Nothing of the path or the
+  query string that the source used is added to it.
+
+Every attempt uses a connection of its own, over HTTP/1.1.
+
+```http
+POST /hooks/billing HTTP/1.1
+Content-Type: application/json
+User-Agent: GitHub-Hookshot/abc1234
+X-GitHub-Event: push
+Authorization: Bearer the-token-of-the-destination
+Postfly-Event-Id: 019b1f6e-5a10-7c3e-9d42-6f0a8b1c2d3e
+Postfly-Delivery-Id: 019b1f6e-5a2c-7b08-a1f5-3c9d7e6f5a4b
+Postfly-Attempt: 1
+Idempotency-Key: 019b1f6e-5a10-7c3e-9d42-6f0a8b1c2d3e:019b1f6d-02aa-7e61-8c0f-1a2b3c4d5e6f
+Postfly-Signature: t=1700000000,v1=c66208fca7fcb1ff7c605499eaadd0f661865918ab0e7c40af8f9cc3b659e5d5
+Connection: close
+Host: billing.example.com
+Content-Length: 16
+
+{"type": "test"}
+```
+
+## The headers
+
+The headers come from three places. Where two of them have a header of the same name, the
+later one counts.
+
+### 1. The headers of the event
+
+Postfly passes on the headers that the source sent, in the same order and spelling, with these
+exceptions:
+
+| Not passed on | Why |
+|---|---|
+| `Connection`, `Keep-Alive`, `Proxy-Authenticate`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` | They describe the connection from the source to Postfly. The same goes for every header that the source named in `Connection`. |
+| `Host`, `Content-Length`, `Expect` | Postfly sets them for the request that it makes. |
+| `Accept-Encoding` | Postfly reads the answer itself, and it reads it as it comes. |
+| `Cookie` | Cookies are between the source and Postfly. |
+| `Postfly-Event-Id`, `Postfly-Delivery-Id`, `Postfly-Attempt`, `Idempotency-Key`, `Postfly-Signature` | Postfly sets them itself, so that a destination can rely on them. |
+
+`User-Agent` is passed on like any other header. For an event that came without one, Postfly
+sends `User-Agent: Postfly`.
+
+### 2. The headers of the destination
+
+A destination can have headers of its own, for example a token that the receiving service asks
+for. They are stored encrypted, and they are sent with every request to that destination.
+
+A destination cannot set a header of the table above, except `Cookie`. A value must not
+contain a line break or another control character. A value with characters that are not ASCII
+is sent as UTF-8.
+
+### 3. The headers of Postfly
+
+| Header | Value |
+|---|---|
+| `Postfly-Event-Id` | The id of the event. It is the same at every destination that gets the event. |
+| `Postfly-Delivery-Id` | The id of the delivery: this event, to this destination. It is the same for every attempt. |
+| `Postfly-Attempt` | Which attempt this is: `1` for the first one. |
+| `Idempotency-Key` | The id of the event, a colon, and the id of the connection. It is the same for every attempt. |
+| `Postfly-Signature` | The signature of the request. Only for a destination that has a signing secret. |
+
+Postfly tries a delivery again when it gets no answer in time, and the destination may have
+done its work by then. A destination that must not do the same work twice can remember the
+`Idempotency-Key` of what it has handled, and answer a request that it knows with `200`.
+
+## Checking that a request comes from Postfly
+
+Give the destination a signing secret, and Postfly signs every request to it:
+
+```text
+Postfly-Signature: t=1700000000,v1=c66208fca7fcb1ff7c605499eaadd0f661865918ab0e7c40af8f9cc3b659e5d5
+```
+
+- `t` is the time of the attempt, in seconds since 1970.
+- `v1` is an HMAC-SHA256 in lower-case hex. Its key is the signing secret. What is signed is
+  the value of `t` as it stands in the header, a dot, and the bytes of the body.
+
+The line above is the signature of the body `{"type": "test"}` with the secret `s3cret`. This
+gives the same value:
+
+```sh
+printf '1700000000.{"type": "test"}' | openssl dgst -sha256 -hmac 's3cret'
+```
+
+To check a request:
+
+1. Take `t` and `v1` from the header.
+2. Compute the HMAC over `t`, a dot and the body **as it arrived**, before anything parses it.
+3. Compare the result with `v1`, with a comparison that takes the same time whatever the
+   values are.
+4. Refuse a request whose `t` is more than a few minutes old. Somebody who has recorded a
+   request can then not send it again later.
+
+Every attempt is signed when it is sent, so a retry has a time of its own.
+
+In Python:
+
+```python
+import hashlib
+import hmac
+import time
+
+
+def is_from_postfly(secret: str, header: str, body: bytes, max_age_seconds: int = 300) -> bool:
+    parts = dict(part.split("=", 1) for part in header.split(",") if "=" in part)
+    t, v1 = parts.get("t", ""), parts.get("v1", "")
+    if not t.isdigit():
+        return False
+    signed = t.encode() + b"." + body
+    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    in_time = abs(time.time() - int(t)) <= max_age_seconds
+    return hmac.compare_digest(expected.encode(), v1.encode()) and in_time
+```
+
+## The answer
+
+The status of the answer decides what happens to the delivery: a `2xx` status means that it is
+delivered. [Retries](retries.md) has the other cases.
+
+- **Postfly does not follow redirects.** A `3xx` status is an answer like any other, and the
+  delivery fails with it. Enter the URL that the redirect points to.
+- **The answer counts as soon as its status and headers are there.** Postfly keeps the status,
+  the headers and the first 2 KB of the body, so that you can see them with the delivery. It
+  does not read the rest of a longer body.
+- The body is read as UTF-8, unless the `Content-Type` of the answer names another charset.
+- An answer with more than 200 headers, or with a header line of more than 16 KB, is not
+  accepted. The attempt counts as failed.
+
+## The timeout
+
+A destination has a timeout, which is 10 seconds unless you change it. It is the time for the
+whole attempt: looking up the host name, connecting, sending the request, and waiting until
+the status and the headers of the answer are there.
+
+When the time is up before that, the attempt has failed, and the delivery is tried again later.
+The destination may still have received the request. So a destination should answer quickly,
+and do work that takes long after it has answered.
+
+## HTTPS
+
+For a URL that starts with `https://`, Postfly checks the certificate of the destination. The
+certificate must be valid, it must be for the host name in the URL, and it must come from a
+certificate authority that Java trusts. No setting turns this check off.
+
+For a destination with a certificate from an authority of your own, start Postfly with a trust
+store that has this authority in it. These are Java's own settings, and Postfly's container
+takes them from the environment variable `JAVA_TOOL_OPTIONS`:
+
+```sh
+JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStore=/certs/ca.p12 -Djavax.net.ssl.trustStorePassword=secret
+```
+
+The trust store takes the place of Java's list of authorities. If Postfly also sends to
+destinations on the public internet, their authorities must be in it too.
+
+## Where Postfly sends
+
+Before every attempt, Postfly looks up the addresses of the destination's host and checks them
+against the rules in [Where Postfly may send](configuration.md#where-postfly-may-send). The
+request then goes to an address that was checked.
+
+## When an attempt cannot be made
+
+The delivery shows why an attempt failed. Some failures have nothing to do with the
+destination's answer:
+
+| What is wrong | What happens to the delivery |
+|---|---|
+| Postfly may not send to the address of the destination. | It fails. |
+| The URL of the destination is not a URL that starts with `http://` or `https://`, or it has a user name or a password in it. | It fails. |
+| A header of the destination cannot be sent. | It fails. |
+| The host name of the destination has no address right now. | It is tried again. |
+| The headers or the signing secret of the destination cannot be decrypted, because Postfly runs with another `POSTFLY_ENCRYPTION_KEY` than the one they were stored with. | It is tried again. |

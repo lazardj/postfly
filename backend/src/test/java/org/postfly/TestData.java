@@ -1,5 +1,6 @@
 package org.postfly;
 
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -39,6 +40,7 @@ public class TestData {
     private final DeliveryRepository deliveries;
     private final JsonMapper json;
     private final JdbcClient jdbc;
+    private final EntityManager entityManager;
 
     TestData(
             SourceRepository sources,
@@ -47,7 +49,9 @@ public class TestData {
             EventRepository events,
             DeliveryRepository deliveries,
             JsonMapper json,
-            JdbcClient jdbc) {
+            JdbcClient jdbc,
+            EntityManager entityManager) {
+        this.entityManager = entityManager;
         this.jdbc = jdbc;
         this.sources = sources;
         this.destinations = destinations;
@@ -85,8 +89,13 @@ public class TestData {
 
     /** A destination with no headers and no signing secret. */
     public Destination destination() {
+        return destination("https://example.com/hooks");
+    }
+
+    /** A destination with the URL, no headers and no signing secret. */
+    public Destination destination(String url) {
         // Written at once, so that rows which a test stores with SQL can refer to it.
-        return destinations.saveAndFlush(new Destination("Billing", "https://example.com/hooks"));
+        return destinations.saveAndFlush(new Destination("Billing", url));
     }
 
     /** An enabled connection that matches every event. */
@@ -110,17 +119,35 @@ public class TestData {
 
     /** A verified JSON event with no dedupe key. */
     public Event event(Source source) {
+        return event(
+                source,
+                "POST",
+                List.of(new Header("Content-Type", "application/json")),
+                "{\"type\": \"test\"}".getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * A verified event with no dedupe key, and with the method, headers and body as given. The
+     * request that brought it had the query {@code from=source}.
+     */
+    public Event event(Source source, String method, List<Header> headers, byte[] body) {
+        String contentType =
+                headers.stream()
+                        .filter(header -> header.name().equalsIgnoreCase("Content-Type"))
+                        .map(Header::value)
+                        .findFirst()
+                        .orElse(null);
         UUID id =
                 events.insertUnlessDuplicate(
                                 new NewEvent(
                                         source.getId(),
                                         null,
-                                        "POST",
+                                        method,
                                         "/in/" + source.getSlug(),
-                                        null,
-                                        List.of(new Header("Content-Type", "application/json")),
-                                        "{\"type\": \"test\"}".getBytes(StandardCharsets.UTF_8),
-                                        "application/json",
+                                        "from=source",
+                                        headers,
+                                        body,
+                                        contentType,
                                         true))
                         .orElseThrow();
         return events.findById(id).orElseThrow();
@@ -138,6 +165,21 @@ public class TestData {
                                 DeliveryOrigin.INGEST,
                                 null));
         return deliveries.findById(id).orElseThrow();
+    }
+
+    /**
+     * Claims the delivery for its next attempt, as a worker does. The delivery must be due.
+     *
+     * <p>This makes Hibernate forget what the test has read so far, because a claim returns a
+     * delivery that Hibernate already knows as it was read then. See {@link
+     * DeliveryRepository#claimDue}.
+     */
+    public Delivery claim(UUID deliveryId) {
+        entityManager.clear();
+        return deliveries.claimDue(1000, Duration.ofSeconds(30)).stream()
+                .filter(claimed -> claimed.getId().equals(deliveryId))
+                .findFirst()
+                .orElseThrow();
     }
 
     /**

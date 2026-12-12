@@ -12,11 +12,15 @@ how long it waits in between is set by the retry policy of the connection.
 | A timeout, or a connection that fails | It is tried again. |
 | Another `4xx` status | It fails. With `retryOn4xx` in the policy, it is tried again. |
 | A redirect (`3xx`) or any other status | It fails. Postfly does not follow redirects. |
+| An attempt that Postfly cannot make: it may not send to the destination, or cannot use its URL or its headers | It fails. |
 
 A delivery is tried a limited number of times. When the last allowed attempt fails, the
 delivery fails, whatever the reason was.
 
 A failed delivery is final. Postfly does not try it again by itself.
+
+[Deliveries](deliveries.md) says what an attempt is: what Postfly sends, how long it waits, and
+when an answer counts.
 
 ## The retry policy
 

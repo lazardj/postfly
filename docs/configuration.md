@@ -38,6 +38,14 @@ Three rules limit that. Each rule is checked on its own, and a destination must 
 Postfly judges a destination by its IP addresses. It looks a host name up and checks every
 address that the name has. If one of them is blocked, the destination is blocked.
 
+The check is made for every attempt to deliver, and the request goes to an address that was
+checked. A host name that is given another address later is judged by that address then.
+Postfly does not follow redirects, so a destination that is allowed cannot pass a request on
+to one that is not.
+
+A delivery to a blocked destination fails, and it is not tried again: the answer would be the
+same. The delivery shows which rule it was.
+
 ### Addresses that are always blocked
 
 Cloud providers serve instance metadata on these addresses, and that includes credentials for
