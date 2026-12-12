@@ -254,7 +254,7 @@ class DeliveryFinishTests {
      */
     private List<Delivery> claimDue(int limit, Duration leaseMargin) {
         entityManager.clear();
-        return deliveries.claimDue(limit, leaseMargin);
+        return deliveries.claimDue(limit, leaseMargin, Map.of());
     }
 
     /** Moves the row's timestamps into the past, so a later change of updated_at shows. */

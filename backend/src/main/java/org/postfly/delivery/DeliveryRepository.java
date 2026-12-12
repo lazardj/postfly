@@ -2,6 +2,7 @@ package org.postfly.delivery;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -72,6 +73,11 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
      * <p>A delivery is due when it is pending or waiting for a retry and its time has come, by the
      * database's clock. Deliveries to a paused destination stay where they are.
      *
+     * <p>A destination gets no more than it has room for: the number of deliveries that may be in
+     * flight to it at once, less those that the caller says it has in flight there already. What
+     * does not fit stays in the queue, due as before, and does not keep the deliveries to other
+     * destinations waiting.
+     *
      * <p>No delivery is handed out twice: callers that claim at the same moment, in this instance
      * or in another one, get different deliveries. A claim does not last for ever. It ends at
      * {@link Delivery#getLockedUntil()}, which is the time one attempt may take at the destination
@@ -82,14 +88,31 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
      * transaction has read before comes back as it was read then, not as the claim left it.
      *
      * @param leaseMargin the time a caller has on top of the destination's timeout
+     * @param inFlight how many deliveries the caller has in flight right now, by the id of their
+     *     destination. A destination that is left out has none.
      * @return the claimed deliveries, the longest due first
      */
-    default List<Delivery> claimDue(int limit, Duration leaseMargin) {
-        return limit <= 0 ? List.of() : claimDue(limit, leaseMargin.toMillis());
+    default List<Delivery> claimDue(int limit, Duration leaseMargin, Map<UUID, Integer> inFlight) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        UUID[] destinationIds = new UUID[inFlight.size()];
+        Integer[] counts = new Integer[inFlight.size()];
+        int i = 0;
+        for (Map.Entry<UUID, Integer> entry : inFlight.entrySet()) {
+            destinationIds[i] = entry.getKey();
+            counts[i] = entry.getValue();
+            i++;
+        }
+        return claimDue(limit, leaseMargin.toMillis(), destinationIds, counts);
     }
 
     /**
-     * The statement behind {@link #claimDue(int, Duration)}, which is the one to call.
+     * The statement behind {@link #claimDue(int, Duration, Map)}, which is the one to call.
+     *
+     * <p>It goes through the destinations and takes from each one the deliveries it has room for,
+     * the longest due first. With the index on the destination and the due time, that reads only
+     * what it takes, however many deliveries wait. The longest due of all these are claimed.
      *
      * <p>SKIP LOCKED passes over the rows that another claim is taking right now, instead of
      * waiting for them. A row that another claim took just before is seen in its new state,
@@ -97,19 +120,33 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
      *
      * <p>A caller without a transaction gets one for this statement, so that the claim is committed
      * whatever the connection pool does with statements outside a transaction.
+     *
+     * @param destinationIds the destinations that the caller has deliveries in flight to
+     * @param inFlight how many, in the same order
      */
     @Transactional
     @Query(
             value =
                     """
                     WITH due AS (
-                      SELECT d.id, d.next_attempt_at AS due_at, dst.timeout_ms
-                      FROM deliveries d
-                      JOIN destinations dst ON dst.id = d.destination_id AND NOT dst.paused
-                      WHERE d.state IN ('PENDING', 'RETRYING') AND d.next_attempt_at <= now()
-                      ORDER BY d.next_attempt_at
+                      SELECT next.id, next.due_at, dst.timeout_ms
+                      FROM destinations dst
+                      LEFT JOIN unnest(CAST(:destinationIds AS uuid[]), CAST(:inFlight AS int[]))
+                        AS busy (destination_id, in_flight) ON busy.destination_id = dst.id
+                      CROSS JOIN LATERAL (
+                        SELECT d.id, d.next_attempt_at AS due_at
+                        FROM deliveries d
+                        WHERE d.destination_id = dst.id
+                          AND d.state IN ('PENDING', 'RETRYING')
+                          AND d.next_attempt_at <= now()
+                        ORDER BY d.next_attempt_at
+                        LIMIT LEAST(
+                          GREATEST(dst.max_concurrency - COALESCE(busy.in_flight, 0), 0), :limit)
+                        FOR UPDATE SKIP LOCKED
+                      ) next
+                      WHERE NOT dst.paused
+                      ORDER BY next.due_at
                       LIMIT :limit
-                      FOR UPDATE OF d SKIP LOCKED
                     ),
                     claimed AS (
                       UPDATE deliveries d
@@ -126,41 +163,7 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
                     SELECT * FROM claimed ORDER BY due_at, id
                     """,
             nativeQuery = true)
-    List<Delivery> claimDue(int limit, long marginMs);
-
-    /**
-     * Puts a claimed delivery back in the queue without an attempt having been made, for example
-     * because its destination already has as many requests in flight as it allows. The claim does
-     * not count as an attempt: the attempt count goes back by one.
-     *
-     * @param attemptNumber the delivery's attempt count as the claim returned it. It makes sure
-     *     that this is still the caller's claim.
-     * @param delay how long the delivery waits before it is due again
-     * @return whether the delivery was put back. {@code false} means the claim was no longer the
-     *     caller's: it ran out, or the delivery is gone. Nothing is changed then.
-     */
-    default boolean release(UUID id, int attemptNumber, Duration delay) {
-        return release(id, attemptNumber, delay.toMillis()) > 0;
-    }
-
-    /** The statement behind {@link #release(UUID, int, Duration)}, which is the one to call. */
-    @Transactional
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(
-            value =
-                    """
-                    UPDATE deliveries
-                    SET state = CASE WHEN attempt_count > 1 THEN 'RETRYING' ELSE 'PENDING' END,
-                        attempt_count = attempt_count - 1,
-                        next_attempt_at = now() + :delayMs * interval '1 millisecond',
-                        locked_until = NULL,
-                        updated_at = now()
-                    WHERE id = :id
-                      AND state = 'IN_FLIGHT'
-                      AND attempt_count = :attemptNumber
-                    """,
-            nativeQuery = true)
-    int release(UUID id, int attemptNumber, long delayMs);
+    List<Delivery> claimDue(int limit, long marginMs, UUID[] destinationIds, Integer[] inFlight);
 
     /**
      * Ends a claimed attempt with the delivery delivered.

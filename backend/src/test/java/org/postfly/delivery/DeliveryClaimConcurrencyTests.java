@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -71,7 +72,7 @@ class DeliveryClaimConcurrencyTests {
         List<UUID> mine = new ArrayList<>();
         while (true) {
             // Small batches, so that the claimers meet at the same rows many times.
-            List<Delivery> batch = deliveries.claimDue(3, Duration.ofMinutes(5));
+            List<Delivery> batch = deliveries.claimDue(3, Duration.ofMinutes(5), Map.of());
             if (batch.isEmpty()) {
                 return mine;
             }

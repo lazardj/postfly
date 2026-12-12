@@ -24,7 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Taking due deliveries off the queue, and putting one back. */
+/** Taking due deliveries off the queue. */
 @IntegrationTest
 @Transactional
 class DeliveryClaimTests {
@@ -217,98 +217,178 @@ class DeliveryClaimTests {
         assertThat(data.deliveryRow(delivery.getId())).isEqualTo(before);
     }
 
-    @Test
-    void releasedDeliveryIsPendingAgainAndDueAfterTheDelay() {
-        Delivery pending = pendingDelivery(destination(10_000, false));
-        Delivery claimed = claimDue(10, MARGIN).getFirst();
-        backdate(claimed.getId());
-
-        boolean released =
-                deliveries.release(
-                        claimed.getId(), claimed.getAttemptCount(), Duration.ofMillis(2_500));
-
-        assertThat(released).isTrue();
-        Delivery after = deliveries.findById(pending.getId()).orElseThrow();
-        assertThat(after.getState()).isEqualTo(DeliveryState.PENDING);
-        assertThat(after.getAttemptCount()).as("the claim was not an attempt").isZero();
-        assertThat(after.getNextAttemptAt()).isEqualTo(databaseNow().plusMillis(2_500));
-        assertThat(after.getLockedUntil()).isNull();
-        assertThat(after.getUpdatedAt()).isEqualTo(databaseNow());
-        assertThat(after.getCreatedAt()).isBefore(after.getUpdatedAt());
-        assertThat(claimDue(10, MARGIN)).as("not due yet").isEmpty();
-    }
-
-    @Test
-    void releasedDeliveryThatHadAttemptsWaitsForARetryAgain() {
-        Delivery delivery = pendingDelivery(destination(10_000, false));
-        jdbc.sql(
-                        """
-                        UPDATE deliveries
-                        SET state = 'RETRYING', attempt_count = 3, last_status = 503
-                        WHERE id = ?
-                        """)
-                .param(delivery.getId())
-                .update();
-        Delivery claimed = claimDue(10, MARGIN).getFirst();
-
-        assertThat(deliveries.release(claimed.getId(), 4, Duration.ofSeconds(1))).isTrue();
-
-        Delivery after = deliveries.findById(delivery.getId()).orElseThrow();
-        assertThat(after.getState()).isEqualTo(DeliveryState.RETRYING);
-        assertThat(after.getAttemptCount()).isEqualTo(3);
-        assertThat(after.getLastStatus()).isEqualTo(503);
-        assertThat(after.getNextAttemptAt()).isEqualTo(databaseNow().plusSeconds(1));
-    }
-
-    @Test
-    void deliveryReleasedWithoutADelayCanBeClaimedAgainAtOnce() {
-        Delivery delivery = pendingDelivery(destination(10_000, false));
-        claimDue(10, MARGIN);
-
-        assertThat(deliveries.release(delivery.getId(), 1, Duration.ZERO)).isTrue();
-
-        Delivery again = claimDue(10, MARGIN).getFirst();
-        assertThat(again.getId()).isEqualTo(delivery.getId());
-        assertThat(again.getAttemptCount()).isEqualTo(1);
-    }
-
-    @Test
-    void releaseChangesNothingWhenTheClaimIsOfAnotherAttempt() {
-        Delivery delivery = pendingDelivery(destination(10_000, false));
-        claimDue(10, MARGIN);
-        Map<String, Object> claimed = data.deliveryRow(delivery.getId());
-
-        assertThat(deliveries.release(delivery.getId(), 2, Duration.ZERO)).isFalse();
-        assertThat(deliveries.release(delivery.getId(), 0, Duration.ZERO)).isFalse();
-
-        assertThat(data.deliveryRow(delivery.getId())).isEqualTo(claimed);
-    }
-
+    /**
+     * Which deliveries are taken has to come from the statement, as in {@link
+     * #claimsTheLongestDueFirstAndNoMoreThanTheLimit}, so this runs with and without indexes too.
+     */
     @ParameterizedTest
-    @EnumSource(
-            value = DeliveryState.class,
-            names = {"PENDING", "RETRYING", "SUCCEEDED", "FAILED", "FILTERED"})
-    void releaseChangesNothingWhenTheDeliveryIsNotInFlight(DeliveryState state) {
-        Delivery delivery = pendingDelivery(destination(10_000, false));
-        jdbc.sql("UPDATE deliveries SET state = ?, attempt_count = 1 WHERE id = ?")
-                .params(state.name(), delivery.getId())
-                .update();
+    @ValueSource(booleans = {true, false})
+    void destinationGetsNoMoreThanMayBeInFlightToIt(boolean withIndexes) {
+        if (!withIndexes) {
+            readWholeTablesInTheOrderOfWriting();
+        }
+        Destination destination = destinationWithRoomFor(3);
+        Delivery dueForThreeMinutes = pendingDelivery(destination);
+        Delivery dueForFiveMinutes = pendingDelivery(destination);
+        Delivery dueForOneMinute = pendingDelivery(destination);
+        Delivery dueForFourMinutes = pendingDelivery(destination);
+        Delivery dueForTwoMinutes = pendingDelivery(destination);
+        dueIn(dueForThreeMinutes.getId(), "-3 minutes");
+        dueIn(dueForFiveMinutes.getId(), "-5 minutes");
+        dueIn(dueForOneMinute.getId(), "-1 minute");
+        dueIn(dueForFourMinutes.getId(), "-4 minutes");
+        dueIn(dueForTwoMinutes.getId(), "-2 minutes");
+        Map<String, Object> fourth = data.deliveryRow(dueForTwoMinutes.getId());
+        Map<String, Object> fifth = data.deliveryRow(dueForOneMinute.getId());
+
+        assertThat(claimDue(10, MARGIN))
+                .extracting(Delivery::getId)
+                .containsExactly(
+                        dueForFiveMinutes.getId(),
+                        dueForFourMinutes.getId(),
+                        dueForThreeMinutes.getId());
+        assertThat(data.deliveryRow(dueForTwoMinutes.getId()))
+                .as("what does not fit stays as it is")
+                .isEqualTo(fourth);
+        assertThat(data.deliveryRow(dueForOneMinute.getId())).isEqualTo(fifth);
+    }
+
+    @Test
+    void whatTheCallerHasInFlightTakesUpRoom() {
+        Destination destination = destinationWithRoomFor(3);
+        Delivery first = pendingDelivery(destination);
+        Delivery second = pendingDelivery(destination);
+        Delivery third = pendingDelivery(destination);
+        dueIn(first.getId(), "-3 minutes");
+        dueIn(second.getId(), "-2 minutes");
+        dueIn(third.getId(), "-1 minute");
+        UUID id = destination.getId();
+
+        assertThat(claimDue(10, MARGIN, Map.of(id, 3))).as("full").isEmpty();
+        assertThat(claimDue(10, MARGIN, Map.of(id, 2)))
+                .extracting(Delivery::getId)
+                .containsExactly(first.getId());
+        assertThat(claimDue(10, MARGIN, Map.of(id, 1)))
+                .extracting(Delivery::getId)
+                .containsExactly(second.getId(), third.getId());
+    }
+
+    /** The limit of a destination can have been lowered while deliveries were in flight to it. */
+    @Test
+    void destinationWithMoreInFlightThanItMayHaveGetsNothing() {
+        Destination destination = destinationWithRoomFor(2);
+        Delivery delivery = pendingDelivery(destination);
         Map<String, Object> before = data.deliveryRow(delivery.getId());
 
-        assertThat(deliveries.release(delivery.getId(), 1, Duration.ZERO)).isFalse();
-
+        assertThat(claimDue(10, MARGIN, Map.of(destination.getId(), 5))).isEmpty();
         assertThat(data.deliveryRow(delivery.getId())).isEqualTo(before);
     }
 
+    /**
+     * Nothing checks the limit of a destination yet when it is saved. A limit that makes no sense
+     * must not make the claim fail, because the claim is for all destinations.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void destinationThatMayHaveNothingInFlightGetsNothing(int maxConcurrency) {
+        Delivery held = pendingDelivery(destinationWithRoomFor(maxConcurrency));
+        Delivery other = pendingDelivery(destinationWithRoomFor(1));
+
+        assertThat(claimDue(10, MARGIN)).extracting(Delivery::getId).containsExactly(other.getId());
+        assertThat(find(held.getId()).getState()).isEqualTo(DeliveryState.PENDING);
+    }
+
     @Test
-    void releaseOfAnUnknownDeliveryReturnsFalse() {
-        assertThat(deliveries.release(UUID.randomUUID(), 1, Duration.ZERO)).isFalse();
+    void fullDestinationDoesNotKeepAnotherWaiting() {
+        Destination slow = destinationWithRoomFor(1);
+        Destination other = destinationWithRoomFor(5);
+        Delivery slowFirst = pendingDelivery(slow);
+        Delivery slowSecond = pendingDelivery(slow);
+        Delivery otherFirst = pendingDelivery(other);
+        Delivery otherSecond = pendingDelivery(other);
+        dueIn(slowFirst.getId(), "-3 hours");
+        dueIn(slowSecond.getId(), "-2 hours");
+        dueIn(otherFirst.getId(), "-2 seconds");
+        dueIn(otherSecond.getId(), "-1 second");
+
+        assertThat(claimDue(2, MARGIN))
+                .as("one is all the slow destination has room for")
+                .extracting(Delivery::getId)
+                .containsExactly(slowFirst.getId(), otherFirst.getId());
+        assertThat(claimDue(10, MARGIN, Map.of(slow.getId(), 1)))
+                .as("what is in flight to one destination takes up no room at another")
+                .extracting(Delivery::getId)
+                .containsExactly(otherSecond.getId());
+        assertThat(claimDue(10, MARGIN, Map.of(other.getId(), 5)))
+                .extracting(Delivery::getId)
+                .containsExactly(slowSecond.getId());
+    }
+
+    @Test
+    void limitOfTheClaimCountsAcrossDestinations() {
+        Destination one = destinationWithRoomFor(5);
+        Destination other = destinationWithRoomFor(5);
+        Delivery oneFirst = pendingDelivery(one);
+        Delivery oneSecond = pendingDelivery(one);
+        Delivery otherFirst = pendingDelivery(other);
+        Delivery otherSecond = pendingDelivery(other);
+        dueIn(oneFirst.getId(), "-4 minutes");
+        dueIn(otherFirst.getId(), "-3 minutes");
+        dueIn(oneSecond.getId(), "-2 minutes");
+        dueIn(otherSecond.getId(), "-1 minute");
+
+        assertThat(claimDue(2, MARGIN))
+                .as("the longest due of both destinations, not two of the same one")
+                .extracting(Delivery::getId)
+                .containsExactly(oneFirst.getId(), otherFirst.getId());
+        assertThat(claimDue(3, MARGIN))
+                .extracting(Delivery::getId)
+                .containsExactly(oneSecond.getId(), otherSecond.getId());
+    }
+
+    @Test
+    void changedLimitOfADestinationCountsFromTheNextClaimOn() {
+        Destination destination = destinationWithRoomFor(1);
+        Delivery first = pendingDelivery(destination);
+        Delivery second = pendingDelivery(destination);
+        Delivery third = pendingDelivery(destination);
+        dueIn(first.getId(), "-3 minutes");
+        dueIn(second.getId(), "-2 minutes");
+        dueIn(third.getId(), "-1 minute");
+        UUID id = destination.getId();
+
+        assertThat(claimDue(10, MARGIN)).extracting(Delivery::getId).containsExactly(first.getId());
+        assertThat(claimDue(10, MARGIN, Map.of(id, 1))).isEmpty();
+
+        Destination stored = destinations.findById(id).orElseThrow();
+        stored.setMaxConcurrency(3);
+        destinations.saveAndFlush(stored);
+
+        assertThat(claimDue(10, MARGIN, Map.of(id, 1)))
+                .extracting(Delivery::getId)
+                .containsExactly(second.getId(), third.getId());
+    }
+
+    @Test
+    void inFlightAtADestinationThatIsNotThereChangesNothing() {
+        Delivery delivery = pendingDelivery(destination(10_000, false));
+
+        assertThat(claimDue(10, MARGIN, Map.of(UUID.randomUUID(), 99)))
+                .extracting(Delivery::getId)
+                .containsExactly(delivery.getId());
     }
 
     private Destination destination(int timeoutMs, boolean paused) {
         Destination destination = new Destination("Billing", "https://example.com/hooks");
         destination.setTimeoutMs(timeoutMs);
         destination.setPaused(paused);
+        return destinations.saveAndFlush(destination);
+    }
+
+    /** A destination that may have this many deliveries in flight at once. */
+    private Destination destinationWithRoomFor(int maxConcurrency) {
+        Destination destination = new Destination("Billing", "https://example.com/hooks");
+        destination.setMaxConcurrency(maxConcurrency);
         return destinations.saveAndFlush(destination);
     }
 
@@ -323,9 +403,14 @@ class DeliveryClaimTests {
      * Claims as a worker does: with nothing that Hibernate has read before. A delivery that this
      * test's transaction has already read would come back as it was read then.
      */
-    private List<Delivery> claimDue(int limit, Duration leaseMargin) {
+    private List<Delivery> claimDue(int limit, Duration leaseMargin, Map<UUID, Integer> inFlight) {
         entityManager.clear();
-        return deliveries.claimDue(limit, leaseMargin);
+        return deliveries.claimDue(limit, leaseMargin, inFlight);
+    }
+
+    /** Claims as a worker that has nothing in flight. */
+    private List<Delivery> claimDue(int limit, Duration leaseMargin) {
+        return claimDue(limit, leaseMargin, Map.of());
     }
 
     /** Reads the delivery from the database, and not from what Hibernate has read before. */

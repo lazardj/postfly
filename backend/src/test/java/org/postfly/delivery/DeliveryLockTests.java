@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -117,7 +118,7 @@ class DeliveryLockTests {
     }
 
     private List<UUID> claimEverythingDue() {
-        return deliveries.claimDue(10, Duration.ofSeconds(30)).stream()
+        return deliveries.claimDue(10, Duration.ofSeconds(30), Map.of()).stream()
                 .map(Delivery::getId)
                 .toList();
     }

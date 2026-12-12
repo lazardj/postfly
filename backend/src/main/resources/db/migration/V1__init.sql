@@ -109,7 +109,10 @@ CREATE TABLE deliveries (
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX deliveries_due ON deliveries (next_attempt_at) WHERE state IN ('PENDING','RETRYING');
+-- The queue. The worker takes the longest due deliveries of each destination, as many as the
+-- destination has room for, so the destination comes first.
+CREATE INDEX deliveries_due ON deliveries (destination_id, next_attempt_at)
+  WHERE state IN ('PENDING','RETRYING');
 CREATE INDEX deliveries_inflight ON deliveries (locked_until) WHERE state = 'IN_FLIGHT';
 CREATE INDEX deliveries_event ON deliveries (event_id);
 CREATE INDEX deliveries_failed ON deliveries (destination_id, updated_at DESC)

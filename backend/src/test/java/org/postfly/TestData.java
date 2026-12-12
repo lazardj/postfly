@@ -176,7 +176,7 @@ public class TestData {
      */
     public Delivery claim(UUID deliveryId) {
         entityManager.clear();
-        return deliveries.claimDue(1000, Duration.ofSeconds(30)).stream()
+        return deliveries.claimDue(1000, Duration.ofSeconds(30), Map.of()).stream()
                 .filter(claimed -> claimed.getId().equals(deliveryId))
                 .findFirst()
                 .orElseThrow();

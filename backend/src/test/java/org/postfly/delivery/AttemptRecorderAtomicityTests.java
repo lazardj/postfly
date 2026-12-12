@@ -109,7 +109,7 @@ class AttemptRecorderAtomicityTests {
     private Delivery claimedDelivery() {
         Source source = data.source("orders");
         data.delivery(data.event(source), data.connection(source, data.destination()));
-        return deliveries.claimDue(1, Duration.ofSeconds(30)).getFirst();
+        return deliveries.claimDue(1, Duration.ofSeconds(30), Map.of()).getFirst();
     }
 
     /** Makes the database refuse new attempts, as a failure after the delivery's update would. */

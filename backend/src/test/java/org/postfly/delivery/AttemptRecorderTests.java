@@ -400,7 +400,7 @@ class AttemptRecorderTests {
      */
     private List<Delivery> claimDue(int limit, Duration leaseMargin) {
         entityManager.clear();
-        return deliveries.claimDue(limit, leaseMargin);
+        return deliveries.claimDue(limit, leaseMargin, Map.of());
     }
 
     /** The one attempt of the delivery, read from the database and not from memory. */
