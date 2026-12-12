@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.Meter.MeterProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Optional;
 import java.util.UUID;
+import org.postfly.connections.filter.FilterSubject;
 import org.postfly.crypto.SecretCipher;
 import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
@@ -36,6 +37,7 @@ public class IngestService {
     private final VerifierRegistry verifiers;
     private final SecretCipher cipher;
     private final EventRepository events;
+    private final EventRouter router;
     private final TransactionTemplate transaction;
     private final MeterProvider<Counter> received;
 
@@ -44,12 +46,14 @@ public class IngestService {
             VerifierRegistry verifiers,
             SecretCipher cipher,
             EventRepository events,
+            EventRouter router,
             TransactionTemplate transaction,
             MeterRegistry meters) {
         this.sources = sources;
         this.verifiers = verifiers;
         this.cipher = cipher;
         this.events = events;
+        this.router = router;
         this.transaction = transaction;
         this.received =
                 Counter.builder("postfly.events.received")
@@ -98,18 +102,24 @@ public class IngestService {
                         request.body(),
                         request.contentType(),
                         verification.isVerified());
-        IngestResult result = transaction.execute(status -> store(event));
+        FilterSubject subject = new FilterSubject(request.headers(), request.body());
+        IngestResult result = transaction.execute(status -> store(event, subject));
         count(source, result instanceof IngestResult.Accepted ? "accepted" : "duplicate");
         return result;
     }
 
-    /** Runs in one transaction. Routing the event to its connections will happen here too. */
-    private IngestResult store(NewEvent event) {
+    /**
+     * Runs in one transaction: the event is stored together with its deliveries, or not at all. An
+     * event without its deliveries would never be sent, and the sender, told that it was received,
+     * would not send it again.
+     */
+    private IngestResult store(NewEvent event, FilterSubject subject) {
         // A second try covers the rare case that the first event with this key was deleted
         // between the insert that found it and the lookup of its id.
         for (int attempt = 0; attempt < 2; attempt++) {
             Optional<Event> stored = events.insert(event);
             if (stored.isPresent()) {
+                router.route(stored.get().id(), event.sourceId(), subject);
                 return new IngestResult.Accepted(stored.get().id());
             }
             Optional<UUID> original = events.findIdByDedupeKey(event.sourceId(), event.dedupeKey());

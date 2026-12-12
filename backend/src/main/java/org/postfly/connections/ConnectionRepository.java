@@ -66,6 +66,26 @@ public class ConnectionRepository {
     }
 
     /**
+     * The enabled connections of a source, oldest first, for creating deliveries through them.
+     *
+     * <p>Until the calling transaction ends, none of them can be deleted: a deletion waits. So a
+     * delivery created for one of them in that transaction cannot fail because the connection has
+     * just gone. Changes to a connection's settings are not held up.
+     */
+    public List<Connection> lockEnabledBySourceId(UUID sourceId) {
+        return jdbc.sql(
+                        """
+                        SELECT * FROM connections
+                        WHERE source_id = :sourceId AND enabled
+                        ORDER BY id
+                        FOR KEY SHARE
+                        """)
+                .param("sourceId", sourceId)
+                .query(this::map)
+                .list();
+    }
+
+    /**
      * Saves every field that can change and sets {@code updated_at}. A connection keeps its source
      * and destination for life, so those two are not saved.
      *

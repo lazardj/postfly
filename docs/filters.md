@@ -97,6 +97,23 @@ The path leads nowhere, or the request does not have the header:
 
 A position outside a list counts as no value: `$.items[5]` for a list of two entries.
 
+## Events that do not match
+
+Postfly checks an event against the rules once, when it receives the event. For each enabled
+connection of the source it stores one delivery:
+
+- The event matches: the delivery is sent to the destination.
+- The event does not match: the delivery is stored with the state `FILTERED`. That state is
+  final. Nothing is sent to the destination, and nothing is retried.
+
+A filtered delivery is kept so that you can see what happened: the event arrived, and this
+connection did not pass it on. The event itself is always stored, whatever the rules say.
+
+The rules that count are those of the moment the event arrives. Changing the rules of a
+connection does not change the deliveries of events that were received before.
+
+A disabled connection gets no delivery at all, filtered or not.
+
 ## When a rule is wrong
 
 Rules are checked when a connection is saved. A list that cannot be used is refused, and the

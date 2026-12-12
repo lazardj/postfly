@@ -132,6 +132,44 @@ class ConnectionRepositoryTests {
     }
 
     @Test
+    void lockEnabledBySourceIdLeavesOutDisabledConnections() {
+        Source orders = data.source("orders");
+        Source invoices = data.source("invoices");
+        Destination destination = data.destination();
+        Connection first = data.connection(orders, destination);
+        disable(data.connection(orders, data.destination()));
+        Connection third = data.connection(orders, destination);
+        data.connection(invoices, destination);
+
+        assertThat(connections.lockEnabledBySourceId(orders.id())).containsExactly(first, third);
+        assertThat(connections.lockEnabledBySourceId(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void connectionThatIsEnabledAgainIsFoundAgain() {
+        Source source = data.source("orders");
+        Connection connection = disable(data.connection(source, data.destination()));
+        assertThat(connections.lockEnabledBySourceId(source.id())).isEmpty();
+
+        Connection enabled =
+                connections
+                        .update(
+                                new Connection(
+                                        connection.id(),
+                                        connection.sourceId(),
+                                        connection.destinationId(),
+                                        connection.name(),
+                                        connection.filterRules(),
+                                        connection.retryPolicy(),
+                                        true,
+                                        connection.createdAt(),
+                                        connection.updatedAt()))
+                        .orElseThrow();
+
+        assertThat(connections.lockEnabledBySourceId(source.id())).containsExactly(enabled);
+    }
+
+    @Test
     void sourceCanHaveSeveralConnectionsToTheSameDestination() {
         Source source = data.source("orders");
         Destination destination = data.destination();

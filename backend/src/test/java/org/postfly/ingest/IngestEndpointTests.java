@@ -1,6 +1,7 @@
 package org.postfly.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -25,7 +26,13 @@ import org.postfly.IntegrationTest;
 import org.postfly.RawHttp;
 import org.postfly.TestData;
 import org.postfly.common.Header;
+import org.postfly.connections.Connection;
+import org.postfly.connections.ConnectionRepository;
+import org.postfly.connections.NewConnection;
 import org.postfly.crypto.SecretCipher;
+import org.postfly.delivery.Delivery;
+import org.postfly.delivery.DeliveryRepository;
+import org.postfly.delivery.DeliveryState;
 import org.postfly.events.Event;
 import org.postfly.events.EventRepository;
 import org.postfly.sources.DedupeMode;
@@ -53,6 +60,10 @@ class IngestEndpointTests {
     @Autowired private SourceRepository sources;
 
     @Autowired private EventRepository events;
+
+    @Autowired private ConnectionRepository connections;
+
+    @Autowired private DeliveryRepository deliveries;
 
     @Autowired private SecretCipher cipher;
 
@@ -477,6 +488,95 @@ class IngestEndpointTests {
         assertThat(countEvents(source)).isZero();
     }
 
+    @Test
+    void deliveriesAreStoredWithTheEvent() throws Exception {
+        Source source = data.source("orders");
+        Connection everything = data.connection(source, data.destination());
+        Connection refunds =
+                connections.insert(
+                        new NewConnection(
+                                source.id(),
+                                data.destination().id(),
+                                null,
+                                data.json(
+                                        """
+                                        [{"path": "$.type", "op": "eq", "value": "refund"}]
+                                        """),
+                                data.json("{}"),
+                                true));
+
+        HttpResponse<String> response =
+                send(request("/in/orders").POST(BodyPublishers.ofString("{\"type\": \"paid\"}")));
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(deliveries.findByEventId(eventId(response)))
+                .extracting(Delivery::connectionId, Delivery::state)
+                .containsExactly(
+                        tuple(everything.id(), DeliveryState.PENDING),
+                        tuple(refunds.id(), DeliveryState.FILTERED));
+    }
+
+    @Test
+    void eventIsNotStoredWhenItsDeliveriesCannotBeCreated() throws Exception {
+        Source source = data.source("orders");
+        data.connection(source, data.destination());
+        data.connection(source, data.destination());
+        HttpRequest.Builder webhook =
+                request("/in/orders").POST(BodyPublishers.ofString("{\"type\": \"paid\"}"));
+
+        HttpResponse<String> refused;
+        refuseTheSecondDelivery();
+        try {
+            refused = send(webhook);
+        } finally {
+            acceptDeliveriesAgain();
+        }
+
+        assertThat(refused.statusCode()).isEqualTo(500);
+        assertThat(refused.body()).doesNotContain("refused in this test", "deliveries");
+        assertThat(countAllEvents())
+                .as("the sender is told to try again, so nothing of the event may stay")
+                .isZero();
+        assertThat(countAllDeliveries()).isZero();
+
+        HttpResponse<String> retried = send(webhook);
+
+        assertThat(retried.statusCode()).isEqualTo(200);
+        assertThat(countAllEvents()).isEqualTo(1);
+        assertThat(deliveries.findByEventId(eventId(retried))).hasSize(2);
+    }
+
+    /**
+     * Makes the database refuse the second delivery of an event, after the event and its first
+     * delivery have been written, as a failure in the middle of the work would.
+     */
+    private void refuseTheSecondDelivery() {
+        jdbc.sql(
+                        """
+                        CREATE FUNCTION refuse_second_delivery() RETURNS trigger
+                        LANGUAGE plpgsql AS $$
+                        BEGIN
+                            IF EXISTS (SELECT 1 FROM deliveries WHERE event_id = NEW.event_id) THEN
+                                RAISE EXCEPTION 'refused in this test';
+                            END IF;
+                            RETURN NEW;
+                        END
+                        $$
+                        """)
+                .update();
+        jdbc.sql(
+                        """
+                        CREATE TRIGGER refuse_second_delivery BEFORE INSERT ON deliveries
+                        FOR EACH ROW EXECUTE FUNCTION refuse_second_delivery()
+                        """)
+                .update();
+    }
+
+    private void acceptDeliveriesAgain() {
+        jdbc.sql("DROP TRIGGER IF EXISTS refuse_second_delivery ON deliveries").update();
+        jdbc.sql("DROP FUNCTION IF EXISTS refuse_second_delivery()").update();
+    }
+
     private HttpRequest.Builder request(String pathAndQuery) {
         return HttpRequest.newBuilder(URI.create("http://localhost:" + port + pathAndQuery));
     }
@@ -532,5 +632,9 @@ class IngestEndpointTests {
 
     private long countAllEvents() {
         return jdbc.sql("SELECT count(*) FROM events").query(Long.class).single();
+    }
+
+    private long countAllDeliveries() {
+        return jdbc.sql("SELECT count(*) FROM deliveries").query(Long.class).single();
     }
 }
