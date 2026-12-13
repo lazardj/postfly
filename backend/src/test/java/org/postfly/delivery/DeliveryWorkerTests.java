@@ -21,6 +21,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
@@ -36,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.CannotCreateTransactionException;
 
@@ -676,6 +678,201 @@ class DeliveryWorkerTests {
         await(() -> told.getLast().isEmpty(), "the claim is told that nothing is in flight");
     }
 
+    // Attempts that were cut off
+
+    /**
+     * A worker that is stopped gives up on an attempt that takes too long. The delivery is not lost
+     * by that: when its claim has run out, a worker puts it back in the queue.
+     */
+    @Test
+    void attemptThatAStoppedWorkerGaveUpOnIsMadeAgain(CapturedOutput output) {
+        UUID id = deliveriesTo(destination(5), 1).getFirst();
+        CountDownLatch attemptStarted = new CountDownLatch(1);
+        CountDownLatch mayEnd = new CountDownLatch(1);
+        AtomicReference<Boolean> storedLate = new AtomicReference<>();
+        DeliveryWorker stopped =
+                started(
+                        deliveries,
+                        new WorkerSettings(4, OFTEN, Duration.ofMillis(100)),
+                        claimed -> {
+                            attemptStarted.countDown();
+                            awaitQuietly(mayEnd);
+                            storedLate.set(
+                                    deliveries.succeed(
+                                            claimed.getId(), claimed.getAttemptCount(), 200));
+                        });
+        List<Integer> attempted = new CopyOnWriteArrayList<>();
+        Consumer<Delivery> attempt =
+                claimed -> {
+                    attempted.add(claimed.getAttemptCount());
+                    succeed(claimed);
+                };
+        try {
+            awaitQuietly(attemptStarted);
+            stopped.stop();
+            assertThat(state(id)).isEqualTo("IN_FLIGHT");
+
+            DeliveryWorker early = started(4, OFTEN, attempt);
+            pause(200);
+            assertThat(attempted).as("while the claim of the stopped worker holds").isEmpty();
+            early.stop();
+
+            data.letTheClaimRunOut(id);
+            started(4, OFTEN, attempt);
+
+            await(() -> state(id).equals("SUCCEEDED"), "the delivery is delivered");
+            assertThat(attempted)
+                    .as("by the attempt after the one that was cut off")
+                    .containsExactly(2);
+            assertThat(output.getOut())
+                    .contains(
+                            "Deliveries put back in the queue: 1. Their attempts were cut off"
+                                    + " when Postfly stopped or failed, and their claims have run"
+                                    + " out. Each of them is sent again, so its destination may"
+                                    + " get it twice.");
+        } finally {
+            mayEnd.countDown();
+        }
+        await(() -> storedLate.get() != null, "the attempt that was cut off has ended");
+        assertThat(storedLate.get()).as("its result comes too late to count").isFalse();
+        assertThat(count("state = 'SUCCEEDED' AND attempt_count = 2")).isEqualTo(1);
+    }
+
+    @Test
+    void attemptThatWasNotCompletedIsMadeAgainWhenItsClaimHasRunOut(CapturedOutput output) {
+        UUID id = deliveriesTo(destination(5), 1).getFirst();
+        List<Integer> attempted = new CopyOnWriteArrayList<>();
+        started(
+                deliveries,
+                new WorkerSettings(4, OFTEN, SOON),
+                claimed -> {
+                    attempted.add(claimed.getAttemptCount());
+                    if (claimed.getAttemptCount() == 1) {
+                        throw new IllegalStateException("the fault of this test");
+                    }
+                    succeed(claimed);
+                },
+                Duration.ofMillis(50));
+        await(() -> attempted.size() == 1, "the first attempt is made");
+        pause(300);
+        assertThat(state(id)).as("while its claim holds").isEqualTo("IN_FLIGHT");
+        assertThat(output.getAll()).doesNotContain("Deliveries put back in the queue");
+
+        data.letTheClaimRunOut(id);
+
+        await(() -> state(id).equals("SUCCEEDED"), "the delivery is delivered");
+        assertThat(attempted).containsExactly(1, 2);
+    }
+
+    @Test
+    void abandonedDeliveriesAreLookedForAtTheStartAndThenOnceInEveryInterval() throws Exception {
+        AtomicInteger looks = new AtomicInteger();
+        DeliveryRepository counting =
+                withPutBack(call -> {
+                    looks.incrementAndGet();
+                    return call.proceed();
+                });
+
+        started(
+                counting,
+                new WorkerSettings(4, OFTEN, SOON),
+                this::succeed,
+                Duration.ofMillis(200));
+        Thread.sleep(1_000);
+
+        assertThat(looks.get()).as("at the start, and about five times after").isBetween(3, 7);
+    }
+
+    @Test
+    void workerOfTheApplicationLooksForAbandonedDeliveriesEveryHalfAMinute() throws Exception {
+        AtomicInteger looks = new AtomicInteger();
+        DeliveryRepository counting =
+                withPutBack(call -> {
+                    looks.incrementAndGet();
+                    return call.proceed();
+                });
+
+        started(counting, new WorkerSettings(4, OFTEN, SOON), this::succeed);
+        Thread.sleep(500);
+
+        assertThat(looks).as("at the start, and not again so soon").hasValue(1);
+        assertThat(DeliveryWorker.PUT_BACK_INTERVAL).hasSeconds(30);
+    }
+
+    @Test
+    void abandonedDeliveryDoesNotWaitForTheNextLookAtTheQueue() {
+        UUID id = deliveriesTo(destination(5), 1).getFirst();
+        // An instance of Postfly that claims the delivery and is gone.
+        assertThat(deliveries.claimDue(1, DeliveryWorker.LEASE_MARGIN, Map.of())).hasSize(1);
+        List<Integer> attempted = new CopyOnWriteArrayList<>();
+        started(
+                deliveries,
+                new WorkerSettings(4, Duration.ofMinutes(1), SOON),
+                claimed -> {
+                    attempted.add(claimed.getAttemptCount());
+                    succeed(claimed);
+                },
+                Duration.ofMillis(100));
+        pause(250);
+
+        data.letTheClaimRunOut(id);
+
+        await(
+                () -> state(id).equals("SUCCEEDED"),
+                "the delivery is delivered, long before the next look at the queue is due");
+        assertThat(attempted).containsExactly(2);
+    }
+
+    @Test
+    void instanceThatIsFullStillPutsBackWhatWasAbandoned() {
+        Destination destination = destination(5);
+        deliveriesTo(destination, 1);
+        CountDownLatch attemptStarted = new CountDownLatch(1);
+        started(
+                deliveries,
+                new WorkerSettings(1, OFTEN, SOON),
+                claimed -> {
+                    attemptStarted.countDown();
+                    waitUntilTheTestIsOver();
+                },
+                Duration.ofMillis(100));
+        awaitQuietly(attemptStarted);
+        UUID other = deliveriesTo(destination, 1).getFirst();
+        // Another instance of Postfly claims it and is gone.
+        assertThat(deliveries.claimDue(1, DeliveryWorker.LEASE_MARGIN, Map.of()))
+                .extracting(Delivery::getId)
+                .containsExactly(other);
+
+        data.letTheClaimRunOut(other);
+
+        await(() -> state(other).equals("RETRYING"), "the delivery is back in the queue");
+        pause(100);
+        assertThat(state(other)).as("for an instance that has room").isEqualTo("RETRYING");
+    }
+
+    /** Sending does not depend on the look for abandoned deliveries. */
+    @Test
+    void workerSendsAlthoughItCannotLookForAbandonedDeliveries(CapturedOutput output) {
+        deliveriesTo(destination(5), 1);
+        DeliveryRepository broken =
+                withPutBack(call -> {
+                    throw new QueryTimeoutException(
+                            "Statement canceled on db.internal.test",
+                            new SQLException("canceled on db.internal.test", "57014"));
+                });
+
+        started(broken, new WorkerSettings(4, OFTEN, SOON), this::succeed);
+
+        await(() -> count("state = 'SUCCEEDED'") == 1, "the delivery is delivered all the same");
+        await(() -> output.getOut().contains("can be read again"), "the recovery is logged");
+        assertThat(output.getAll())
+                .contains(
+                        "The delivery queue could not be read. Nothing is sent until it can be."
+                                + " Postfly tries again every 20 ms. The database failed:"
+                                + " QueryTimeoutException, SQL state 57014")
+                .doesNotContain("db.internal.test");
+    }
+
     // Several instances
 
     /**
@@ -745,7 +942,22 @@ class DeliveryWorkerTests {
 
     private DeliveryWorker started(
             DeliveryRepository queue, WorkerSettings settings, Consumer<Delivery> attempt) {
-        DeliveryWorker worker = new DeliveryWorker(queue, attempt, settings);
+        return started(new DeliveryWorker(queue, attempt, settings));
+    }
+
+    /**
+     * @param putBackInterval how often the worker looks for deliveries whose claim has run out,
+     *     which is every half a minute for the other workers here
+     */
+    private DeliveryWorker started(
+            DeliveryRepository queue,
+            WorkerSettings settings,
+            Consumer<Delivery> attempt,
+            Duration putBackInterval) {
+        return started(new DeliveryWorker(queue, attempt, settings, putBackInterval));
+    }
+
+    private DeliveryWorker started(DeliveryWorker worker) {
         workers.add(worker);
         worker.start();
         return worker;
@@ -810,25 +1022,25 @@ class DeliveryWorkerTests {
                 .toList();
     }
 
-    /** One call of {@code claimDue}, which a test can let through or not. */
+    /** One call of the worker to the queue, which a test can let through or not. */
     @FunctionalInterface
-    private interface Claim {
+    private interface Call {
         Object proceed() throws Throwable;
     }
 
-    /** What a test does with a call of {@code claimDue}. */
+    /** What a test does with a call. */
     @FunctionalInterface
-    private interface ClaimHandler {
-        Object handle(Claim call) throws Throwable;
+    private interface CallHandler {
+        Object handle(Call call) throws Throwable;
     }
 
     /** What a test does with a call of {@code claimDue} and what it says is in flight. */
     @FunctionalInterface
     private interface ClaimListener {
-        Object handle(Claim call, Map<UUID, Integer> inFlight) throws Throwable;
+        Object handle(Call call, Map<UUID, Integer> inFlight) throws Throwable;
     }
 
-    private DeliveryRepository intercepted(ClaimHandler handler) {
+    private DeliveryRepository intercepted(CallHandler handler) {
         return intercepted((call, inFlight) -> handler.handle(call));
     }
 
@@ -837,12 +1049,38 @@ class DeliveryWorkerTests {
      * first.
      */
     private DeliveryRepository intercepted(ClaimListener handler) {
+        return intercepted(
+                "claimDue",
+                3,
+                (call, arguments) -> {
+                    @SuppressWarnings("unchecked")
+                    Map<UUID, Integer> inFlight = (Map<UUID, Integer>) arguments[2];
+                    return handler.handle(call, inFlight);
+                });
+    }
+
+    /**
+     * The real repository, with the worker's calls of {@code putBackAbandoned} passed through the
+     * handler first.
+     */
+    private DeliveryRepository withPutBack(CallHandler handler) {
+        return intercepted("putBackAbandoned", 0, (call, arguments) -> handler.handle(call));
+    }
+
+    /** What a test does with a call and its arguments. */
+    @FunctionalInterface
+    private interface ArgumentsHandler {
+        Object handle(Call call, Object[] arguments) throws Throwable;
+    }
+
+    /** The real repository, with the calls of one method passed through the handler first. */
+    private DeliveryRepository intercepted(String name, int parameters, ArgumentsHandler handler) {
         return (DeliveryRepository)
                 Proxy.newProxyInstance(
                         DeliveryRepository.class.getClassLoader(),
                         new Class<?>[] {DeliveryRepository.class},
                         (proxy, method, arguments) -> {
-                            Claim call =
+                            Call call =
                                     () -> {
                                         try {
                                             return method.invoke(deliveries, arguments);
@@ -850,15 +1088,12 @@ class DeliveryWorkerTests {
                                             throw e.getCause();
                                         }
                                     };
-                            boolean theWorkersCall =
-                                    method.getName().equals("claimDue")
-                                            && method.getParameterCount() == 3;
-                            if (!theWorkersCall) {
-                                return call.proceed();
-                            }
-                            @SuppressWarnings("unchecked")
-                            Map<UUID, Integer> inFlight = (Map<UUID, Integer>) arguments[2];
-                            return handler.handle(call, inFlight);
+                            boolean theOneToHandle =
+                                    method.getName().equals(name)
+                                            && method.getParameterCount() == parameters;
+                            return theOneToHandle
+                                    ? handler.handle(call, arguments)
+                                    : call.proceed();
                         });
     }
 

@@ -59,8 +59,8 @@ delivered.
 
 When Postfly is told to stop, the worker takes no more deliveries and waits until the
 attempts that are under way have ended and are stored. It waits for 30 seconds at most. An
-attempt that is not over by then is cut off and made again later, so its destination may get
-that request twice.
+attempt that is not over by then is cut off. Postfly makes it again later, so its destination
+may get that request twice. [Deliveries](deliveries.md#when-an-attempt-is-cut-off) says when.
 
 Give Postfly the time to do this. Docker kills a container that is still running 10 seconds
 after it was told to stop, unless it is told to wait longer. The Compose file in `deploy/`

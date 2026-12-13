@@ -1,6 +1,7 @@
 package org.postfly.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.postfly.StubDestination.answer;
 import static org.postfly.StubDestination.status;
 
@@ -169,6 +170,41 @@ class DeliveryEndToEndTests {
         destinations.saveAndFlush(destination);
 
         await(() -> state(id).equals("SUCCEEDED"), "the event is delivered after the resume");
+        assertThat(stub.requests()).hasSize(1);
+    }
+
+    /**
+     * The crash: an instance of Postfly claims a delivery and is killed before the attempt has a
+     * result. Nothing ends that claim but time. An instance that runs after that sends the event.
+     */
+    @Test
+    void deliveryThatAKilledInstanceLeftInFlightIsDeliveredAfterItsClaimHasRunOut()
+            throws Exception {
+        StubDestination stub = stub();
+        Source source = data.source("orders");
+        Connection connection = data.connection(source, data.destination(stub.url("/hooks")));
+        byte[] body = bytes("{\"type\": \"test\"}");
+        UUID eventId = receive("orders", body);
+        UUID id = deliveries.findByEventIdOrderById(eventId).getFirst().getId();
+        data.claim(id);
+        data.letTheClaimRunOut(id);
+
+        startWorker();
+
+        await(() -> state(id).equals("SUCCEEDED"), "the event is delivered");
+        StubDestination.Request request = stub.request();
+        assertThat(request.body()).isEqualTo(body);
+        assertThat(request.header("Postfly-Attempt"))
+                .as("the attempt that was cut off keeps its number")
+                .isEqualTo("2");
+        assertThat(request.header("Postfly-Delivery-Id")).isEqualTo(id.toString());
+        assertThat(request.header("Idempotency-Key")).isEqualTo(eventId + ":" + connection.getId());
+        assertThat(attempts.findByDeliveryId(id))
+                .extracting(DeliveryAttempt::getAttemptNumber, DeliveryAttempt::getStatusCode)
+                .containsExactly(tuple(2, 200));
+        Delivery after = deliveries.findById(id).orElseThrow();
+        assertThat(after.getAttemptCount()).isEqualTo(2);
+        assertThat(after.getLastError()).isNull();
         assertThat(stub.requests()).hasSize(1);
     }
 

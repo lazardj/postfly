@@ -522,6 +522,49 @@ class AttemptRunnerTests {
                 .doesNotContain("is no longer held");
     }
 
+    // After an attempt that was cut off
+
+    @Test
+    void attemptAfterOneThatWasCutOffIsMadeAndRecordedUnderTheNextNumber() {
+        stub.answer(status(200));
+        Delivery delivery = delivery();
+        data.claim(delivery.getId());
+        data.letTheClaimRunOut(delivery.getId());
+        assertThat(deliveries.putBackAbandoned()).isEqualTo(1);
+        assertThat(find(delivery).getLastError()).isEqualTo(DeliveryRepository.ATTEMPT_CUT_OFF);
+
+        runner.run(data.claim(delivery.getId()));
+
+        Delivery after = find(delivery);
+        assertThat(after.getState()).isEqualTo(DeliveryState.SUCCEEDED);
+        assertThat(after.getAttemptCount()).isEqualTo(2);
+        assertThat(after.getLastError()).isNull();
+        assertThat(stub.request().header("Postfly-Attempt")).isEqualTo("2");
+        assertThat(attempts.findByDeliveryId(delivery.getId()))
+                .extracting(DeliveryAttempt::getAttemptNumber)
+                .containsExactly(2);
+    }
+
+    /** A delivery does not fail by an attempt that was cut off. It ends with a real result. */
+    @Test
+    void oneMoreAttemptIsMadeWhenTheLastOneThatThePolicyAllowsWasCutOff() {
+        policy("{\"maxAttempts\": 1}");
+        stub.answer(status(503));
+        Delivery delivery = delivery();
+        data.claim(delivery.getId());
+        data.letTheClaimRunOut(delivery.getId());
+        deliveries.putBackAbandoned();
+        assertThat(find(delivery).getState()).isEqualTo(DeliveryState.RETRYING);
+
+        runner.run(data.claim(delivery.getId()));
+
+        Delivery after = find(delivery);
+        assertThat(after.getState()).as("and it is the last one").isEqualTo(DeliveryState.FAILED);
+        assertThat(after.getAttemptCount()).isEqualTo(2);
+        assertThat(after.getLastStatus()).isEqualTo(503);
+        assertThat(stub.requests()).hasSize(1);
+    }
+
     // Outside a transaction
 
     @Test

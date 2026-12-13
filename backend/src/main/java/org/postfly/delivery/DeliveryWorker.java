@@ -29,6 +29,9 @@ import org.springframework.context.SmartLifecycle;
  *
  * <p>A stopping worker claims nothing more and waits for the attempts that are under way. What is
  * not done in time is left alone: its claim runs out, and the delivery is put back in the queue.
+ *
+ * <p>Putting back is the work of the same thread. Every half a minute it looks for deliveries whose
+ * claim has run out, whichever instance of Postfly claimed them, and makes them due again.
  */
 public class DeliveryWorker implements SmartLifecycle {
 
@@ -38,11 +41,15 @@ public class DeliveryWorker implements SmartLifecycle {
      */
     static final Duration LEASE_MARGIN = Duration.ofSeconds(30);
 
+    /** How often the worker looks for deliveries whose claim has run out. */
+    static final Duration PUT_BACK_INTERVAL = Duration.ofSeconds(30);
+
     private static final Logger log = LoggerFactory.getLogger(DeliveryWorker.class);
 
     private final DeliveryRepository deliveries;
     private final Consumer<Delivery> attempt;
     private final WorkerSettings settings;
+    private final Duration putBackInterval;
 
     /** How many deliveries are in flight to each destination that has any. */
     private final Map<UUID, Integer> inFlight = new ConcurrentHashMap<>();
@@ -60,9 +67,21 @@ public class DeliveryWorker implements SmartLifecycle {
      */
     public DeliveryWorker(
             DeliveryRepository deliveries, Consumer<Delivery> attempt, WorkerSettings settings) {
+        this(deliveries, attempt, settings, PUT_BACK_INTERVAL);
+    }
+
+    /**
+     * @param putBackInterval how often the worker looks for deliveries whose claim has run out
+     */
+    DeliveryWorker(
+            DeliveryRepository deliveries,
+            Consumer<Delivery> attempt,
+            WorkerSettings settings,
+            Duration putBackInterval) {
         this.deliveries = deliveries;
         this.attempt = attempt;
         this.settings = settings;
+        this.putBackInterval = putBackInterval;
     }
 
     @Override
@@ -138,8 +157,16 @@ public class DeliveryWorker implements SmartLifecycle {
 
     private void watchTheQueue() {
         boolean failing = false;
+        // At the first look, for what an instance left behind that was stopped or has failed.
+        long putBackDue = System.nanoTime();
         while (running) {
             try {
+                if (System.nanoTime() - putBackDue >= 0) {
+                    // Set first. After a fault here, the next try is due when the interval is
+                    // over, and the looks at the queue in between claim as always.
+                    putBackDue = System.nanoTime() + putBackInterval.toNanos();
+                    putBackWhatWasAbandoned();
+                }
                 claimAndStart();
                 if (failing) {
                     failing = false;
@@ -152,11 +179,24 @@ public class DeliveryWorker implements SmartLifecycle {
                     logQueueFault(e);
                 }
             }
-            // Until an attempt ends, which makes room, or the interval is over. An attempt that
-            // ended in the meantime has left its wake-up behind, and this returns at once.
-            LockSupport.parkNanos(this, settings.pollInterval().toNanos());
+            // Until an attempt ends, which makes room, or the interval is over, or it is time to
+            // look for abandoned deliveries. An attempt that ended in the meantime has left its
+            // wake-up behind, and this returns at once.
+            long untilPutBack = putBackDue - System.nanoTime();
+            LockSupport.parkNanos(this, Math.min(settings.pollInterval().toNanos(), untilPutBack));
             // Nothing interrupts this thread. If something does, waiting must still wait.
             Thread.interrupted();
+        }
+    }
+
+    private void putBackWhatWasAbandoned() {
+        int putBack = deliveries.putBackAbandoned();
+        if (putBack > 0) {
+            log.warn(
+                    "Deliveries put back in the queue: {}. Their attempts were cut off when"
+                            + " Postfly stopped or failed, and their claims have run out. Each of"
+                            + " them is sent again, so its destination may get it twice.",
+                    putBack);
         }
     }
 

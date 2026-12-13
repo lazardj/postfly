@@ -22,8 +22,9 @@ same time.
   can get twice as many requests at once.
 - **Nothing to a paused destination.** Its deliveries wait until it is resumed.
 - **At least once.** A destination can get the same delivery more than once: when its answer
-  does not come in time, or when Postfly is stopped before the answer is stored. The header
-  `Idempotency-Key` is there for that, see [below](#3-the-headers-of-postfly).
+  does not come in time, or when [an attempt is cut off](#when-an-attempt-is-cut-off) before
+  the answer is stored. The header `Idempotency-Key` is there for that, see
+  [below](#3-the-headers-of-postfly).
 
 How many deliveries an instance sends at once, and how often it looks at the queue, is in
 [Configuration](configuration.md#the-delivery-worker).
@@ -173,6 +174,29 @@ the status and the headers of the answer are there.
 When the time is up before that, the attempt has failed, and the delivery is tried again later.
 The destination may still have received the request. So a destination should answer quickly,
 and do work that takes long after it has answered.
+
+## When an attempt is cut off
+
+An attempt is cut off when Postfly cannot store what it came to: Postfly is stopped or crashes
+while the request is under way, or it loses its database. Postfly cannot know then whether the
+destination got the request, so it makes the attempt again.
+
+- **A worker holds a delivery for a limited time.** That is the timeout of the destination
+  plus 30 seconds: 40 seconds from the start of the attempt, with a timeout of 10 seconds.
+- **A delivery that is held for longer goes back in the queue.** Every worker looks for such
+  deliveries when it starts and every 30 seconds after that, whichever instance of Postfly
+  held them. The delivery is due at once then.
+
+So with a timeout of 10 seconds, an attempt that was cut off is made again 40 to 70 seconds
+after it began. If no instance of Postfly is running then, it is made again when one starts.
+
+Until the next attempt has ended, the delivery shows this as what went wrong:
+
+> The attempt was cut off: Postfly stopped or failed before it could store a result. The
+> destination may have received the request.
+
+The attempt that was cut off keeps its number, so the next request has the next number in
+`Postfly-Attempt`. Its `Idempotency-Key` is the same.
 
 ## HTTPS
 

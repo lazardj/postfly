@@ -23,6 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
 
+    /** What went wrong at an attempt that never came to a result. A delivery shows it. */
+    String ATTEMPT_CUT_OFF =
+            "The attempt was cut off: Postfly stopped or failed before it could store a result."
+                    + " The destination may have received the request.";
+
     /** The deliveries of one event, oldest first. */
     List<Delivery> findByEventIdOrderById(UUID eventId);
 
@@ -264,6 +269,57 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
             String error,
             boolean retry,
             long delayMs);
+
+    /**
+     * Puts the deliveries back in the queue whose claim has run out: they are in flight, and the
+     * time that {@link Delivery#getLockedUntil()} names is over, by the database's clock. Whoever
+     * claimed such a delivery was stopped or failed before it stored a result.
+     *
+     * <p>Such a delivery is due at once, and it is claimed again as its next attempt. The attempt
+     * that was cut off keeps its number, because the destination may have got its request. Until
+     * the next attempt has a result, the delivery shows {@link #ATTEMPT_CUT_OFF} as what went
+     * wrong.
+     *
+     * <p>Callers at the same moment, in this instance or in another one, do not wait for each
+     * other, and each delivery is put back once.
+     *
+     * @return how many deliveries were put back
+     */
+    default int putBackAbandoned() {
+        return putBackAbandoned(ATTEMPT_CUT_OFF);
+    }
+
+    /**
+     * The statement behind {@link #putBackAbandoned()}, which is the one to call.
+     *
+     * <p>SKIP LOCKED passes over a delivery that another session holds right now: another caller of
+     * this statement, or an attempt that stores its result late. Whatever is still abandoned after
+     * that is found at the next call.
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+            value =
+                    """
+                    WITH abandoned AS (
+                      SELECT id
+                      FROM deliveries
+                      WHERE state = 'IN_FLIGHT'
+                        AND locked_until < now()
+                      FOR UPDATE SKIP LOCKED
+                    )
+                    UPDATE deliveries d
+                    SET state = 'RETRYING',
+                        next_attempt_at = now(),
+                        locked_until = NULL,
+                        last_status = NULL,
+                        last_error = :error,
+                        updated_at = now()
+                    FROM abandoned
+                    WHERE d.id = abandoned.id
+                    """,
+            nativeQuery = true)
+    int putBackAbandoned(String error);
 
     /**
      * Whether the delivery exists. If it does, it cannot be deleted until the calling transaction

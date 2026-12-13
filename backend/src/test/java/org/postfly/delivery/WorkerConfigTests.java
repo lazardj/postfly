@@ -159,6 +159,7 @@ class WorkerConfigTests {
                         (proxy, method, arguments) ->
                                 switch (method.getName()) {
                                     case "claimDue" -> List.of();
+                                    case "putBackAbandoned" -> 0;
                                     case "hashCode" -> System.identityHashCode(proxy);
                                     case "equals" -> proxy == arguments[0];
                                     case "toString" -> "a queue that is always empty";

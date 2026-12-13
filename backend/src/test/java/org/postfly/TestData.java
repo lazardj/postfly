@@ -183,6 +183,25 @@ public class TestData {
     }
 
     /**
+     * Makes the claim of a delivery that is in flight run out, as time does to a claim whose
+     * attempt never stores a result.
+     */
+    public void letTheClaimRunOut(UUID deliveryId) {
+        int changed =
+                jdbc.sql(
+                                """
+                                UPDATE deliveries
+                                SET locked_until = now() - interval '1 millisecond'
+                                WHERE id = ? AND state = 'IN_FLIGHT'
+                                """)
+                        .param(deliveryId)
+                        .update();
+        if (changed != 1) {
+            throw new AssertionError("Delivery " + deliveryId + " is not in flight");
+        }
+    }
+
+    /**
      * The delivery's row as the database has it right now. Two of these are equal when nothing in
      * the row has changed in between.
      */

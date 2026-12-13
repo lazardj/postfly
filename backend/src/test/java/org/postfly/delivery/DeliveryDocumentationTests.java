@@ -155,6 +155,42 @@ class DeliveryDocumentationTests {
         assertThat(configuration).contains("## The delivery worker\n");
     }
 
+    @Test
+    void whatTheGuidesSayAboutAnAttemptThatWasCutOffIsWhatTheCodeDoes() throws IOException {
+        String configuration = Files.readString(GUIDE.resolveSibling("configuration.md"));
+        String retries = Files.readString(GUIDE.resolveSibling("retries.md"));
+        long timeout = new Destination("Billing", "http://127.0.0.1/").getTimeoutMs() / 1000;
+        long margin = DeliveryWorker.LEASE_MARGIN.toSeconds();
+        long interval = DeliveryWorker.PUT_BACK_INTERVAL.toSeconds();
+        long held = timeout + margin;
+        // As it reads, without the line breaks of the file and the marks of a quotation.
+        String text = guide.replace("\n> ", " ").replaceAll("\\s+", " ");
+
+        assertThat(text)
+                .contains("## When an attempt is cut off ")
+                .contains("[an attempt is cut off](#when-an-attempt-is-cut-off)")
+                .contains(
+                        "That is the timeout of the destination plus "
+                                + margin
+                                + " seconds: "
+                                + held
+                                + " seconds from the start of the attempt, with a timeout of "
+                                + timeout
+                                + " seconds.")
+                .contains("when it starts and every " + interval + " seconds after that")
+                .contains(
+                        "with a timeout of "
+                                + timeout
+                                + " seconds, an attempt that was cut off is made again "
+                                + held
+                                + " to "
+                                + (held + interval)
+                                + " seconds after it began")
+                .contains("what went wrong: " + DeliveryRepository.ATTEMPT_CUT_OFF + " ");
+        assertThat(configuration).contains("(deliveries.md#when-an-attempt-is-cut-off)");
+        assertThat(retries).contains("(deliveries.md#when-an-attempt-is-cut-off)");
+    }
+
     /** The texts in backticks in the first column of the first table below the heading. */
     private List<String> firstColumnOf(String heading) {
         int start = guide.indexOf(heading + "\n");

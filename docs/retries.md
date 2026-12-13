@@ -13,9 +13,12 @@ how long it waits in between is set by the retry policy of the connection.
 | Another `4xx` status | It fails. With `retryOn4xx` in the policy, it is tried again. |
 | A redirect (`3xx`) or any other status | It fails. Postfly does not follow redirects. |
 | An attempt that Postfly cannot make: it may not send to the destination, or cannot use its URL or its headers | It fails. |
+| An attempt that is [cut off](deliveries.md#when-an-attempt-is-cut-off): Postfly stopped or failed before it stored a result | It is tried again, at once when Postfly finds it. |
 
 A delivery is tried a limited number of times. When the last allowed attempt fails, the
-delivery fails, whatever the reason was.
+delivery fails, whatever the reason was. An attempt that was cut off counts as one of them. A
+delivery does not fail by it, though: when the last allowed attempt is cut off, Postfly makes
+one more.
 
 A failed delivery is final. Postfly does not try it again by itself.
 
