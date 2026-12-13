@@ -33,6 +33,13 @@ postfly:
   ingest:
     # The largest webhook body that is accepted, in bytes. Larger requests get a 413 response.
     max-body-bytes: ${POSTFLY_INGEST_MAX_BODY_BYTES:1048576}
+  worker:
+    # Whether this instance sends deliveries. With false it only receives events.
+    enabled: ${POSTFLY_WORKER_ENABLED:true}
+    # How many deliveries this instance sends at once, at most.
+    concurrency: ${POSTFLY_WORKER_CONCURRENCY:64}
+    # How often the worker looks at the queue when nothing tells it sooner, in milliseconds.
+    poll-interval-ms: ${POSTFLY_WORKER_POLL_INTERVAL_MS:500}
   destinations:
     # Whether Postfly sends to addresses that are not on the public internet: private networks,
     # this host. The addresses of cloud instance metadata are blocked either way.

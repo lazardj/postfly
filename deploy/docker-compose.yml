@@ -49,6 +49,9 @@ services:
       POSTFLY_ENCRYPTION_KEY: ${POSTFLY_ENCRYPTION_KEY:?is not set. See the top of this file.}
     ports:
       - "8080:8080"
+    # When it stops, Postfly waits up to 30 seconds for the deliveries that are being sent, and
+    # then for the requests that it is answering. Docker would kill it after 10 seconds.
+    stop_grace_period: 70s
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
       interval: 10s

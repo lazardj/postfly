@@ -3,6 +3,7 @@ package org.postfly;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.postfly.delivery.DeliveryWorker;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
@@ -42,6 +43,15 @@ class PostflyApplicationTests {
     @Test
     void otherActuatorEndpointsAreClosed() {
         assertThat(mvc.get().uri("/actuator/env")).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    /**
+     * A test stores deliveries to destinations that do not exist. With a worker in the application
+     * of the tests, each of them would be sent.
+     */
+    @Test
+    void applicationOfTheTestsSendsNoDeliveriesByItself() {
+        assertThat(context.getBeansOfType(DeliveryWorker.class)).isEmpty();
     }
 
     /** Flyway creates and changes the tables. Hibernate must never do that. */

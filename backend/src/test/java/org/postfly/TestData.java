@@ -89,7 +89,7 @@ public class TestData {
 
     /** A destination with no headers and no signing secret. */
     public Destination destination() {
-        return destination("https://example.com/hooks");
+        return destination("https://billing.test/hooks");
     }
 
     /** A destination with the URL, no headers and no signing secret. */

@@ -1,9 +1,32 @@
 # Deliveries
 
 When an event matches a connection, Postfly sends it to the destination of that connection.
-This page says what the destination gets, how it can check that a request comes from Postfly,
-and what Postfly makes of the answer. What happens after an attempt that failed is in
-[Retries](retries.md).
+This page says when a delivery is sent, what the destination gets, how it can check that a
+request comes from Postfly, and what Postfly makes of the answer. What happens after an
+attempt that failed is in [Retries](retries.md).
+
+## When a delivery is sent
+
+A delivery waits in a queue in the database until it is due. A new delivery is due at once.
+One that failed is due when the wait of its retry policy is over. Every instance of Postfly
+has a worker that takes the deliveries that are due off the queue and sends them, many at the
+same time.
+
+- **The longest due first.** This is not the order in which the events came. Deliveries are
+  under way at the same time, and one that fails is tried again later, so a destination can
+  get a newer event before an older one.
+- **Not more at once than the destination may have.** A destination has a limit on the
+  requests that are under way to it at the same time, which is 5 unless you change it. What
+  is over the limit waits in the queue. It does not hold up the deliveries to other
+  destinations. Each instance of Postfly counts for itself: with two instances, a destination
+  can get twice as many requests at once.
+- **Nothing to a paused destination.** Its deliveries wait until it is resumed.
+- **At least once.** A destination can get the same delivery more than once: when its answer
+  does not come in time, or when Postfly is stopped before the answer is stored. The header
+  `Idempotency-Key` is there for that, see [below](#3-the-headers-of-postfly).
+
+How many deliveries an instance sends at once, and how often it looks at the queue, is in
+[Configuration](configuration.md#the-delivery-worker).
 
 ## The request
 

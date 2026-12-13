@@ -10,6 +10,9 @@ one `NAME=value` per line.
 | `POSTFLY_DATABASE_USERNAME` | `postfly` | Database user. |
 | `POSTFLY_DATABASE_PASSWORD` | `postfly` | Database password. |
 | `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
+| `POSTFLY_WORKER_CONCURRENCY` | `64` | How many deliveries one instance sends at once, at most. See below. |
+| `POSTFLY_WORKER_POLL_INTERVAL_MS` | `500` | How often the delivery worker looks for deliveries that are due, in milliseconds. See below. |
+| `POSTFLY_WORKER_ENABLED` | `true` | Whether this instance sends deliveries. See below. |
 | `POSTFLY_DESTINATIONS_ALLOW_PRIVATE` | `true` | Whether Postfly sends to addresses that are not on the public internet. See below. |
 | `POSTFLY_DESTINATIONS_ALLOWLIST` | empty | If set, the only hosts and addresses that Postfly sends to. See below. |
 
@@ -28,6 +31,40 @@ the headers or the URL.
 Postfly stores every body in the database, so raise the limit only as far as your providers
 need. Most webhooks are far below the default of 1 MiB, but a provider may send more: GitHub,
 for example, sends payloads of up to 25 MB.
+
+## The delivery worker
+
+Every instance of Postfly has a worker that sends the deliveries that are due.
+[Deliveries](deliveries.md#when-a-delivery-is-sent) says how it chooses them.
+
+`POSTFLY_WORKER_CONCURRENCY` is the number of deliveries that an instance sends at the same
+time, to all destinations together. Each destination has a limit of its own on top of that,
+which is 5 unless you change it. A request that waits for a slow destination takes one of the
+places until the destination answers or its timeout is over. Raise the number if deliveries
+wait although the destinations could take more.
+
+`POSTFLY_WORKER_POLL_INTERVAL_MS` is how long the worker waits before it looks at the queue
+again. It is also the longest that a new event waits before its first attempt starts, as long
+as there is room to send it. The worker does not wait for the interval when an attempt ends:
+it looks at once for a delivery that can take the free place. A shorter interval means more
+queries to the database while nothing is happening.
+
+Both must be whole numbers, 1 or more. Postfly does not start otherwise.
+
+`POSTFLY_WORKER_ENABLED=false` gives an instance that receives events and sends none. Its
+events wait in the database for an instance that sends. If no instance sends, nothing is
+delivered.
+
+### Stopping Postfly
+
+When Postfly is told to stop, the worker takes no more deliveries and waits until the
+attempts that are under way have ended and are stored. It waits for 30 seconds at most. An
+attempt that is not over by then is cut off and made again later, so its destination may get
+that request twice.
+
+Give Postfly the time to do this. Docker kills a container that is still running 10 seconds
+after it was told to stop, unless it is told to wait longer. The Compose file in `deploy/`
+sets `stop_grace_period` for that.
 
 ## Where Postfly may send
 

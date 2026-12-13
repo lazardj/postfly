@@ -96,13 +96,13 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
         if (limit <= 0) {
             return List.of();
         }
-        UUID[] destinationIds = new UUID[inFlight.size()];
-        Integer[] counts = new Integer[inFlight.size()];
-        int i = 0;
-        for (Map.Entry<UUID, Integer> entry : inFlight.entrySet()) {
-            destinationIds[i] = entry.getKey();
-            counts[i] = entry.getValue();
-            i++;
+        // Copied first: the worker's attempts change the map while this reads it.
+        List<Map.Entry<UUID, Integer>> entries = List.copyOf(inFlight.entrySet());
+        UUID[] destinationIds = new UUID[entries.size()];
+        Integer[] counts = new Integer[entries.size()];
+        for (int i = 0; i < entries.size(); i++) {
+            destinationIds[i] = entries.get(i).getKey();
+            counts[i] = entries.get(i).getValue();
         }
         return claimDue(limit, leaseMargin.toMillis(), destinationIds, counts);
     }
@@ -164,6 +164,26 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
                     """,
             nativeQuery = true)
     List<Delivery> claimDue(int limit, long marginMs, UUID[] destinationIds, Integer[] inFlight);
+
+    /**
+     * The claimed delivery with its event, its connection and its destination, all loaded in one
+     * go, so that they can be read without a transaction.
+     *
+     * @param attemptNumber the delivery's attempt count as the claim returned it
+     * @return the delivery, or nothing if the claim is no longer the caller's: it ran out and the
+     *     delivery went back in the queue, or the delivery is gone
+     */
+    @Query(
+            """
+            SELECT d FROM Delivery d
+            JOIN FETCH d.event
+            JOIN FETCH d.connection
+            JOIN FETCH d.destination
+            WHERE d.id = :id
+              AND d.state = org.postfly.delivery.DeliveryState.IN_FLIGHT
+              AND d.attemptCount = :attemptNumber
+            """)
+    Optional<Delivery> findClaimed(UUID id, int attemptNumber);
 
     /**
      * Ends a claimed attempt with the delivery delivered.

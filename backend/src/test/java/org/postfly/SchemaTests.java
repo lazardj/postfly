@@ -148,7 +148,7 @@ class SchemaTests {
                                   (name, url, headers_enc, signing_secret_enc)
                                 VALUES (?, ?, ?, ?) RETURNING id
                                 """)
-                        .params("Billing", "https://example.com/hooks", headers, signingSecret)
+                        .params("Billing", "https://billing.test/hooks", headers, signingSecret)
                         .query(UUID.class)
                         .single();
 
@@ -156,7 +156,7 @@ class SchemaTests {
         assertThat(id.version()).isEqualTo(7);
         assertThat(row)
                 .containsEntry("name", "Billing")
-                .containsEntry("url", "https://example.com/hooks")
+                .containsEntry("url", "https://billing.test/hooks")
                 .containsEntry("headers_enc", headers)
                 .containsEntry("signing_secret_enc", signingSecret)
                 .containsEntry("timeout_ms", 10000)
@@ -463,7 +463,7 @@ class SchemaTests {
 
     private UUID insertDestination() {
         return jdbc.sql("INSERT INTO destinations (name, url) VALUES (?, ?) RETURNING id")
-                .params("Billing", "https://example.com/hooks")
+                .params("Billing", "https://billing.test/hooks")
                 .query(UUID.class)
                 .single();
     }

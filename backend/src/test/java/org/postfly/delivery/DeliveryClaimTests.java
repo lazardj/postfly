@@ -379,7 +379,7 @@ class DeliveryClaimTests {
     }
 
     private Destination destination(int timeoutMs, boolean paused) {
-        Destination destination = new Destination("Billing", "https://example.com/hooks");
+        Destination destination = new Destination("Billing", "https://billing.test/hooks");
         destination.setTimeoutMs(timeoutMs);
         destination.setPaused(paused);
         return destinations.saveAndFlush(destination);
@@ -387,7 +387,7 @@ class DeliveryClaimTests {
 
     /** A destination that may have this many deliveries in flight at once. */
     private Destination destinationWithRoomFor(int maxConcurrency) {
-        Destination destination = new Destination("Billing", "https://example.com/hooks");
+        Destination destination = new Destination("Billing", "https://billing.test/hooks");
         destination.setMaxConcurrency(maxConcurrency);
         return destinations.saveAndFlush(destination);
     }

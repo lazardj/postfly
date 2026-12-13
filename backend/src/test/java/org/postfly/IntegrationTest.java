@@ -15,6 +15,9 @@ import org.springframework.context.annotation.Import;
  * container. The web UI is replaced by the small fixture in {@code src/test/resources/ui-fixture},
  * so tests do not depend on a build of the web app.
  *
+ * <p>The delivery worker is off, so that nothing is sent unless a test sends it: a test of the
+ * worker starts one of its own.
+ *
  * <p>The application also listens on a random port ({@code @LocalServerPort}), for tests that must
  * go through the real HTTP server. Such a test cannot run in a rolled-back transaction, because the
  * server would not see its rows; it cleans up with {@link TestData#deleteEverything}.
@@ -23,7 +26,10 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "spring.web.resources.static-locations=classpath:/ui-fixture/")
+        properties = {
+            "spring.web.resources.static-locations=classpath:/ui-fixture/",
+            "postfly.worker.enabled=false"
+        })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, TestData.class})
 public @interface IntegrationTest {}

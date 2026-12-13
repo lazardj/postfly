@@ -44,8 +44,7 @@ class DestinationRepositoryTests {
     void savedDestinationIsReadBackWithEveryField() {
         EncryptedValue headers = cipher.encrypt(HEADERS);
         EncryptedValue signingSecret = cipher.encrypt(SIGNING_SECRET);
-        Destination destination =
-                new Destination("Billing", "https://billing.example.com/hooks?team=a");
+        Destination destination = new Destination("Billing", "https://billing.test/hooks?team=a");
         destination.setHeaders(headers);
         destination.setSigningSecret(signingSecret);
         destination.setTimeoutMs(2_500);
@@ -58,7 +57,7 @@ class DestinationRepositoryTests {
         assertThat(found).as("read from the database, not from memory").isNotSameAs(destination);
         assertThat(found.getId().version()).as("ids are UUIDv7").isEqualTo(7);
         assertThat(found.getName()).isEqualTo("Billing");
-        assertThat(found.getUrl()).isEqualTo("https://billing.example.com/hooks?team=a");
+        assertThat(found.getUrl()).isEqualTo("https://billing.test/hooks?team=a");
         assertThat(found.getHeaders()).isEqualTo(headers);
         assertThat(found.getSigningSecret()).isEqualTo(signingSecret);
         assertThat(found.getTimeoutMs()).isEqualTo(2_500);
@@ -85,14 +84,14 @@ class DestinationRepositoryTests {
                 jdbc.sql(
                                 """
                                 INSERT INTO destinations (name, url)
-                                VALUES ('Billing', 'https://example.com/hooks')
+                                VALUES ('Billing', 'https://billing.test/hooks')
                                 RETURNING id
                                 """)
                         .query(UUID.class)
                         .single();
         UUID byClass =
                 destinations
-                        .saveAndFlush(new Destination("Billing", "https://example.com/hooks"))
+                        .saveAndFlush(new Destination("Billing", "https://billing.test/hooks"))
                         .getId();
 
         Destination expected = reload(byTable);
@@ -118,7 +117,7 @@ class DestinationRepositoryTests {
 
     @Test
     void headersAndSigningSecretAreStoredEncryptedAndCanBeDecrypted() {
-        Destination destination = new Destination("Billing", "https://example.com/hooks");
+        Destination destination = new Destination("Billing", "https://billing.test/hooks");
         destination.setHeaders(cipher.encrypt(HEADERS));
         destination.setSigningSecret(cipher.encrypt(SIGNING_SECRET));
         UUID id = destinations.saveAndFlush(destination).getId();
@@ -182,7 +181,7 @@ class DestinationRepositoryTests {
         EncryptedValue signingSecret = cipher.encrypt(SIGNING_SECRET);
 
         destination.rename("Billing v2");
-        destination.setUrl("https://example.com/v2");
+        destination.setUrl("https://billing.test/v2");
         destination.setHeaders(headers);
         destination.setSigningSecret(signingSecret);
         destination.setTimeoutMs(30_000);
@@ -192,7 +191,7 @@ class DestinationRepositoryTests {
 
         Destination found = reload(id);
         assertThat(found.getName()).isEqualTo("Billing v2");
-        assertThat(found.getUrl()).isEqualTo("https://example.com/v2");
+        assertThat(found.getUrl()).isEqualTo("https://billing.test/v2");
         assertThat(found.getHeaders()).isEqualTo(headers);
         assertThat(found.getSigningSecret()).isEqualTo(signingSecret);
         assertThat(found.getTimeoutMs()).isEqualTo(30_000);
@@ -237,7 +236,7 @@ class DestinationRepositoryTests {
 
     @Test
     void headersAndSigningSecretCanBeRemoved() {
-        Destination destination = new Destination("Billing", "https://example.com/hooks");
+        Destination destination = new Destination("Billing", "https://billing.test/hooks");
         destination.setHeaders(cipher.encrypt(HEADERS));
         destination.setSigningSecret(cipher.encrypt(SIGNING_SECRET));
         UUID id = destinations.saveAndFlush(destination).getId();

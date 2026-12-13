@@ -20,6 +20,9 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postfly.destinations.Destination;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.env.MockEnvironment;
 
 /**
  * Keeps {@code docs/deliveries.md} honest: the headers it lists, the signature it shows and the
@@ -119,6 +122,37 @@ class DeliveryDocumentationTests {
                                 + " KB")
                 .contains("which is " + timeoutSeconds + " seconds unless you change it")
                 .contains("`User-Agent: " + DeliverySender.USER_AGENT + "`");
+    }
+
+    @Test
+    void whatTheGuidesSayAboutTheWorkerIsWhatTheCodeDoes() throws IOException {
+        String configuration = Files.readString(GUIDE.resolveSibling("configuration.md"));
+        MockEnvironment defaults = new MockEnvironment();
+        new YamlPropertySourceLoader()
+                .load("application", new ClassPathResource("application.yml"))
+                .forEach(defaults.getPropertySources()::addLast);
+        int atOnce = new Destination("Billing", "http://127.0.0.1/").getMaxConcurrency();
+
+        assertThat(configuration)
+                .contains(
+                        "| `POSTFLY_WORKER_CONCURRENCY` | `"
+                                + defaults.getProperty("postfly.worker.concurrency")
+                                + "` |")
+                .contains(
+                        "| `POSTFLY_WORKER_POLL_INTERVAL_MS` | `"
+                                + defaults.getProperty("postfly.worker.poll-interval-ms")
+                                + "` |")
+                .contains(
+                        "| `POSTFLY_WORKER_ENABLED` | `"
+                                + defaults.getProperty("postfly.worker.enabled")
+                                + "` |")
+                .contains("which is " + atOnce + " unless you change it")
+                .contains("deliveries.md#when-a-delivery-is-sent");
+        assertThat(guide)
+                .contains("## When a delivery is sent\n")
+                .contains("which is " + atOnce + " unless you change it")
+                .contains("configuration.md#the-delivery-worker");
+        assertThat(configuration).contains("## The delivery worker\n");
     }
 
     /** The texts in backticks in the first column of the first table below the heading. */

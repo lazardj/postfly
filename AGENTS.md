@@ -53,7 +53,9 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   integration tests.
 - **Tests stay on this machine.** A test that sends a request sends it to `StubDestination`.
   A URL in a test has `127.0.0.1` or a name that ends in `.test` as its host, never a real
-  domain, so that a check that fails cannot send anything out.
+  domain, so that a check that fails cannot send anything out. The delivery worker is off in
+  the application that the tests share (`@IntegrationTest`). A test of the worker starts one
+  of its own and stops it again.
 - **The ingest path stays minimal.** No outbound calls, no parsing beyond what verification and
   deduplication need, one transaction.
 - **Never lose the raw body.** Store and forward the exact bytes. Never re-serialize JSON before
