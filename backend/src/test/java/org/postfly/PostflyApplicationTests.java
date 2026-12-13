@@ -10,6 +10,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.Environment;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.orm.jpa.support.OpenEntityManagerInViewInterceptor;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
@@ -21,6 +22,8 @@ class PostflyApplicationTests {
     @Autowired private Environment environment;
 
     @Autowired private ApplicationContext context;
+
+    @Autowired private JdbcClient jdbc;
 
     @Autowired
     @Qualifier("applicationTaskExecutor")
@@ -52,6 +55,15 @@ class PostflyApplicationTests {
     @Test
     void applicationOfTheTestsSendsNoDeliveriesByItself() {
         assertThat(context.getBeansOfType(DeliveryWorker.class)).isEmpty();
+    }
+
+    /**
+     * With many deliveries waiting, PostgreSQL would compile the statement that takes them off the
+     * queue at every call. Compiling it takes many times longer than running it.
+     */
+    @Test
+    void connectionsOfPostflyTurnOffTheJitCompilerOfPostgresql() {
+        assertThat(jdbc.sql("SHOW jit").query(String.class).single()).isEqualTo("off");
     }
 
     /** Flyway creates and changes the tables. Hibernate must never do that. */

@@ -107,6 +107,12 @@ pnpm exec turbo run lint typecheck build
 The backend tests start PostgreSQL in a container, so Docker must be running. The project's
 conventions are in [AGENTS.md](AGENTS.md).
 
+### Load test
+
+`deploy/loadtest/run.sh` measures how many webhooks Postfly takes in a second and how long it
+takes to answer one. [deploy/loadtest/README.md](deploy/loadtest/README.md) says how to read
+the result, and has the numbers of the last measured run.
+
 ## Contributing
 
 Contributions are welcome. Sign off your commits with `git commit -s` to certify the

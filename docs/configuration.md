@@ -22,6 +22,18 @@ The Compose file in `deploy/` sets the database URL and user for you. There,
 `POSTFLY_DATABASE_PASSWORD` is also the password the database container is created with, so
 choose it before the first start.
 
+## The database
+
+Postfly turns off PostgreSQL's JIT compiler for its own connections. Its statements are short,
+and compiling one of them takes longer than running it. This changes nothing for other users
+of the same database server.
+
+On a PostgreSQL server of your own, set `autovacuum_naptime` to `10s` if Postfly delivers
+several hundred events a second. The deliveries wait in a table that changes all the time, and
+PostgreSQL has to vacuum such a table to keep it fast. By default it looks once a minute
+whether that is needed, and under a steady load deliveries get slower from one look to the
+next. The database of the Compose file in `deploy/` has this setting.
+
 ## Webhook body size
 
 `POSTFLY_INGEST_MAX_BODY_BYTES` limits the body of a webhook request. A request with a larger

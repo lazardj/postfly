@@ -25,6 +25,13 @@ spring:
     url: ${POSTFLY_DATABASE_URL:jdbc:postgresql://localhost:5432/postfly}
     username: ${POSTFLY_DATABASE_USERNAME:postfly}
     password: ${POSTFLY_DATABASE_PASSWORD:postfly}
+    hikari:
+      # Every connection of Postfly turns off PostgreSQL's JIT compiler. Postfly's statements
+      # take a millisecond or less. PostgreSQL reckons the one that takes deliveries off the
+      # queue to be expensive once many deliveries wait, and then compiles it at every call,
+      # which takes many times longer than running it. The load test in deploy/loadtest
+      # shows the difference.
+      connection-init-sql: SET jit = off
 
 postfly:
   # The Base64 form of 32 random bytes (`openssl rand -base64 32`). Postfly encrypts the secrets

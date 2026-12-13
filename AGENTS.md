@@ -16,8 +16,9 @@ Deployment is one app container plus PostgreSQL. Protect that in every decision.
   the web app.
 - `packages/ui/`: shared shadcn/ui components and the theme CSS, imported as `@workspace/ui/...`.
 - `packages/eslint-config/`, `packages/typescript-config/`: shared tooling config.
-- `brand/`: the source logo files. `deploy/`: the Docker Compose file. The root `Dockerfile`
-  builds the web app, embeds it in the backend jar and produces one image.
+- `brand/`: the source logo files. `deploy/`: the Docker Compose file, and the load test in
+  `deploy/loadtest/`. The root `Dockerfile` builds the web app, embeds it in the backend jar
+  and produces one image.
 
 Keep the names the shadcn CLI generated (`apps/web`, `packages/ui`, the config packages, the
 `@workspace/*` scope).

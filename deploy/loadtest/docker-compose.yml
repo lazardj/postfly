@@ -1,0 +1,43 @@
+# The load test: Postfly and its database as ../docker-compose.yml starts them, a sink that
+# takes the deliveries, and k6, which sends the webhooks. run.sh starts all of it; README.md
+# says what it measures.
+#
+# This is a Compose project of its own, with a database of its own. It does not touch the data
+# of a Postfly that was started from ../docker-compose.yml, and it publishes no port.
+name: postfly-loadtest
+
+services:
+  postgres:
+    extends:
+      file: ../docker-compose.yml
+      service: postgres
+    restart: "no"
+
+  postfly:
+    extends:
+      file: ../docker-compose.yml
+      service: postfly
+    restart: "no"
+    # Nothing outside the project sends to it: k6 runs next to it.
+    ports: !reset []
+    # Not the settings of the Postfly in ../.env. The load test measures the defaults.
+    env_file: !reset []
+
+  # The destination: it answers every request with 204 and keeps nothing.
+  sink:
+    image: nginx:1.30.9-alpine
+    volumes:
+      - ./sink.conf:/etc/nginx/nginx.conf:ro
+
+  # Started by run.sh with "docker compose run", not together with the others.
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["run"]
+    environment:
+      # k6 sends anonymous usage figures to its makers unless it is told not to.
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - ./ingest.js:/loadtest/ingest.js:ro
+
+volumes:
+  postgres-data:

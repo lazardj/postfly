@@ -17,6 +17,11 @@ services:
   postgres:
     image: postgres:18
     restart: unless-stopped
+    # The deliveries wait in a table that changes all the time, and PostgreSQL has to vacuum
+    # such a table to keep it fast. By default it looks once a minute whether that is needed.
+    # Under a steady load of several hundred events a second, deliveries then get slower from
+    # one look to the next. deploy/loadtest/README.md has the numbers.
+    command: ["postgres", "-c", "autovacuum_naptime=10s"]
     environment:
       POSTGRES_DB: postfly
       POSTGRES_USER: postfly
