@@ -9,6 +9,9 @@ one `NAME=value` per line.
 | `POSTFLY_DATABASE_URL` | `jdbc:postgresql://localhost:5432/postfly` | JDBC URL of the PostgreSQL database. |
 | `POSTFLY_DATABASE_USERNAME` | `postfly` | Database user. |
 | `POSTFLY_DATABASE_PASSWORD` | `postfly` | Database password. |
+| `POSTFLY_ADMIN_EMAIL` | none | Email address of the admin account that Postfly creates when it starts. See below. |
+| `POSTFLY_ADMIN_PASSWORD` | none | Password of that account. See below. |
+| `POSTFLY_ADMIN_PASSWORD_RESET` | `false` | With `true`, the next start gives the admin the password above. See below. |
 | `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
 | `POSTFLY_WORKER_CONCURRENCY` | `64` | How many deliveries one instance sends at once, at most. See below. |
 | `POSTFLY_WORKER_POLL_INTERVAL_MS` | `500` | How often the delivery worker looks for deliveries that are due, in milliseconds. See below. |
@@ -21,6 +24,50 @@ Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself o
 The Compose file in `deploy/` sets the database URL and user for you. There,
 `POSTFLY_DATABASE_PASSWORD` is also the password the database container is created with, so
 choose it before the first start.
+
+## The admin account
+
+Postfly has one user, the admin. To have the account created when Postfly starts, set its
+email address and its password:
+
+```
+POSTFLY_ADMIN_EMAIL=admin@example.com
+POSTFLY_ADMIN_PASSWORD='a long password of your own'
+```
+
+- The email address is what the admin signs in with. Postfly sends no email to it. Upper and
+  lower case make no difference.
+- The password has 12 to 128 characters. Every character that can be typed is allowed, spaces
+  too.
+- In `deploy/.env`, put the password in single quotes, as above. Without them, Docker Compose
+  replaces a `$` and what follows it, and ends the value at a ` #`.
+- The account exists before Postfly answers its first request.
+
+Postfly creates the account only if no user exists yet. After that the two variables do
+nothing, and you can remove them. Changing `POSTFLY_ADMIN_PASSWORD` later does not change the
+password. Postfly does not store the password itself, only an Argon2id hash of it.
+
+Set both variables or neither. With only one of them, or with a value that cannot be used,
+Postfly does not start and says why.
+
+### A forgotten password
+
+Postfly sends no email, so it cannot send a link to reset a password. Whoever can change
+Postfly's settings can set a new password instead:
+
+1. Set `POSTFLY_ADMIN_EMAIL` to the admin's email address, `POSTFLY_ADMIN_PASSWORD` to the new
+   password and `POSTFLY_ADMIN_PASSWORD_RESET` to `true`.
+2. Restart Postfly. Its log says that the admin has the new password.
+3. Remove `POSTFLY_ADMIN_PASSWORD_RESET` again. It is meant for one start. While it stays,
+   every start sets this password again.
+
+If no user has that email address, Postfly does not start and says so. To see the address that
+the admin signs in with, ask the database. With the Compose file in `deploy/`:
+
+```sh
+docker compose -f deploy/docker-compose.yml exec postgres \
+  psql -U postfly -c "SELECT email FROM users"
+```
 
 ## The database
 

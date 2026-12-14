@@ -88,8 +88,9 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   column default `uuidv7()` where SQL does.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
-  (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock) and the lock reads
-  (`FOR KEY SHARE`). Don't turn one into changes of an entity.
+  (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
+  (`FOR KEY SHARE`) and the lock for creating the first user (`LOCK TABLE`). Don't turn one
+  into changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery` and
   `DeliveryAttempt`. A delivery changes only through the statements in `DeliveryRepository`.
 - A value inside an entity, such as JSON or an encrypted value, is replaced and never edited in

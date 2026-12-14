@@ -37,6 +37,10 @@ postfly:
   # The Base64 form of 32 random bytes (`openssl rand -base64 32`). Postfly encrypts the secrets
   # it stores with this key. Required: the application does not start without it.
   encryption-key: ${POSTFLY_ENCRYPTION_KEY:}
+  # The admin account has three settings that are not in this file: POSTFLY_ADMIN_EMAIL,
+  # POSTFLY_ADMIN_PASSWORD and POSTFLY_ADMIN_PASSWORD_RESET. Postfly reads them as they are
+  # (see AdminSettings). In a value that passes through this file, Spring replaces "${...}",
+  # and that must not happen to a password. docs/configuration.md says what they do.
   ingest:
     # The largest webhook body that is accepted, in bytes. Larger requests get a 413 response.
     max-body-bytes: ${POSTFLY_INGEST_MAX_BODY_BYTES:1048576}

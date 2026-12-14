@@ -28,6 +28,7 @@
 
     <properties>
         <java.version>25</java.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
         <spotless.version>3.12.0</spotless.version>
     </properties>
 
@@ -65,6 +66,12 @@
             <!-- Sends the deliveries. The SSRF guard sits in its address lookup. -->
             <groupId>org.apache.httpcomponents.client5</groupId>
             <artifactId>httpclient5</artifactId>
+        </dependency>
+        <dependency>
+            <!-- Argon2, for hashing passwords. Spring Security's Argon2 encoder needs it. -->
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
         </dependency>
         <dependency>
             <groupId>org.flywaydb</groupId>

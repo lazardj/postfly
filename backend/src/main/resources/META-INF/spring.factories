@@ -1,4 +1,5 @@
 org.springframework.boot.diagnostics.FailureAnalyzer=\
+org.postfly.auth.InvalidAdminSettingFailureAnalyzer,\
 org.postfly.crypto.InvalidEncryptionKeyFailureAnalyzer,\
 org.postfly.delivery.InvalidWorkerSettingFailureAnalyzer,\
 org.postfly.destinations.guard.InvalidAllowlistFailureAnalyzer
