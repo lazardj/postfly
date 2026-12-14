@@ -45,6 +45,15 @@ class AdminBootstrap implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
         if (!settings.namesAnAccount()) {
+            if (accounts.setupRequired()) {
+                log.warn(
+                        "Postfly has no admin account yet. Whoever reaches this instance first"
+                                + " can create the account, and owns the instance from then on. If"
+                                + " others can reach it, set {} and {} and start again: the account"
+                                + " is then yours before anyone is answered.",
+                        AdminSettings.EMAIL,
+                        AdminSettings.PASSWORD);
+            }
             return;
         }
         boolean created = accounts.createFirst(settings.email(), settings.password()).isPresent();

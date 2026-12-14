@@ -3,7 +3,8 @@ package org.postfly.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
@@ -180,14 +181,15 @@ class AdminBootstrapStartTests {
     }
 
     @Test
-    void startWithoutSettingsLeavesTheUsersAlone() {
-        AdminAccounts untouched = mock(AdminAccounts.class);
+    void startWithoutSettingsOnlyLooksWhetherThereIsAUser() {
+        AdminAccounts onlyAsked = mock(AdminAccounts.class);
 
         new ApplicationContextRunner()
-                .withBean(AdminAccounts.class, () -> untouched)
+                .withBean(AdminAccounts.class, () -> onlyAsked)
                 .withUserConfiguration(AdminBootstrap.class)
                 .run(context -> assertThat(context).hasNotFailed());
 
-        verifyNoInteractions(untouched);
+        verify(onlyAsked).setupRequired();
+        verifyNoMoreInteractions(onlyAsked);
     }
 }

@@ -64,6 +64,15 @@ class AdminDocumentationTests {
                 .startsWith("{argon2}$argon2id$");
     }
 
+    /** The plan asks for this warning: the setup is open to whoever comes first. */
+    @Test
+    void guideWarnsThatANewInstanceWithoutTheVariablesCanBeClaimed() {
+        assertThat(guide)
+                .contains("### Without the two variables")
+                .contains("**Anyone who can reach a new instance can do that.**")
+                .contains("set the two variables\ninstead");
+    }
+
     private String example(String variable) {
         Matcher example =
                 Pattern.compile("^" + variable + "=(.+)$", Pattern.MULTILINE).matcher(guide);

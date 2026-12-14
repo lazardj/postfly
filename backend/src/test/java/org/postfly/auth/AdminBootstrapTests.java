@@ -40,12 +40,31 @@ class AdminBootstrapTests {
         assertThat(users.count()).as("so every test here starts without a user").isZero();
     }
 
+    /** Until someone creates the account in the web UI, anyone who reaches the instance can. */
     @Test
-    void withoutSettingsNothingIsCreated(CapturedOutput output) {
+    void withoutSettingsNothingIsCreatedAndTheLogWarnsThatTheInstanceCanBeClaimed(
+            CapturedOutput output) {
         start(new AdminSettings(null, null, false));
 
         assertThat(users.count()).isZero();
-        assertThat(output.getAll()).doesNotContain("POSTFLY_ADMIN");
+        assertThat(output.getAll())
+                .contains(
+                        "WARN",
+                        "Postfly has no admin account yet. Whoever reaches this instance first"
+                                + " can create the account, and owns the instance from then on. If"
+                                + " others can reach it, set POSTFLY_ADMIN_EMAIL and"
+                                + " POSTFLY_ADMIN_PASSWORD and start again: the account is then"
+                                + " yours before anyone is answered.");
+    }
+
+    @Test
+    void withoutSettingsNothingIsSaidOnceAUserExists(CapturedOutput output) {
+        accounts.createFirst(EMAIL, PASSWORD);
+
+        start(new AdminSettings(null, null, false));
+
+        assertThat(users.count()).isEqualTo(1);
+        assertThat(output.getAll()).doesNotContain("no admin account", "POSTFLY_ADMIN");
     }
 
     @Test

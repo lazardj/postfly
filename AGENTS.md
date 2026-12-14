@@ -99,6 +99,20 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A test that reads back what it stored clears the persistence context first
   (`entityManager.clear()`), so that it reads the database and not memory.
 
+### API
+
+- Everything under `/api/**` answers an error in one form:
+  `{"error": {"code", "message", "details"}}` (`ApiError`). A controller throws
+  `InvalidInputException` for a value that cannot be used and `ApiException` for anything else
+  that is the caller's to fix. `ApiErrorResolver` writes the answer. The words of any other
+  exception never go into a response.
+- A request that changes something needs the CSRF token: the value of the cookie `XSRF-TOKEN`,
+  sent back in the header `X-XSRF-TOKEN`. A test sends both, as the web app does. Don't use
+  Spring Security's `csrf()` test helper: it swaps the token store of the application that all
+  tests share for one that keeps tokens in a servlet session.
+- Nothing starts a servlet session (`HttpSession`). `SecurityConfig` has one set of rules for
+  each kind of URL: `/in/**`, `/api/**` and everything else.
+
 ### Web
 
 - Add shadcn components with the CLI, run from `apps/web` (`pnpm dlx shadcn@latest add badge`),

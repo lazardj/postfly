@@ -1,4 +1,4 @@
-package org.postfly.delivery;
+package org.postfly.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

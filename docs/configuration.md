@@ -50,6 +50,18 @@ password. Postfly does not store the password itself, only an Argon2id hash of i
 Set both variables or neither. With only one of them, or with a value that cannot be used,
 Postfly does not start and says why.
 
+### Without the two variables
+
+A new instance then has no admin. Whoever reaches it first creates the account, on the setup
+page of the web UI, and is the admin from then on.
+
+**Anyone who can reach a new instance can do that.** For an instance on your own machine that is
+fine. For one that others can reach, above all one on the internet, set the two variables
+instead: the account is then yours before Postfly answers anyone.
+
+While an instance has no admin, its log says so at every start. Once the account exists, the
+setup is over and cannot be repeated.
+
 ### A forgotten password
 
 Postfly sends no email, so it cannot send a link to reset a password. Whoever can change
