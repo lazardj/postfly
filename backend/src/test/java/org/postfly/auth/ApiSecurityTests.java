@@ -48,7 +48,9 @@ class ApiSecurityTests {
         "GET, /api/events?state=FAILED",
         "GET, /api/does-not-exist",
         "GET, /api/auth",
-        "GET, /api/auth/login",
+        "GET, /api/auth/login/more",
+        "GET, /api/auth/logout/more",
+        "GET, /api/auth/other",
         "GET, /api/auth/session/more",
         "GET, /api/auth/setup/more",
         "GET, /api/auth/session.json",
@@ -58,8 +60,7 @@ class ApiSecurityTests {
         "PUT, /api/sources/0193a6b2-7c1e-7000-8000-000000000001",
         "PATCH, /api/sources/0193a6b2-7c1e-7000-8000-000000000001",
         "DELETE, /api/sources/0193a6b2-7c1e-7000-8000-000000000001",
-        "POST, /api/auth/login",
-        "POST, /api/auth/logout",
+        "POST, /api/auth/other",
         "HEAD, /api/sources",
     })
     void apiAnswersSomeoneWhoIsNotSignedInWith401(String method, String uri) {

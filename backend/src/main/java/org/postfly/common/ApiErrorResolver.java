@@ -24,6 +24,9 @@ import org.springframework.web.util.UrlPathHelper;
  * Answers every failure of a request to {@code /api/**} in the one form of {@link ApiError}. Other
  * paths are left alone.
  *
+ * <p>A filter in front of the API that fails hands its failure to this class as well, so that the
+ * answer has the same form although no controller was reached.
+ *
  * <p>Only an exception of Postfly's own that is written for the person who made the request lends
  * its message to the answer: {@link InvalidInputException} and {@link ApiException}. The words of
  * every other exception stay out of it, because they can repeat parts of the request or of the
@@ -32,7 +35,7 @@ import org.springframework.web.util.UrlPathHelper;
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-class ApiErrorResolver implements HandlerExceptionResolver {
+public class ApiErrorResolver implements HandlerExceptionResolver {
 
     static final String INVALID_BODY_MESSAGE =
             "The request body is missing, or it is not JSON of the form that this URL takes.";
@@ -53,7 +56,7 @@ class ApiErrorResolver implements HandlerExceptionResolver {
 
     private final ApiErrorWriter writer;
 
-    ApiErrorResolver(ApiErrorWriter writer) {
+    public ApiErrorResolver(ApiErrorWriter writer) {
         this.writer = writer;
     }
 

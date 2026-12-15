@@ -1,5 +1,6 @@
 package org.postfly.auth;
 
+import org.postfly.common.ApiErrorResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -9,7 +10,10 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
@@ -25,14 +29,19 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
  *       the health check is open.
  * </ul>
  *
- * <p>None of them starts a servlet session. Nothing can sign in yet; sessions and API keys are
- * still to come.
+ * <p>None of them starts a servlet session. A user is signed in by a session of Postfly's own,
+ * which is a row in the database (see {@link Sessions}). API keys are still to come.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
 
     static final String CSRF_COOKIE = "XSRF-TOKEN";
     static final String CSRF_HEADER = "X-XSRF-TOKEN";
+
+    /** What the API answers without a sign-in: the requests that lead to one, and the way out. */
+    private static final String[] PUBLIC_API = {
+        "/api/auth/session", "/api/auth/setup", "/api/auth/login", "/api/auth/logout"
+    };
 
     @Bean
     @Order(1)
@@ -58,14 +67,27 @@ class SecurityConfig {
     @Bean
     @Order(2)
     SecurityFilterChain apiSecurity(
-            HttpSecurity http, CsrfTokenRepository csrfTokens, ApiRefusals refusals)
+            HttpSecurity http,
+            CsrfTokenRepository csrfTokens,
+            ApiRefusals refusals,
+            Sessions sessions,
+            ApiErrorResolver errors)
             throws Exception {
+        // Who a request is signed in as is kept for that request and no longer.
+        SecurityContextRepository signedIn = new RequestAttributeSecurityContextRepository();
         return withoutServletSession(http.securityMatcher("/api/**"))
+                // Spring Security must look where the filter below puts the user. Where it finds
+                // a signed-in request that it knows nothing about, it takes it for a new sign-in,
+                // and gives the browser a new CSRF token: that would be with every request.
+                .securityContext(context -> context.securityContextRepository(signedIn))
                 .authorizeHttpRequests(requests ->
-                        requests.requestMatchers("/api/auth/session", "/api/auth/setup")
+                        requests.requestMatchers(PUBLIC_API)
                                 .permitAll()
                                 .anyRequest()
                                 .authenticated())
+                .addFilterBefore(
+                        new SessionAuthenticationFilter(sessions, errors, signedIn),
+                        AnonymousAuthenticationFilter.class)
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
                 // A JSON answer instead of a redirect to a login page: the callers are programs.
                 .exceptionHandling(handling ->

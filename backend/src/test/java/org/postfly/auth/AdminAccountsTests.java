@@ -33,6 +33,8 @@ class AdminAccountsTests {
 
     @Autowired private UserRepository users;
 
+    @Autowired private SessionRepository sessions;
+
     @Autowired private PasswordEncoder passwords;
 
     @Autowired private EntityManager entityManager;
@@ -96,7 +98,8 @@ class AdminAccountsTests {
         accounts.createFirst(EMAIL, PASSWORD);
         PasswordEncoder watched = mock(PasswordEncoder.class, delegatesTo(passwords));
 
-        new AdminAccounts(users, watched).createFirst("eve@example.test", "the password of eve");
+        new AdminAccounts(users, sessions, watched)
+                .createFirst("eve@example.test", "the password of eve");
 
         verify(watched, never()).encode(any());
     }
@@ -112,7 +115,7 @@ class AdminAccountsTests {
     void adminIsNotCreatedFromWhatCannotBeUsed(
             String email, String password, String field, String message) {
         PasswordEncoder watched = mock(PasswordEncoder.class, delegatesTo(passwords));
-        AdminAccounts watchedAccounts = new AdminAccounts(users, watched);
+        AdminAccounts watchedAccounts = new AdminAccounts(users, sessions, watched);
 
         assertThatThrownBy(() -> watchedAccounts.createFirst(email, password))
                 .isInstanceOfSatisfying(
@@ -154,7 +157,7 @@ class AdminAccountsTests {
         String hash = users.findByEmail(EMAIL).orElseThrow().getPasswordHash();
         PasswordEncoder watched = mock(PasswordEncoder.class, delegatesTo(passwords));
 
-        assertThat(new AdminAccounts(users, watched).resetPassword(EMAIL, PASSWORD))
+        assertThat(new AdminAccounts(users, sessions, watched).resetPassword(EMAIL, PASSWORD))
                 .isEqualTo(PasswordReset.UNCHANGED);
 
         entityManager.flush();

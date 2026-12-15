@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.postfly.IntegrationTest;
 import org.postfly.PostflyApplication;
+import org.postfly.SecondPostfly;
 import org.postfly.TestData;
 import org.postfly.auth.AdminAccounts.PasswordReset;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,7 +70,7 @@ class AdminBootstrapStartTests {
                                         .sql("SELECT email FROM users")
                                         .query(String.class)
                                         .list());
-        Map<String, Object> settings = settingsOfASecondPostfly();
+        Map<String, Object> settings = SecondPostfly.settings(database);
         settings.put("POSTFLY_ADMIN_EMAIL", "Ana@Example.test");
         settings.put("POSTFLY_ADMIN_PASSWORD", PASSWORD);
 
@@ -94,7 +94,7 @@ class AdminBootstrapStartTests {
     void startWithTheResetSettingGivesTheAdminThePasswordOfTheEnvironment() {
         String forgotten = "the password that was forgotten";
         accounts.createFirst(EMAIL, forgotten).orElseThrow();
-        Map<String, Object> settings = settingsOfASecondPostfly();
+        Map<String, Object> settings = SecondPostfly.settings(database);
         settings.put("POSTFLY_ADMIN_EMAIL", EMAIL);
         settings.put("POSTFLY_ADMIN_PASSWORD", PASSWORD);
         settings.put("POSTFLY_ADMIN_PASSWORD_RESET", "true");
@@ -115,7 +115,7 @@ class AdminBootstrapStartTests {
     void startWithoutTheResetSettingLeavesThePasswordOfTheAdminAlone() {
         String current = "the password of the admin";
         accounts.createFirst(EMAIL, current).orElseThrow();
-        Map<String, Object> settings = settingsOfASecondPostfly();
+        Map<String, Object> settings = SecondPostfly.settings(database);
         settings.put("POSTFLY_ADMIN_EMAIL", EMAIL);
         settings.put("POSTFLY_ADMIN_PASSWORD", PASSWORD);
 
@@ -127,19 +127,6 @@ class AdminBootstrapStartTests {
         assertThat(users.findAll()).hasSize(1);
         String hash = users.findByEmail(EMAIL).orElseThrow().getPasswordHash();
         assertThat(passwords.matches(current, hash)).isTrue();
-    }
-
-    /** A second Postfly on the database of the tests, which sends nothing and picks its port. */
-    private Map<String, Object> settingsOfASecondPostfly() {
-        Map<String, Object> settings = new HashMap<>();
-        // By the names of the environment: application.yml wins over other names here.
-        settings.put("POSTFLY_DATABASE_URL", database.getJdbcUrl());
-        settings.put("POSTFLY_DATABASE_USERNAME", database.getUsername());
-        settings.put("POSTFLY_DATABASE_PASSWORD", database.getPassword());
-        settings.put("POSTFLY_WORKER_ENABLED", "false");
-        settings.put("spring.web.resources.static-locations", "classpath:/ui-fixture/");
-        settings.put("server.port", "0");
-        return settings;
     }
 
     @Test

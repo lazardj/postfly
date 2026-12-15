@@ -36,6 +36,8 @@ class FirstAdminRaceTests {
 
     @Autowired private UserRepository users;
 
+    @Autowired private SessionRepository sessions;
+
     @Autowired private PasswordEncoder passwords;
 
     @Autowired private TransactionTemplate transaction;
@@ -102,7 +104,7 @@ class FirstAdminRaceTests {
                         return passwords.matches(password, hash);
                     }
                 };
-        AdminAccounts racing = new AdminAccounts(users, heldBack);
+        AdminAccounts racing = new AdminAccounts(users, sessions, heldBack);
         List<Optional<User>> results = new ArrayList<>();
 
         try (ExecutorService sessions = Executors.newFixedThreadPool(callers)) {

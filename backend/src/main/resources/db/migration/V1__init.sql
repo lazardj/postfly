@@ -8,6 +8,21 @@ CREATE TABLE users (
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- A sign-in in a browser. It ends when the user signs out, when it runs out, or when the
+-- password of the user is reset.
+CREATE TABLE sessions (
+  id           uuid PRIMARY KEY DEFAULT uuidv7(),
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- The SHA-256 hash of the token in the session cookie, in hex. The token itself is only in
+  -- the browser, so a copy of this table signs nobody in.
+  token_hash   text UNIQUE NOT NULL,
+  created_at   timestamptz NOT NULL,
+  -- Moved forward while the session is in use, about once a minute.
+  last_seen_at timestamptz NOT NULL,
+  -- The session ends at this time even when it is in use.
+  expires_at   timestamptz NOT NULL
+);
+
 CREATE TABLE api_keys (
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   name         text NOT NULL,

@@ -62,6 +62,18 @@ instead: the account is then yours before Postfly answers anyone.
 While an instance has no admin, its log says so at every start. Once the account exists, the
 setup is over and cannot be repeated.
 
+### Signing in
+
+The admin signs in on the web UI, with the email address and the password. A sign-in lasts 30
+days. It ends earlier if nobody uses it for 7 days, and when the admin signs out. After that
+the web UI asks for the password again.
+
+Every browser has a sign-in of its own. Signing out in one browser leaves the others signed
+in. A new password ends all of them (see [A forgotten password](#a-forgotten-password)).
+
+Postfly keeps sign-ins in its database, not in memory. A restart or an update signs nobody
+out, and if several instances share one database, a sign-in counts at each of them.
+
 ### A forgotten password
 
 Postfly sends no email, so it cannot send a link to reset a password. Whoever can change
@@ -69,7 +81,8 @@ Postfly's settings can set a new password instead:
 
 1. Set `POSTFLY_ADMIN_EMAIL` to the admin's email address, `POSTFLY_ADMIN_PASSWORD` to the new
    password and `POSTFLY_ADMIN_PASSWORD_RESET` to `true`.
-2. Restart Postfly. Its log says that the admin has the new password.
+2. Restart Postfly. Its log says that the admin has the new password. Every browser that was
+   signed in is signed out.
 3. Remove `POSTFLY_ADMIN_PASSWORD_RESET` again. It is meant for one start. While it stays,
    every start sets this password again.
 

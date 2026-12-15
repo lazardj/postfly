@@ -1,6 +1,7 @@
 package org.postfly.auth;
 
 import java.util.Optional;
+import java.util.UUID;
 import org.postfly.common.InvalidInputException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -19,10 +20,12 @@ public class AdminAccounts {
     }
 
     private final UserRepository users;
+    private final SessionRepository sessions;
     private final PasswordEncoder passwords;
 
-    AdminAccounts(UserRepository users, PasswordEncoder passwords) {
+    AdminAccounts(UserRepository users, SessionRepository sessions, PasswordEncoder passwords) {
         this.users = users;
+        this.sessions = sessions;
         this.passwords = passwords;
     }
 
@@ -57,7 +60,8 @@ public class AdminAccounts {
     }
 
     /**
-     * Gives the user with this email a new password.
+     * Gives the user with this email a new password, and signs the user out everywhere: whoever is
+     * signed in with the old password may be the reason for the new one.
      *
      * @throws InvalidInputException if the email or the password cannot be used
      */
@@ -73,6 +77,21 @@ public class AdminAccounts {
             return PasswordReset.UNCHANGED;
         }
         user.changePassword(passwords.encode(password));
+        sessions.deleteByUser(user);
         return PasswordReset.CHANGED;
+    }
+
+    /**
+     * Hashes the password of a user again, the way passwords are hashed now. Called at a sign-in,
+     * which is the only time that Postfly has the password.
+     *
+     * @param checkedHash the hash that the password was checked against. If the user has another
+     *     one by now, the password was changed in the meantime, and nothing happens.
+     */
+    @Transactional
+    public void renewHash(UUID userId, String checkedHash, String password) {
+        users.findById(userId)
+                .filter(user -> user.getPasswordHash().equals(checkedHash))
+                .ifPresent(user -> user.changePassword(passwords.encode(password)));
     }
 }

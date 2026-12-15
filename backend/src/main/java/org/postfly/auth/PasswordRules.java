@@ -19,15 +19,31 @@ final class PasswordRules {
     private PasswordRules() {}
 
     /**
+     * @throws InvalidInputException if there is no password at all
+     */
+    static void checkThatThereIsOne(String password) {
+        if (password == null || password.isEmpty()) {
+            throw new InvalidInputException(FIELD, "Enter a password.");
+        }
+    }
+
+    /** Whether the password is longer than a password can be, so that it is nobody's. */
+    static boolean isTooLong(String password) {
+        return lengthOf(password) > MAX_LENGTH;
+    }
+
+    /** Counted as a person counts: an emoji is one character, not two. */
+    private static int lengthOf(String password) {
+        return password.codePointCount(0, password.length());
+    }
+
+    /**
      * @throws InvalidInputException if the password cannot be used. Its message never repeats the
      *     password.
      */
     static void check(String password) {
-        if (password == null || password.isEmpty()) {
-            throw new InvalidInputException(FIELD, "Enter a password.");
-        }
-        // Counted as a person counts them: an emoji is one character, not two.
-        int length = password.codePointCount(0, password.length());
+        checkThatThereIsOne(password);
+        int length = lengthOf(password);
         if (length < MIN_LENGTH) {
             throw new InvalidInputException(
                     FIELD,

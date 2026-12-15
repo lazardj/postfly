@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -28,7 +29,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.postfly.IntegrationTest;
 import org.postfly.TestData;
-import org.postfly.auth.AuthController.SetupRequest;
+import org.postfly.auth.AuthController.EmailAndPassword;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -36,6 +37,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -44,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * {@code GET /api/auth/session} and {@code POST /api/auth/setup}. These tests commit their rows and
- * clean up afterwards.
+ * clean up afterwards. {@link SignInTests} has the sign-in and what follows from it.
  */
 @IntegrationTest
 @ExtendWith(OutputCaptureExtension.class)
@@ -69,6 +71,8 @@ class AuthEndpointTests {
     @Autowired private PasswordEncoder passwords;
 
     @Autowired private TestData data;
+
+    @Autowired private JdbcClient jdbc;
 
     @Autowired private JsonMapper json;
 
@@ -128,25 +132,89 @@ class AuthEndpointTests {
                 .hasStatus(HttpStatus.CREATED)
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
         User admin = users.findByEmail(EMAIL).orElseThrow();
-        assertThat(result)
-                .bodyJson()
-                .isStrictlyEqualTo(
-                        "{\"id\": \"%s\", \"email\": \"%s\"}".formatted(admin.getId(), EMAIL));
+        assertThat(result).bodyJson().isStrictlyEqualTo(signedIn(admin));
         assertThat(users.count()).isEqualTo(1);
         assertThat(admin.getRole()).isEqualTo("admin");
         assertThat(admin.getPasswordHash()).startsWith("{argon2}");
         assertThat(passwords.matches(PASSWORD, admin.getPasswordHash())).isTrue();
 
         String body = result.getResponse().getContentAsString();
-        assertThat(body).doesNotContain(PASSWORD, admin.getPasswordHash(), "argon2");
+        String session = result.getResponse().getCookie("postfly_session").getValue();
+        assertThat(body).doesNotContain(PASSWORD, admin.getPasswordHash(), "argon2", session);
         assertThat(output.getAll())
                 .contains("The admin account was created in the setup of the web UI.")
-                .doesNotContain(PASSWORD, EMAIL, "Ana@", admin.getPasswordHash());
+                .doesNotContain(PASSWORD, EMAIL, "Ana@", admin.getPasswordHash(), session);
 
         assertThat(mvc.get().uri("/api/auth/session"))
                 .bodyJson()
-                .extractingPath("$.setupRequired")
-                .isEqualTo(false);
+                .isStrictlyEqualTo("{\"setupRequired\": false, \"user\": null}");
+    }
+
+    /** Whoever sets the instance up has just typed the password, and need not type it again. */
+    @Test
+    void setupSignsTheNewAdminIn() {
+        MvcTestResult result = setup(EMAIL, PASSWORD);
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        User admin = users.findByEmail(EMAIL).orElseThrow();
+        Cookie session = result.getResponse().getCookie("postfly_session");
+        assertThat(session).isNotNull();
+        assertThat(session.isHttpOnly()).isTrue();
+        assertThat(session.getAttribute("SameSite")).isEqualTo("Lax");
+        assertThat(session.getPath()).isEqualTo("/");
+        assertThat(session.getMaxAge()).as("30 days").isEqualTo(30 * 24 * 60 * 60);
+        assertThat(jdbc.sql("SELECT user_id, token_hash FROM sessions").query().listOfRows())
+                .singleElement()
+                .isEqualTo(
+                        Map.of(
+                                "user_id",
+                                admin.getId(),
+                                "token_hash",
+                                SessionToken.hash(session.getValue())));
+
+        Cookie sentBack = new Cookie("postfly_session", session.getValue());
+        assertThat(mvc.get().uri("/api/auth/session").cookie(sentBack))
+                .bodyJson()
+                .isStrictlyEqualTo(signedIn(admin));
+        assertThat(mvc.get().uri("/api/nothing-here").cookie(sentBack))
+                .as("signed in, and nothing answers at this URL")
+                .hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void setupGivesTheBrowserANewCsrfToken() {
+        MvcTestResult result = setup(EMAIL, PASSWORD);
+
+        Cookie token = result.getResponse().getCookie("XSRF-TOKEN");
+        assertThat(token).isNotNull();
+        assertThat(token.getValue()).isNotEqualTo(TOKEN).hasSize(36);
+        assertThat(token.isHttpOnly()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"email\": \"eve@example.test\", \"password\": \"the password of eve\"}",
+                "{\"email\": \"eve@example.test\", \"password\": \"short\"}",
+                "not json"
+            })
+    void setupThatIsRefusedSignsNobodyIn(String body) {
+        accounts.createFirst(EMAIL, PASSWORD).orElseThrow();
+
+        MvcTestResult afterTheSetup = setupWith(body);
+
+        assertThat(afterTheSetup.getResponse().getStatus()).isIn(400, 409);
+        assertThat(afterTheSetup.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM sessions").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void setupWithInputThatCannotBeUsedSignsNobodyIn() {
+        MvcTestResult result = setup(EMAIL, "short");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+        assertThat(jdbc.sql("SELECT count(*) FROM sessions").query(Long.class).single()).isZero();
     }
 
     @Test
@@ -542,13 +610,23 @@ class AuthEndpointTests {
                         HttpResponse.BodyHandlers.ofString());
         assertThat(created.statusCode()).isEqualTo(201);
         assertThat(created.headers().firstValue("content-type")).hasValue("application/json");
-        JsonNode admin = json.readTree(created.body());
+        JsonNode admin = json.readTree(created.body()).get("user");
         assertThat(admin.get("email").asString()).isEqualTo(EMAIL);
         assertThat(users.findByEmail(EMAIL).orElseThrow().getId())
                 .hasToString(admin.get("id").asString());
         assertThat(created.headers().allValues("set-cookie"))
-                .as("no session of the servlet container, and the token stays")
-                .isEmpty();
+                .as("the session, a new CSRF token, and no session of the servlet container")
+                .hasSize(2)
+                .anySatisfy(cookie ->
+                        assertThat(cookie)
+                                .matches(
+                                        "postfly_session=[A-Za-z0-9_-]{43}; Path=/;"
+                                                + " Max-Age=2592000; Expires=[A-Za-z0-9,: ]+ GMT;"
+                                                + " HttpOnly; SameSite=Lax"))
+                .anySatisfy(cookie ->
+                        assertThat(cookie)
+                                .matches("XSRF-TOKEN=[0-9a-f-]{36}; Path=/; SameSite=Lax")
+                                .doesNotContain(token));
 
         HttpResponse<String> again =
                 http.send(
@@ -566,10 +644,15 @@ class AuthEndpointTests {
 
     @Test
     void setupRequestDoesNotPrintItsPassword() {
-        assertThat(new SetupRequest(EMAIL, PASSWORD))
-                .hasToString("SetupRequest[email=ana@example.test, password=(not shown)]");
-        assertThat(new SetupRequest(null, null))
-                .hasToString("SetupRequest[email=null, password=null]");
+        assertThat(new EmailAndPassword(EMAIL, PASSWORD))
+                .hasToString("EmailAndPassword[email=ana@example.test, password=(not shown)]");
+        assertThat(new EmailAndPassword(null, null))
+                .hasToString("EmailAndPassword[email=null, password=null]");
+    }
+
+    private static String signedIn(User user) {
+        return "{\"setupRequired\": false, \"user\": {\"id\": \"%s\", \"email\": \"%s\"}}"
+                .formatted(user.getId(), user.getEmail());
     }
 
     /** The body of an error that has nothing to add in its details. */
@@ -591,7 +674,7 @@ class AuthEndpointTests {
     }
 
     private String setupBody(String email, String password) {
-        return json.writeValueAsString(new SetupRequest(email, password));
+        return json.writeValueAsString(new EmailAndPassword(email, password));
     }
 
     /** The request of a browser that has its token and sends it back, as the web app does. */

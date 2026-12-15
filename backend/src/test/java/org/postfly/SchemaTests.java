@@ -54,6 +54,7 @@ class SchemaTests {
         assertThat(tables)
                 .containsExactlyInAnyOrder(
                         "users",
+                        "sessions",
                         "api_keys",
                         "sources",
                         "destinations",
@@ -78,6 +79,77 @@ class SchemaTests {
                 .containsEntry("password_hash", "hashed")
                 .containsEntry("role", "admin");
         assertThat(timestamp(row, "created_at")).isCloseTo(Instant.now(), within(1, MINUTES));
+    }
+
+    @Test
+    void roundTripsSessions() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        UUID id =
+                jdbc.sql(
+                                """
+                                INSERT INTO sessions
+                                  (user_id, token_hash, created_at, last_seen_at, expires_at)
+                                VALUES (?, ?, now(), now(), now() + interval '30 days')
+                                RETURNING id
+                                """)
+                        .params(user, "hash-of-a-token")
+                        .query(UUID.class)
+                        .single();
+
+        Map<String, Object> row = row("sessions", id);
+        assertThat(id.version()).isEqualTo(7);
+        assertThat(row)
+                .containsEntry("user_id", user)
+                .containsEntry("token_hash", "hash-of-a-token");
+        assertThat(timestamp(row, "created_at")).isCloseTo(Instant.now(), within(1, MINUTES));
+        assertThat(timestamp(row, "last_seen_at")).isCloseTo(Instant.now(), within(1, MINUTES));
+        assertThat(timestamp(row, "expires_at"))
+                .isCloseTo(Instant.now().plus(30, ChronoUnit.DAYS), within(1, MINUTES));
+    }
+
+    /** A token is looked up by its hash, so two sessions must never share one. */
+    @Test
+    void twoSessionsCannotHaveTheSameToken() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        String insert =
+                """
+                INSERT INTO sessions (user_id, token_hash, created_at, last_seen_at, expires_at)
+                VALUES (?, 'the-same-hash', now(), now(), now())
+                """;
+        jdbc.sql(insert).params(user).update();
+
+        assertThatThrownBy(() -> jdbc.sql(insert).params(user).update())
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    /** Nobody stays signed in as a user who is gone. */
+    @Test
+    void sessionsOfAUserGoWithTheUser() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        INSERT INTO sessions
+                          (user_id, token_hash, created_at, last_seen_at, expires_at)
+                        VALUES (?, 'hash', now(), now(), now())
+                        """)
+                .params(user)
+                .update();
+
+        jdbc.sql("DELETE FROM users WHERE id = ?").params(user).update();
+
+        assertThat(jdbc.sql("SELECT count(*) FROM sessions").query(Long.class).single()).isZero();
     }
 
     @Test

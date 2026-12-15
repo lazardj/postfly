@@ -89,10 +89,12 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
   (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
-  (`FOR KEY SHARE`) and the lock for creating the first user (`LOCK TABLE`). Don't turn one
-  into changes of an entity.
-- An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery` and
-  `DeliveryAttempt`. A delivery changes only through the statements in `DeliveryRepository`.
+  (`FOR KEY SHARE`), the lock for creating the first user (`LOCK TABLE`) and the note that a
+  session was used (it must not fail when the session is gone). Don't turn one into changes of
+  an entity.
+- An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
+  `DeliveryAttempt` and `Session`. A delivery changes only through the statements in
+  `DeliveryRepository`, a session only through those in `SessionRepository`.
 - A value inside an entity, such as JSON or an encrypted value, is replaced and never edited in
   place. Its converter says so with `@Immutable`, which spares Hibernate a copy of the value for
   every row it reads. `PersistenceMappingTests` checks this rule and the one before it.
@@ -112,6 +114,11 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   tests share for one that keeps tokens in a servlet session.
 - Nothing starts a servlet session (`HttpSession`). `SecurityConfig` has one set of rules for
   each kind of URL: `/in/**`, `/api/**` and everything else.
+- A sign-in is a row in `sessions`. The browser has its token in the cookie `postfly_session`,
+  the row has only the SHA-256 of the token. `SessionAuthenticationFilter` signs a request in
+  by the cookie, for `/api/**` only. Nothing about a sign-in is kept in memory, so that it
+  counts at every instance and after a restart. A test that needs to be signed in signs in
+  over HTTP and sends the cookie back.
 
 ### Web
 
