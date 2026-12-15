@@ -113,7 +113,7 @@ public class ApiErrorResolver implements HandlerExceptionResolver {
             case ApiException refused ->
                     new Answer(
                             refused.status(),
-                            HttpHeaders.EMPTY,
+                            headersOf(refused),
                             ApiError.of(refused.code(), refused.getMessage(), refused.details()));
             case HttpMessageNotReadableException unreadable ->
                     new Answer(
@@ -134,6 +134,12 @@ public class ApiErrorResolver implements HandlerExceptionResolver {
                             HttpHeaders.EMPTY,
                             ApiError.of(ApiError.INTERNAL_ERROR, INTERNAL_ERROR_MESSAGE));
         };
+    }
+
+    private static HttpHeaders headersOf(ApiException refused) {
+        HttpHeaders headers = new HttpHeaders();
+        refused.headers().forEach(headers::add);
+        return headers;
     }
 
     /** The name of the status in lower case: {@code not_found}, {@code method_not_allowed}. */

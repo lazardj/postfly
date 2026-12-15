@@ -23,6 +23,23 @@ CREATE TABLE sessions (
   expires_at   timestamptz NOT NULL
 );
 
+-- A sign-in that failed, or one whose password is being checked right now. Postfly counts
+-- them to stop someone who tries one password after another. A row goes when its sign-in
+-- succeeds, and when it is older than the time that Postfly counts over.
+CREATE TABLE sign_in_attempts (
+  id           uuid PRIMARY KEY DEFAULT uuidv7(),
+  -- Where the request came from: an IPv4 address, or the /64 network of an IPv6 address.
+  address      text NOT NULL,
+  -- The SHA-256 hash of the email address that was tried, in hex. People type other things
+  -- into that field by mistake, a password for one, so the text itself is not kept.
+  email_hash   text NOT NULL,
+  attempted_at timestamptz NOT NULL
+);
+
+CREATE INDEX sign_in_attempts_address ON sign_in_attempts (address, attempted_at);
+CREATE INDEX sign_in_attempts_email ON sign_in_attempts (email_hash, attempted_at);
+CREATE INDEX sign_in_attempts_time ON sign_in_attempts (attempted_at);
+
 CREATE TABLE api_keys (
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   name         text NOT NULL,

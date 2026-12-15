@@ -66,6 +66,7 @@ class PersistenceMappingTests {
                         "Connection.retryPolicy");
         assertThat(copied).isEmpty();
         assertThat(neverChanging)
-                .containsExactlyInAnyOrder("Event", "Delivery", "DeliveryAttempt", "Session");
+                .containsExactlyInAnyOrder(
+                        "Event", "Delivery", "DeliveryAttempt", "Session", "SignInAttempt");
     }
 }

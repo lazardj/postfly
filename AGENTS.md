@@ -89,12 +89,12 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
   (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
-  (`FOR KEY SHARE`), the lock for creating the first user (`LOCK TABLE`) and the note that a
-  session was used (it must not fail when the session is gone). Don't turn one into changes of
-  an entity.
+  (`FOR KEY SHARE`), the lock for creating the first user (`LOCK TABLE`), the note that a
+  session was used (it must not fail when the session is gone) and the count of failed sign-ins
+  for an email address (a sum over groups). Don't turn one into changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
-  `DeliveryAttempt` and `Session`. A delivery changes only through the statements in
-  `DeliveryRepository`, a session only through those in `SessionRepository`.
+  `DeliveryAttempt`, `Session` and `SignInAttempt`. A delivery changes only through the
+  statements in `DeliveryRepository`, a session only through those in `SessionRepository`.
 - A value inside an entity, such as JSON or an encrypted value, is replaced and never edited in
   place. Its converter says so with `@Immutable`, which spares Hibernate a copy of the value for
   every row it reads. `PersistenceMappingTests` checks this rule and the one before it.
@@ -119,6 +119,15 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   by the cookie, for `/api/**` only. Nothing about a sign-in is kept in memory, so that it
   counts at every instance and after a restart. A test that needs to be signed in signs in
   over HTTP and sends the cookie back.
+- Sign-ins that fail are counted in `sign_in_attempts`, for the address they come from and for
+  the email address they name (`SignInAttempts`). An attempt is written down before its
+  password is checked, outside any transaction, and counted after that. Don't turn this
+  around: counting first lets every request through that arrives at the same moment. Every
+  statement of `SignInAttemptRepository` has a transaction of its own, the reads too, so that a
+  sign-in holds one database connection at a time. Requests that each keep one connection and
+  wait for a second use up the pool and then wait for each other.
+- No request body of the API is larger than 1 MiB. `ApiBodyLimitFilter` answers `413` before
+  anything reads a larger one.
 - What a reverse proxy says in `X-Forwarded-For` and `X-Forwarded-Proto` is read by
   `ForwardedRequestFilter`, for `/api/**` only and only from the proxies in
   `POSTFLY_TRUSTED_PROXIES`. Code asks the request (`getRemoteAddr()`, `isSecure()`) and never

@@ -15,6 +15,7 @@ public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final Map<String, Object> details;
+    private final Map<String, String> headers;
 
     /**
      * @param status the status of the response, a 4xx one
@@ -26,10 +27,24 @@ public class ApiException extends RuntimeException {
 
     public ApiException(
             HttpStatus status, String code, String message, Map<String, Object> details) {
+        this(status, code, message, details, Map.of());
+    }
+
+    /**
+     * @param headers headers that the response gets on top of its own, by name. For example {@code
+     *     Retry-After}, for an answer that says when to ask again.
+     */
+    public ApiException(
+            HttpStatus status,
+            String code,
+            String message,
+            Map<String, Object> details,
+            Map<String, String> headers) {
         super(message);
         this.status = status;
         this.code = code;
         this.details = Map.copyOf(details);
+        this.headers = Map.copyOf(headers);
     }
 
     public HttpStatus status() {
@@ -42,5 +57,9 @@ public class ApiException extends RuntimeException {
 
     public Map<String, Object> details() {
         return details;
+    }
+
+    public Map<String, String> headers() {
+        return headers;
     }
 }

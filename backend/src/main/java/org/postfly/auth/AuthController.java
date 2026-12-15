@@ -2,7 +2,9 @@ package org.postfly.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Optional;
 import java.util.UUID;
+import org.postfly.auth.SignInAttempts.Attempt;
 import org.postfly.common.ApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,16 +37,19 @@ class AuthController {
 
     private final AdminAccounts accounts;
     private final Credentials credentials;
+    private final SignInAttempts attempts;
     private final Sessions sessions;
     private final CsrfTokenRepository csrfTokens;
 
     AuthController(
             AdminAccounts accounts,
             Credentials credentials,
+            SignInAttempts attempts,
             Sessions sessions,
             CsrfTokenRepository csrfTokens) {
         this.accounts = accounts;
         this.credentials = credentials;
+        this.attempts = attempts;
         this.sessions = sessions;
         this.csrfTokens = csrfTokens;
     }
@@ -99,22 +104,26 @@ class AuthController {
 
     /**
      * Signs a user in. A wrong password and an address that nobody has get the same answer, {@code
-     * 401}.
+     * 401}. After too many of those, the answer is {@code 429} for a while, whatever the password
+     * (see {@link SignInAttempts}).
      */
     @PostMapping("/login")
     SessionView login(
             @RequestBody EmailAndPassword login,
             HttpServletRequest request,
             HttpServletResponse response) {
-        User user =
-                credentials
-                        .check(login.email(), login.password())
-                        .orElseThrow(() ->
-                                new ApiException(
-                                        HttpStatus.UNAUTHORIZED,
-                                        INVALID_CREDENTIALS,
-                                        INVALID_CREDENTIALS_MESSAGE));
-        return signIn(user, request, response);
+        // What is not a sign-in at all is turned away first. It is no guess, so it does not count.
+        String email = EmailAddress.normalize(login.email());
+        PasswordRules.checkThatThereIsOne(login.password());
+        Attempt attempt = attempts.begin(request.getRemoteAddr(), email);
+        Optional<User> user = credentials.check(email, login.password());
+        if (user.isEmpty()) {
+            attempts.failed(attempt);
+            throw new ApiException(
+                    HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE);
+        }
+        attempts.succeeded(attempt);
+        return signIn(user.get(), request, response);
     }
 
     /** Ends the session of the request. Signing out twice, or without a session, is fine. */

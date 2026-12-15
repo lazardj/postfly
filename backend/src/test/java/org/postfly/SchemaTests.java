@@ -55,6 +55,7 @@ class SchemaTests {
                 .containsExactlyInAnyOrder(
                         "users",
                         "sessions",
+                        "sign_in_attempts",
                         "api_keys",
                         "sources",
                         "destinations",
@@ -150,6 +151,47 @@ class SchemaTests {
         jdbc.sql("DELETE FROM users WHERE id = ?").params(user).update();
 
         assertThat(jdbc.sql("SELECT count(*) FROM sessions").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void roundTripsSignInAttempts() {
+        Instant at = Instant.parse("2026-03-01T10:00:00.123456Z");
+        UUID id =
+                jdbc.sql(
+                                """
+                                INSERT INTO sign_in_attempts (address, email_hash, attempted_at)
+                                VALUES (?, ?, ?)
+                                RETURNING id
+                                """)
+                        .params("2001:db8:1:2:0:0:0:0/64", "hash-of-an-address", Timestamp.from(at))
+                        .query(UUID.class)
+                        .single();
+
+        Map<String, Object> row = row("sign_in_attempts", id);
+        assertThat(id.version()).isEqualTo(7);
+        assertThat(row)
+                .containsOnlyKeys("id", "address", "email_hash", "attempted_at")
+                .containsEntry("address", "2001:db8:1:2:0:0:0:0/64")
+                .containsEntry("email_hash", "hash-of-an-address");
+        assertThat(timestamp(row, "attempted_at")).isEqualTo(at);
+    }
+
+    /** The counts look attempts up by their sender, and the clean-up by their time. */
+    @Test
+    void signInAttemptsAreIndexedByWhatTheyAreLookedUpBy() {
+        List<String> indexes =
+                jdbc.sql(
+                                """
+                                SELECT indexdef FROM pg_indexes
+                                WHERE schemaname = 'public' AND tablename = 'sign_in_attempts'
+                                """)
+                        .query(String.class)
+                        .list();
+
+        assertThat(indexes)
+                .anyMatch(index -> index.endsWith("(address, attempted_at)"))
+                .anyMatch(index -> index.endsWith("(email_hash, attempted_at)"))
+                .anyMatch(index -> index.endsWith("(attempted_at)"));
     }
 
     @Test

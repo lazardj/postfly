@@ -119,6 +119,33 @@ class ApiErrorResolverTests {
         assertThat(output.getAll()).as("a refusal is no fault, so nothing is logged").isEmpty();
     }
 
+    /** For an answer that says when to ask again, for one. */
+    @Test
+    void refusalOfTheApiCanAddHeadersToItsAnswer() throws Exception {
+        MockHttpServletResponse response =
+                answerTo(
+                        new ApiException(
+                                HttpStatus.TOO_MANY_REQUESTS,
+                                "too_many",
+                                "Try again later.",
+                                Map.of("retryAfterSeconds", 90),
+                                Map.of("Retry-After", "90")));
+
+        assertThat(response.getStatus()).isEqualTo(429);
+        assertThat(response.getHeaders("Retry-After")).containsExactly("90");
+        assertThat(response.getContentType()).isEqualTo("application/json");
+        assertThat(errorOf(response).at("/details/retryAfterSeconds").asInt()).isEqualTo(90);
+    }
+
+    @Test
+    void refusalOfTheApiAddsNoHeaderUnlessItNamesOne() {
+        MockHttpServletResponse response =
+                answerTo(new ApiException(HttpStatus.CONFLICT, "source_in_use", "In use."));
+
+        assertThat(response.getHeaderNames())
+                .containsExactlyInAnyOrder("Content-Type", "Content-Length");
+    }
+
     /** Jackson's words repeat a part of the body, which can be a part of a password. */
     @Test
     void bodyThatCannotBeReadIsNotRepeated(CapturedOutput output) throws Exception {

@@ -75,6 +75,38 @@ in. A new password ends all of them (see [A forgotten password](#a-forgotten-pas
 Postfly keeps sign-ins in its database, not in memory. A restart or an update signs nobody
 out, and if several instances share one database, a sign-in counts at each of them.
 
+### Too many failed sign-ins
+
+Postfly stops someone who tries one password after another. It counts the sign-ins that
+failed in the last 15 minutes:
+
+- After 10 from one address, it refuses further sign-ins from that address.
+- After 20 for one email address, from wherever they came, it refuses further sign-ins for
+  that email address.
+
+A sign-in that is refused is refused whatever its password, the right one too. The answer
+says how long to wait. A failed sign-in counts for 15 minutes and then no more, so waiting is
+all it takes. A sign-in that succeeds does not count, and whoever is signed in stays signed in.
+
+- "One address" is one IPv4 address. With IPv6 it is one network of the size that an internet
+  provider gives to one customer (a `/64`).
+- Behind a reverse proxy, set `POSTFLY_TRUSTED_PROXIES`
+  (see [Behind a reverse proxy](#behind-a-reverse-proxy)). Without it, every sign-in comes
+  from the address of the proxy, and everyone shares the 10 sign-ins of that one address.
+- Postfly's log says when an address or an email address has used up its sign-ins. It names
+  the address, and never the email address.
+- The count is in the database. It holds at every instance and after a restart.
+
+Someone who fails on purpose, from several addresses, can keep the admin's email address
+closed in this way. The lasting answer is to let only those reach the web UI who should: only
+the URLs for webhooks (`/in/...`) have to be open to the internet. To let the admin in at
+once, delete what Postfly has counted. With the Compose file in `deploy/`:
+
+```sh
+docker compose -f deploy/docker-compose.yml exec postgres \
+  psql -U postfly -c "DELETE FROM sign_in_attempts"
+```
+
 ### A forgotten password
 
 Postfly sends no email, so it cannot send a link to reset a password. Whoever can change
@@ -182,6 +214,9 @@ the headers or the URL.
 Postfly stores every body in the database, so raise the limit only as far as your providers
 need. Most webhooks are far below the default of 1 MiB, but a provider may send more: GitHub,
 for example, sends payloads of up to 25 MB.
+
+The setting is for webhooks only. A request to the API (`/api/...`), which is what the web UI
+talks to, can have a body of up to 1 MiB, and that limit is fixed.
 
 ## The delivery worker
 
