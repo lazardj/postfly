@@ -40,15 +40,21 @@ CREATE INDEX sign_in_attempts_address ON sign_in_attempts (address, attempted_at
 CREATE INDEX sign_in_attempts_email ON sign_in_attempts (email_hash, attempted_at);
 CREATE INDEX sign_in_attempts_time ON sign_in_attempts (attempted_at);
 
+-- A key that a program sends to use the API (Authorization: Bearer pf_...).
 CREATE TABLE api_keys (
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   name         text NOT NULL,
-  -- The first characters of the key, shown in the UI, for example "pf_live_ab12".
+  -- The first characters of the key, shown in the UI to tell keys apart, for example
+  -- "pf_ab12cd34".
   prefix       text NOT NULL,
-  -- A hash of the full key. The full key is shown once, when it is created.
-  key_hash     text NOT NULL,
-  created_by   uuid REFERENCES users(id),
+  -- The SHA-256 hash of the full key, in hex. The full key is shown once, when it is created,
+  -- so a copy of this table lets nobody in.
+  key_hash     text UNIQUE NOT NULL,
+  -- Who created the key. Empty once that user is gone: the key goes on working.
+  created_by   uuid REFERENCES users(id) ON DELETE SET NULL,
+  -- Moved forward while the key is in use, about once a minute.
   last_used_at timestamptz,
+  -- Set when the key is revoked. It lets nobody in from then on, and it stays in the list.
   revoked_at   timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now()
 );

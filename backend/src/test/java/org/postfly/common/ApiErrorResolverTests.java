@@ -4,15 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -26,8 +29,11 @@ import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -177,6 +183,34 @@ class ApiErrorResolverTests {
                         "{\"error\":{\"code\":\"not_found\","
                                 + "\"message\":\"The API has nothing at this URL.\","
                                 + "\"details\":{}}}");
+    }
+
+    /** An id that can be no id is the id of nothing. What was sent is not repeated. */
+    @Test
+    void idInThePathThatIsNoIdNamesNothing(CapturedOutput output) throws Exception {
+        MockHttpServletResponse response = answerTo(mismatch(0, "id", UUID.class));
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getContentAsString())
+                .isEqualTo(
+                        "{\"error\":{\"code\":\"not_found\","
+                                + "\"message\":\"The API has nothing at this URL.\","
+                                + "\"details\":{}}}");
+        assertThat(output.getAll()).isEmpty();
+    }
+
+    @Test
+    void valueInTheQueryOfTheWrongKindIsInputThatCannotBeUsed(CapturedOutput output)
+            throws Exception {
+        MockHttpServletResponse response = answerTo(mismatch(1, "limit", int.class));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString())
+                .isEqualTo(
+                        "{\"error\":{\"code\":\"invalid_input\","
+                                + "\"message\":\"The value of limit cannot be used.\","
+                                + "\"details\":{\"field\":\"limit\"}}}");
+        assertThat(output.getAll()).isEmpty();
     }
 
     @Test
@@ -391,5 +425,22 @@ class ApiErrorResolverTests {
 
     private static MockHttpServletRequest request(String method, String uri) {
         return new MockHttpServletRequest(method, uri);
+    }
+
+    /** A method of the kind that takes an id in the path and a number in the query. */
+    @SuppressWarnings("unused")
+    private static void handler(@PathVariable UUID id, @RequestParam int limit) {}
+
+    /** What Spring throws when the value for a parameter of that method is of the wrong kind. */
+    private static MethodArgumentTypeMismatchException mismatch(
+            int parameter, String name, Class<?> type) throws Exception {
+        Method handler =
+                ApiErrorResolverTests.class.getDeclaredMethod("handler", UUID.class, int.class);
+        return new MethodArgumentTypeMismatchException(
+                SECRET,
+                type,
+                name,
+                new MethodParameter(handler, parameter),
+                new IllegalArgumentException(SECRET));
     }
 }

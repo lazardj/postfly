@@ -18,15 +18,19 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Signs a request in by its session cookie. A request without one, or with one that belongs to no
- * session, goes on as a request of nobody, and the rules decide what that may do.
+ * session, goes on as a request of nobody, and the rules decide what that may do. A request that an
+ * API key let in is left as it is (see {@link ApiKeyAuthenticationFilter}).
  *
  * <p>This is not a bean on purpose: Spring Boot would put a filter bean in front of every URL, and
  * this one belongs to the API only. {@link SecurityConfig} creates it.
  */
 final class SessionAuthenticationFilter extends OncePerRequestFilter {
 
+    /** What a signed-in user may do is decided by this. Every user is an admin. */
+    static final String ROLE = "ROLE_ADMIN";
+
     private static final List<SimpleGrantedAuthority> ADMIN =
-            List.of(new SimpleGrantedAuthority("ROLE_ADMIN"));
+            List.of(new SimpleGrantedAuthority(ROLE));
 
     private final Sessions sessions;
     private final ApiErrorResolver errors;
@@ -47,7 +51,12 @@ final class SessionAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Optional<String> token = SessionCookie.read(request);
+        // A request that an API key let in is a request of the holder of that key. Its cookie,
+        // if it has one, counts for nothing.
+        Optional<String> token =
+                ApiKeyAuthenticationFilter.letInByKey(request)
+                        ? Optional.empty()
+                        : SessionCookie.read(request);
         if (token.isPresent()) {
             Optional<SignedIn> signedIn;
             try {

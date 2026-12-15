@@ -29,6 +29,9 @@ public record ApiError(Body error) {
     /** The request has no CSRF token, or not the one of its cookie. */
     public static final String CSRF_TOKEN_INVALID = "csrf_token_invalid";
 
+    /** There is no such thing: nothing at this URL, or nothing with this id. */
+    public static final String NOT_FOUND = "not_found";
+
     /** Postfly failed. Its log says how. */
     public static final String INTERNAL_ERROR = "internal_error";
 

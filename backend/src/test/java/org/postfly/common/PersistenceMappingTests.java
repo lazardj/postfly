@@ -67,6 +67,11 @@ class PersistenceMappingTests {
         assertThat(copied).isEmpty();
         assertThat(neverChanging)
                 .containsExactlyInAnyOrder(
-                        "Event", "Delivery", "DeliveryAttempt", "Session", "SignInAttempt");
+                        "Event",
+                        "Delivery",
+                        "DeliveryAttempt",
+                        "Session",
+                        "SignInAttempt",
+                        "ApiKey");
     }
 }

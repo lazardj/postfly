@@ -90,11 +90,14 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
   (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
   (`FOR KEY SHARE`), the lock for creating the first user (`LOCK TABLE`), the note that a
-  session was used (it must not fail when the session is gone) and the count of failed sign-ins
-  for an email address (a sum over groups). Don't turn one into changes of an entity.
+  session was used (it must not fail when the session is gone), the count of failed sign-ins
+  for an email address (a sum over groups) and the two changes of an API key (written back as
+  an entity, the note of its use could undo its revocation). Don't turn one into changes of an
+  entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
-  `DeliveryAttempt`, `Session` and `SignInAttempt`. A delivery changes only through the
-  statements in `DeliveryRepository`, a session only through those in `SessionRepository`.
+  `DeliveryAttempt`, `Session`, `SignInAttempt` and `ApiKey`. A delivery changes only through
+  the statements in `DeliveryRepository`, a session only through those in `SessionRepository`,
+  an API key only through those in `ApiKeyRepository`.
 - A value inside an entity, such as JSON or an encrypted value, is replaced and never edited in
   place. Its converter says so with `@Immutable`, which spares Hibernate a copy of the value for
   every row it reads. `PersistenceMappingTests` checks this rule and the one before it.
@@ -118,7 +121,18 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   the row has only the SHA-256 of the token. `SessionAuthenticationFilter` signs a request in
   by the cookie, for `/api/**` only. Nothing about a sign-in is kept in memory, so that it
   counts at every instance and after a restart. A test that needs to be signed in signs in
-  over HTTP and sends the cookie back.
+  over HTTP and sends the cookie back (`TestAdmin`).
+- A program is let in by an API key: `Authorization: Bearer pf_...`. The table `api_keys` has
+  only the SHA-256 of the key, and the key is shown once, when it is created.
+  `ApiKeyAuthenticationFilter` reads the header, for `/api/**` only and before the CSRF check.
+  A request with that header is answered by its key alone: its cookie counts for nothing, and
+  a wrong key is `401` whatever the request asks for. A request that a key let in needs no CSRF
+  token. Nothing about a key is kept in memory, so a revocation holds at every instance from
+  the next request on.
+- A controller gets who a request comes from with `@AuthenticationPrincipal`: `SignedIn` for a
+  user, `ApiKeyHolder` for a key. What takes a user and no key is named in `SecurityConfig`
+  (`FOR_USERS_ONLY`): the API keys themselves, because a key that could create keys would
+  outlive its own revocation.
 - Sign-ins that fail are counted in `sign_in_attempts`, for the address they come from and for
   the email address they name (`SignInAttempts`). An attempt is written down before its
   password is checked, outside any transaction, and counted after that. Don't turn this

@@ -142,7 +142,7 @@ public class SignInAttempts {
 
     /** What the database stores for the email address of an attempt: its SHA-256 hash, in hex. */
     static String hash(String email) {
-        return SessionToken.hash(email);
+        return Sha256.hex(email);
     }
 
     /**

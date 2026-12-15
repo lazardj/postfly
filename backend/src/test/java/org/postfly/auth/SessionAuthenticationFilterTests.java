@@ -128,6 +128,31 @@ class SessionAuthenticationFilterTests {
                 .startsWith("postfly_session=; Path=/; Max-Age=0;");
     }
 
+    /**
+     * A request with a key is a request of the holder of that key. A cookie next to it signs nobody
+     * in and is not asked about, also not a cookie of no session, which would be cleared.
+     */
+    @Test
+    void requestThatAnApiKeyLetInIsLeftAsItIs() throws Exception {
+        ApiKeys keys = mock(ApiKeys.class);
+        ApiKeyHolder ci = new ApiKeyHolder(UUID.randomUUID(), "ci");
+        when(keys.find("a-key")).thenReturn(Optional.of(ci));
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer a-key");
+        request.setCookies(new Cookie("postfly_session", TOKEN));
+        ApiKeyAuthenticationFilter keyFilter =
+                new ApiKeyAuthenticationFilter(
+                        keys,
+                        new ApiErrorResolver(new ApiErrorWriter(JsonMapper.builder().build())),
+                        contexts);
+
+        keyFilter.doFilter(request, response, (req, res) -> filter.doFilter(req, res, rest));
+
+        assertThat(rest.getRequest()).isNotNull();
+        assertThat(seenByTheRest.getPrincipal()).isEqualTo(ci);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+        verifyNoInteractions(sessions);
+    }
+
     /** No controller is reached, so the failure is answered here, in the form of the API. */
     @Test
     void failureOfTheDatabaseIsAnsweredAsAFaultAndTheRequestGoesNoFurther(CapturedOutput output)

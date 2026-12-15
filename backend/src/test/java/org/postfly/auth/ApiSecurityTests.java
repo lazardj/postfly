@@ -72,6 +72,9 @@ class ApiSecurityTests {
         if (!method.equals("HEAD")) {
             assertThat(result).bodyJson().isStrictlyEqualTo(UNAUTHENTICATED);
         }
+        assertThat(result.getResponse().getHeaders("WWW-Authenticate"))
+                .as("every 401 says how to get in")
+                .containsExactly("Bearer");
     }
 
     /** The same answer whether the URL exists or not: it says nothing about what the API has. */

@@ -15,6 +15,8 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.util.DisconnectedClientHelper;
@@ -120,6 +122,7 @@ public class ApiErrorResolver implements HandlerExceptionResolver {
                             HttpStatus.BAD_REQUEST,
                             HttpHeaders.EMPTY,
                             ApiError.of(ApiError.INVALID_BODY, INVALID_BODY_MESSAGE));
+            case MethodArgumentTypeMismatchException mismatch -> answerTo(mismatch);
             case ErrorResponse found when !found.getStatusCode().is5xxServerError() ->
                     new Answer(
                             found.getStatusCode(),
@@ -134,6 +137,28 @@ public class ApiErrorResolver implements HandlerExceptionResolver {
                             HttpHeaders.EMPTY,
                             ApiError.of(ApiError.INTERNAL_ERROR, INTERNAL_ERROR_MESSAGE));
         };
+    }
+
+    /**
+     * A value in the URL is not of the kind that the URL takes, for example an id that is no id. In
+     * the path, it names nothing that exists. In the query, it is a value that cannot be used. The
+     * value itself stays out of the answer.
+     */
+    private static Answer answerTo(MethodArgumentTypeMismatchException mismatch) {
+        if (mismatch.getParameter().hasParameterAnnotation(PathVariable.class)) {
+            return new Answer(
+                    HttpStatus.NOT_FOUND,
+                    HttpHeaders.EMPTY,
+                    ApiError.of(ApiError.NOT_FOUND, MESSAGES.get(404)));
+        }
+        String name = mismatch.getName();
+        return new Answer(
+                HttpStatus.BAD_REQUEST,
+                HttpHeaders.EMPTY,
+                ApiError.of(
+                        ApiError.INVALID_INPUT,
+                        "The value of %s cannot be used.".formatted(name),
+                        Map.of(ApiError.FIELD, name)));
     }
 
     private static HttpHeaders headersOf(ApiException refused) {

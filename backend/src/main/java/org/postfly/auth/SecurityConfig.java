@@ -32,7 +32,8 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
  * </ul>
  *
  * <p>None of them starts a servlet session. A user is signed in by a session of Postfly's own,
- * which is a row in the database (see {@link Sessions}). API keys are still to come.
+ * which is a row in the database (see {@link Sessions}). A program is let in by an API key (see
+ * {@link ApiKeys}).
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
@@ -44,6 +45,12 @@ class SecurityConfig {
     private static final String[] PUBLIC_API = {
         "/api/auth/session", "/api/auth/setup", "/api/auth/login", "/api/auth/logout"
     };
+
+    /**
+     * What takes a signed-in user and no API key: the API keys themselves. A key that could create
+     * keys would outlive its own revocation, in the keys that it created.
+     */
+    private static final String FOR_USERS_ONLY = "/api/api-keys/**";
 
     @Bean
     @Order(1)
@@ -65,6 +72,9 @@ class SecurityConfig {
      * <p>The requests that lead to a sign-in are protected too. Otherwise a page of another site
      * could set up a new instance that the visitor's browser can reach, with a password of its own
      * choosing.
+     *
+     * <p>A request that an API key let in is left out. No cookie lets it in, and a page of another
+     * site cannot make a browser send the header that holds the key.
      */
     @Bean
     @Order(2)
@@ -73,6 +83,7 @@ class SecurityConfig {
             CsrfTokenRepository csrfTokens,
             ApiRefusals refusals,
             Sessions sessions,
+            ApiKeys keys,
             ApiErrorResolver errors,
             TrustedProxies proxies)
             throws Exception {
@@ -88,15 +99,24 @@ class SecurityConfig {
                 // Before the CSRF check, which sets a cookie: the cookie must be Secure when the
                 // request reached the proxy over HTTPS.
                 .addFilterBefore(new ForwardedRequestFilter(proxies), CsrfFilter.class)
+                // Before the CSRF check as well, which has to know whether a key let the
+                // request in.
+                .addFilterBefore(
+                        new ApiKeyAuthenticationFilter(keys, errors, signedIn), CsrfFilter.class)
                 .authorizeHttpRequests(requests ->
                         requests.requestMatchers(PUBLIC_API)
                                 .permitAll()
+                                .requestMatchers(FOR_USERS_ONLY)
+                                .hasAuthority(SessionAuthenticationFilter.ROLE)
                                 .anyRequest()
                                 .authenticated())
                 .addFilterBefore(
                         new SessionAuthenticationFilter(sessions, errors, signedIn),
                         AnonymousAuthenticationFilter.class)
-                .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokens))
+                .csrf(csrf ->
+                        csrf.spa()
+                                .csrfTokenRepository(csrfTokens)
+                                .ignoringRequestMatchers(ApiKeyAuthenticationFilter::letInByKey))
                 // A JSON answer instead of a redirect to a login page: the callers are programs.
                 .exceptionHandling(handling ->
                         handling.authenticationEntryPoint(refusals).accessDeniedHandler(refusals))

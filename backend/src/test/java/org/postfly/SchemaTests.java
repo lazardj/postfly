@@ -207,7 +207,7 @@ class SchemaTests {
                                 INSERT INTO api_keys (name, prefix, key_hash, created_by)
                                 VALUES (?, ?, ?, ?) RETURNING id
                                 """)
-                        .params("ci", "pf_live_ab12", "hashed", user)
+                        .params("ci", "pf_ab12cd34", "hashed", user)
                         .query(UUID.class)
                         .single();
 
@@ -215,12 +215,48 @@ class SchemaTests {
         assertThat(id.version()).isEqualTo(7);
         assertThat(row)
                 .containsEntry("name", "ci")
-                .containsEntry("prefix", "pf_live_ab12")
+                .containsEntry("prefix", "pf_ab12cd34")
                 .containsEntry("key_hash", "hashed")
                 .containsEntry("created_by", user)
                 .containsEntry("last_used_at", null)
                 .containsEntry("revoked_at", null);
         assertThat(timestamp(row, "created_at")).isCloseTo(Instant.now(), within(1, MINUTES));
+    }
+
+    /** A request with a key looks its key up by the hash, and no two keys have the same one. */
+    @Test
+    void twoApiKeysCannotHaveTheSameHash() {
+        jdbc.sql("INSERT INTO api_keys (name, prefix, key_hash) VALUES ('a', 'pf_a', 'same')")
+                .update();
+
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "INSERT INTO api_keys (name, prefix, key_hash)"
+                                                + " VALUES ('b', 'pf_b', 'same')")
+                                .update())
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void apiKeyOutlivesTheUserWhoCreatedIt() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        UUID id =
+                jdbc.sql(
+                                """
+                                INSERT INTO api_keys (name, prefix, key_hash, created_by)
+                                VALUES ('ci', 'pf_ab12cd34', 'hashed', ?) RETURNING id
+                                """)
+                        .param(user)
+                        .query(UUID.class)
+                        .single();
+
+        jdbc.sql("DELETE FROM users WHERE id = ?").param(user).update();
+
+        assertThat(row("api_keys", id)).containsEntry("created_by", null);
     }
 
     @Test
