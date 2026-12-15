@@ -119,6 +119,12 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   by the cookie, for `/api/**` only. Nothing about a sign-in is kept in memory, so that it
   counts at every instance and after a restart. A test that needs to be signed in signs in
   over HTTP and sends the cookie back.
+- What a reverse proxy says in `X-Forwarded-For` and `X-Forwarded-Proto` is read by
+  `ForwardedRequestFilter`, for `/api/**` only and only from the proxies in
+  `POSTFLY_TRUSTED_PROXIES`. Code asks the request (`getRemoteAddr()`, `isSecure()`) and never
+  reads these headers itself. The server's own handling of them stays off
+  (`server.forward-headers-strategy: none`): it rewrites the headers of every request, and a
+  webhook is stored with the headers that it came with.
 
 ### Web
 

@@ -1,4 +1,4 @@
-package org.postfly.destinations.guard;
+package org.postfly.common;
 
 import java.net.InetAddress;
 import java.util.Arrays;
@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * A block of IP addresses, written as an address and the number of its leading bits that count:
  * {@code 10.0.0.0/8} is every address that starts with 10. A single address is a block too.
  */
-final class Cidr {
+public final class Cidr {
 
     private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
     private static final Pattern BITS = Pattern.compile("\\d{1,3}");
@@ -29,7 +29,7 @@ final class Cidr {
      *
      * @return the block, or empty if the text is not one. A name is never looked up.
      */
-    static Optional<Cidr> parse(String text) {
+    public static Optional<Cidr> parse(String text) {
         int slash = text.indexOf('/');
         String addressPart = slash < 0 ? text : text.substring(0, slash);
         Optional<InetAddress> address = address(addressPart);
@@ -50,7 +50,7 @@ final class Cidr {
     }
 
     /** For the blocks that are written in the code. */
-    static Cidr of(String text) {
+    public static Cidr of(String text) {
         return parse(text)
                 .orElseThrow(() -> new IllegalArgumentException("Not an address block: " + text));
     }
@@ -59,7 +59,7 @@ final class Cidr {
      * The address that the text spells out, or empty if the text is not an IP address in the usual
      * form: four numbers with dots, or IPv6. A name is never looked up.
      */
-    static Optional<InetAddress> address(String text) {
+    public static Optional<InetAddress> address(String text) {
         if (!text.contains(":") && !IPV4.matcher(text).matches()) {
             return Optional.empty();
         }
@@ -73,7 +73,7 @@ final class Cidr {
     /**
      * Whether the address is in this block. An IPv4 block holds no IPv6 address, and vice versa.
      */
-    boolean contains(InetAddress address) {
+    public boolean contains(InetAddress address) {
         byte[] bytes = address.getAddress();
         return bytes.length == start.length && Arrays.equals(masked(bytes, bits), start);
     }

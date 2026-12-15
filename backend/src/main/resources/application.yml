@@ -33,10 +33,23 @@ spring:
       # shows the difference.
       connection-init-sql: SET jit = off
 
+server:
+  # Postfly decides itself whose forwarded headers it believes (postfly.trusted-proxies below),
+  # and it reads them without changing the request. Spring Boot has a way of its own, which it
+  # turns on by itself where it finds a cloud platform such as Kubernetes. It is off here: it
+  # would believe every private address, and it changes the headers of the request, also those
+  # of the webhooks that Postfly stores and passes on.
+  forward-headers-strategy: none
+
 postfly:
   # The Base64 form of 32 random bytes (`openssl rand -base64 32`). Postfly encrypts the secrets
   # it stores with this key. Required: the application does not start without it.
   encryption-key: ${POSTFLY_ENCRYPTION_KEY:}
+  # The reverse proxies in front of Postfly: IP addresses and blocks of addresses, with commas
+  # between them. On a request to the API that comes from one of them, Postfly believes
+  # X-Forwarded-For (who sent it) and X-Forwarded-Proto (whether it came over HTTPS). Empty:
+  # Postfly is reached directly, and believes these headers from nobody.
+  trusted-proxies: ${POSTFLY_TRUSTED_PROXIES:}
   # The admin account has three settings that are not in this file: POSTFLY_ADMIN_EMAIL,
   # POSTFLY_ADMIN_PASSWORD and POSTFLY_ADMIN_PASSWORD_RESET. Postfly reads them as they are
   # (see AdminSettings). In a value that passes through this file, Spring replaces "${...}",

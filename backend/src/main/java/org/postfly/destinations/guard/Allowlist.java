@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.postfly.common.Cidr;
 
 /**
  * The destinations that Postfly is limited to, when the setting {@value #VARIABLE} names any. An

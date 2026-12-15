@@ -15,6 +15,7 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 /**
@@ -71,7 +72,8 @@ class SecurityConfig {
             CsrfTokenRepository csrfTokens,
             ApiRefusals refusals,
             Sessions sessions,
-            ApiErrorResolver errors)
+            ApiErrorResolver errors,
+            TrustedProxies proxies)
             throws Exception {
         // Who a request is signed in as is kept for that request and no longer.
         SecurityContextRepository signedIn = new RequestAttributeSecurityContextRepository();
@@ -80,6 +82,9 @@ class SecurityConfig {
                 // a signed-in request that it knows nothing about, it takes it for a new sign-in,
                 // and gives the browser a new CSRF token: that would be with every request.
                 .securityContext(context -> context.securityContextRepository(signedIn))
+                // Before the CSRF check, which sets a cookie: the cookie must be Secure when the
+                // request reached the proxy over HTTPS.
+                .addFilterBefore(new ForwardedRequestFilter(proxies), CsrfFilter.class)
                 .authorizeHttpRequests(requests ->
                         requests.requestMatchers(PUBLIC_API)
                                 .permitAll()

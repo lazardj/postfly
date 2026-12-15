@@ -1,4 +1,4 @@
-package org.postfly.destinations.guard;
+package org.postfly.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

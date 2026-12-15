@@ -12,6 +12,7 @@ one `NAME=value` per line.
 | `POSTFLY_ADMIN_EMAIL` | none | Email address of the admin account that Postfly creates when it starts. See below. |
 | `POSTFLY_ADMIN_PASSWORD` | none | Password of that account. See below. |
 | `POSTFLY_ADMIN_PASSWORD_RESET` | `false` | With `true`, the next start gives the admin the password above. See below. |
+| `POSTFLY_TRUSTED_PROXIES` | empty | Addresses of the reverse proxies in front of Postfly. See below. |
 | `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
 | `POSTFLY_WORKER_CONCURRENCY` | `64` | How many deliveries one instance sends at once, at most. See below. |
 | `POSTFLY_WORKER_POLL_INTERVAL_MS` | `500` | How often the delivery worker looks for deliveries that are due, in milliseconds. See below. |
@@ -93,6 +94,72 @@ the admin signs in with, ask the database. With the Compose file in `deploy/`:
 docker compose -f deploy/docker-compose.yml exec postgres \
   psql -U postfly -c "SELECT email FROM users"
 ```
+
+## Behind a reverse proxy
+
+Postfly speaks HTTP. To reach it over HTTPS, put a reverse proxy such as Caddy or nginx in
+front of it. Postfly then gets every request from the proxy, and cannot see by itself who sent
+it or that it came over HTTPS. The proxy says so in two headers: `X-Forwarded-For` and
+`X-Forwarded-Proto`.
+
+Anyone can send these headers, so Postfly believes them only from the proxies that you name.
+`POSTFLY_TRUSTED_PROXIES` is the list of their addresses, with commas between the entries.
+While it is empty, Postfly believes these headers from nobody.
+
+| Entry | What it names |
+|---|---|
+| `127.0.0.1` | That IP address |
+| `172.16.0.0/12` | Every address in the block |
+| `fd00::/8` | The same, for IPv6 |
+
+```sh
+POSTFLY_TRUSTED_PROXIES=127.0.0.1,::1
+```
+
+- For a proxy on the same machine as Postfly, name `127.0.0.1` and `::1`, as above.
+- For a proxy in another container, name the address block of the Docker network that the two
+  share. `docker network inspect` shows it as `Subnet`.
+- An entry is an address, not a host name such as `caddy`: Postfly goes by the address that a
+  request comes from.
+- Name your proxies and nothing else. Whoever can send a request from a listed address can
+  make Postfly believe that it came from any address, and over HTTPS.
+
+Postfly does not start with an entry that it cannot use, and says which one it is:
+
+```text
+POSTFLY_TRUSTED_PROXIES has an entry that cannot be used: "caddy".
+```
+
+### What Postfly believes
+
+The setting counts for requests to the API (`/api/...`), which is what the web UI talks to,
+and only for those that come from a listed proxy.
+
+- **`X-Forwarded-Proto`.** If it says `https`, the request counts as one that came over HTTPS.
+  The cookies that Postfly sets are then marked `Secure`, and the browser sends them over
+  HTTPS only. Without the setting, signing in works as well, but the cookies of a Postfly
+  behind an HTTPS proxy are not `Secure`.
+- **`X-Forwarded-For`.** The address in it counts as the address that the request came from.
+  Every proxy adds the address it got the request from at the end of this header. Postfly
+  reads it from the end and takes the first address that is not one of your proxies. What
+  stands before that address is what the sender wrote itself, and is not believed. With
+  several proxies in a row, name all of them.
+
+The proxy has to send both headers. Caddy does so without being told. nginx needs two lines:
+
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+Postfly does not send the `Strict-Transport-Security` header, which binds a browser to HTTPS
+for a long time. Set it in the proxy if you want it.
+
+### Webhooks keep their headers
+
+None of this touches a webhook. Postfly stores it with the headers that it came with,
+`X-Forwarded-For` and the others included, whatever the setting says, and passes them on to
+the destinations ([Deliveries](deliveries.md#the-headers)).
 
 ## The database
 
