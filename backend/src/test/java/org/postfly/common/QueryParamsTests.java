@@ -208,6 +208,7 @@ class QueryParamsTests {
         "2026-01-31T17:30:00+05:30, 2026-01-31T12:00:00Z",
         "0001-01-01T00:00:00Z, 0001-01-01T00:00:00Z",
         "9999-12-31T23:59:59Z, 9999-12-31T23:59:59Z",
+        "9999-12-31T23:59:59.999999999Z, 9999-12-31T23:59:59.999999999Z",
     })
     void timeIsReadWithItsTimeZone(String given, String moment) {
         assertThat(params("from", given).time("from")).isEqualTo(Instant.parse(moment));

@@ -2,7 +2,6 @@ package org.postfly.common;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -21,11 +20,6 @@ import java.util.UUID;
  * </ul>
  */
 public final class QueryParams {
-
-    /** The times that a parameter can name. PostgreSQL has no room for much more. */
-    private static final Instant EARLIEST = Instant.parse("0001-01-01T00:00:00Z");
-
-    private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999999999Z");
 
     private final Map<String, String> values;
 
@@ -117,20 +111,11 @@ public final class QueryParams {
         if (value == null) {
             return null;
         }
-        try {
-            // A plus sign in a query string stands for a space, unless it is written as %2B. A
-            // time has no space in it, so a space here was the sign of the time zone.
-            Instant time = Instant.parse(value.replace(' ', '+'));
-            if (!time.isBefore(EARLIEST) && !time.isAfter(LATEST)) {
-                return time;
-            }
-        } catch (DateTimeParseException e) {
-            // Refused below, as a time that there cannot be.
-        }
-        throw new InvalidInputException(
-                name,
-                "The value of %s must be a time with its time zone, such as 2026-01-31T12:00:00Z."
-                        .formatted(name));
+        // A plus sign in a query string stands for a space, unless it is written as %2B. A time
+        // has no space in it, so a space here was the sign of the time zone.
+        return ApiTimes.parse(value.replace(' ', '+'))
+                .orElseThrow(
+                        () -> new InvalidInputException(name, ApiTimes.MESSAGE.formatted(name)));
     }
 
     /**

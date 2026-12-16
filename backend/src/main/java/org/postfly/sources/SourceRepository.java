@@ -1,5 +1,6 @@
 package org.postfly.sources;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,26 @@ public interface SourceRepository extends JpaRepository<Source, UUID> {
      */
     @Query(value = "SELECT * FROM sources WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Source> lockById(UUID id);
+
+    /**
+     * Keeps the sources from being deleted until the calling transaction ends: a deletion waits.
+     * Whoever stores deliveries for what a source has, long after its events arrived, calls this
+     * first. Deleting a source takes its events, its connections and their deliveries with it, and
+     * a transaction that meets that half-way waits for it while it waits for the transaction.
+     *
+     * <p>Changes to a source's settings are not held up, and neither are its webhooks.
+     *
+     * @return the ids of those sources that there are
+     */
+    default List<UUID> lockAgainstDeletion(Collection<UUID> ids) {
+        return ids.isEmpty() ? List.of() : lockForKeyShare(ids);
+    }
+
+    /** The statement behind {@link #lockAgainstDeletion}, which is the one to call. */
+    @Query(
+            value = "SELECT id FROM sources WHERE id IN (:ids) ORDER BY id FOR KEY SHARE",
+            nativeQuery = true)
+    List<UUID> lockForKeyShare(Collection<UUID> ids);
 
     /**
      * Deletes the source with its connections, events and deliveries. This is one statement, so

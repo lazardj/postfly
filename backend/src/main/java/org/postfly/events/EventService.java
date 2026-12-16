@@ -25,6 +25,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class EventService {
 
+    /** What a request is answered that names an event that there is not. */
+    public static final String NO_SUCH_EVENT_MESSAGE = "There is no event with this id.";
+
     /** What a search must look like to be the id of an event. */
     private static final Pattern ID =
             Pattern.compile(

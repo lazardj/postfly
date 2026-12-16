@@ -93,7 +93,12 @@ class DeliveryHistory implements EventDeliveries {
                 byState.getOrDefault(DeliveryState.FILTERED, 0L));
     }
 
-    private static DeliveryView viewOf(Delivery delivery, List<AttemptView> attempts) {
+    /**
+     * The delivery as the API shows it.
+     *
+     * @param attempts its attempts in that form, the first one first
+     */
+    static DeliveryView viewOf(Delivery delivery, List<AttemptView> attempts) {
         Delivery repeated = delivery.getReplayOf();
         return new DeliveryView(
                 delivery.getId(),

@@ -159,6 +159,11 @@ CREATE INDEX deliveries_failed ON deliveries (destination_id, updated_at DESC)
 -- their replay_of. Without this index that is a full table scan for every deleted row, which
 -- would make the retention purge slower as the table grows.
 CREATE INDEX deliveries_replay_of ON deliveries (replay_of) WHERE replay_of IS NOT NULL;
+-- A failed delivery is retried by hand once. If the retry fails too, the retry is what is
+-- retried next. The database holds this, so that two requests at the same moment cannot both
+-- send a delivery again.
+CREATE UNIQUE INDEX deliveries_retry_of ON deliveries (replay_of)
+  WHERE origin = 'manual_retry';
 
 CREATE TABLE delivery_attempts (
   id               uuid PRIMARY KEY DEFAULT uuidv7(),

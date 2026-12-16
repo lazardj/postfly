@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -337,6 +338,125 @@ class JsonFieldsTests {
                 .hasMessage("The value of count must be a whole number from 100 to 60000.");
     }
 
+    // Times
+
+    @ParameterizedTest
+    @CsvSource({
+        "2026-01-31T12:00:00Z,           2026-01-31T12:00:00Z",
+        "2026-01-31T13:00:00+01:00,      2026-01-31T12:00:00Z",
+        "2026-01-31T06:30:00-05:30,      2026-01-31T12:00:00Z",
+        "2026-01-31T12:00:00.123456Z,    2026-01-31T12:00:00.123456Z",
+        "0001-01-01T00:00:00Z,           0001-01-01T00:00:00Z",
+        "9999-12-31T23:59:59.999999999Z, 9999-12-31T23:59:59.999999999Z",
+    })
+    void timeIsReadWithItsTimeZone(String sent, String moment) {
+        assertThat(times("{\"from\": \"%s\"}".formatted(sent)).time("from"))
+                .isEqualTo(Instant.parse(moment));
+    }
+
+    /**
+     * Nothing is turned into a time, and nothing is guessed: not a number of seconds, not a time
+     * without its zone, and not the space that a plus sign becomes in a query string.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "5",
+                "1772366400",
+                "1.5",
+                "true",
+                "{}",
+                "[]",
+                "[\"2026-01-31T12:00:00Z\"]",
+                "\"\"",
+                "\" \"",
+                "\"now\"",
+                "\"2026-01-31\"",
+                "\"2026-01-31T12:00:00\"",
+                "\"2026-01-31T12:00Z\"",
+                "\"2026-01-31 12:00:00Z\"",
+                "\"2026-01-31T12:00:00 01:00\"",
+                "\"2026-01-31T12:00:00Z \"",
+                "\" 2026-01-31T12:00:00Z\"",
+                "\"2026-02-30T12:00:00Z\"",
+                "\"2026-01-31T25:00:00Z\"",
+                "\"0000-12-31T23:59:59.999999999Z\"",
+                "\"+10000-01-01T00:00:00Z\"",
+                "\"-0001-01-01T00:00:00Z\""
+            })
+    void valueThatIsNoTimeWithItsTimeZoneIsRefusedWhereATimeIsWanted(String value) {
+        JsonFields fields = times("{\"from\": %s}".formatted(value));
+
+        InvalidInputException refused =
+                catchThrowableOfType(InvalidInputException.class, () -> fields.time("from"));
+
+        assertThat(refused)
+                .hasMessage(
+                        "The value of from must be a time with its time zone, such as"
+                                + " 2026-01-31T12:00:00Z.");
+        assertThat(refused.field()).isEqualTo("from");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"from", "to"})
+    void refusalOfATimeNamesTheFieldThatHasIt(String field) {
+        JsonFields fields = times("{\"from\": \"yesterday\", \"to\": \"tomorrow\"}");
+
+        InvalidInputException refused =
+                catchThrowableOfType(InvalidInputException.class, () -> fields.time(field));
+
+        assertThat(refused)
+                .hasMessage(
+                        "The value of %s must be a time with its time zone, such as"
+                                        .formatted(field)
+                                + " 2026-01-31T12:00:00Z.");
+        assertThat(refused.field()).isEqualTo(field);
+    }
+
+    @Test
+    void timeThatWasLeftOutOrSentAsNullIsNoTime() {
+        assertThat(times("{}").time("from")).isNull();
+        assertThat(times("{\"from\": null}").time("from")).isNull();
+        assertThat(times("{\"to\": \"2026-01-31T12:00:00Z\"}").time("from")).isNull();
+    }
+
+    // A URL that can be asked without a body
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "null", "{ }"})
+    void requestThatSendsNothingNamesNoFieldWhereABodyCanBeLeftOut(String body) {
+        assertThat(JsonFields.ofOptional(json.readTree(body), TAKEN).names()).isEmpty();
+        assertThat(JsonFields.ofOptional(null, TAKEN).names()).isEmpty();
+        assertThat(JsonFields.ofOptional(null, TAKEN).has("name")).isFalse();
+    }
+
+    @Test
+    void fieldsOfABodyThatCanBeLeftOutAreReadAsAnyOthers() {
+        JsonFields fields =
+                JsonFields.ofOptional(json.readTree("{\"name\": \"a\", \"secret\": null}"), TAKEN);
+
+        assertThat(fields.names()).containsExactly("name", "secret");
+        assertThat(fields.text("name")).isEqualTo("a");
+        assertThatThrownBy(() -> JsonFields.ofOptional(json.readTree("{\"nmae\": \"a\"}"), TAKEN))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessage(
+                        "The request has a field that this URL does not take. It takes: enabled,"
+                                + " name, options, secret.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"[]", "[{\"name\": \"a\"}]", "\"name\"", "5", "true"})
+    void bodyThatIsNoObjectIsRefusedAlsoWhereABodyCanBeLeftOut(String body) {
+        ApiException refused =
+                catchThrowableOfType(
+                        ApiException.class,
+                        () -> JsonFields.ofOptional(json.readTree(body), TAKEN));
+
+        assertThat(refused.status()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(refused.code()).isEqualTo("invalid_body");
+        assertThat(refused).hasMessage("The request body must be a JSON object.");
+    }
+
     // A URL that takes no fields
 
     @ParameterizedTest
@@ -384,6 +504,10 @@ class JsonFieldsTests {
 
     private JsonFields fields(String body) {
         return JsonFields.of(json.readTree(body), TAKEN);
+    }
+
+    private JsonFields times(String body) {
+        return JsonFields.of(json.readTree(body), Set.of("from", "to"));
     }
 
     private JsonFields numbers(String body) {

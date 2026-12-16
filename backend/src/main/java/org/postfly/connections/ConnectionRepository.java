@@ -57,6 +57,43 @@ public interface ConnectionRepository extends JpaRepository<Connection, UUID> {
     List<Connection> lockEnabledBySourceId(UUID sourceId);
 
     /**
+     * Every connection of a source, enabled or not, oldest first, for replaying an event through
+     * some of them. As with {@link #lockEnabledBySourceId}, none of them can be deleted until the
+     * calling transaction ends.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT * FROM connections
+                    WHERE source_id = :sourceId
+                    ORDER BY id
+                    FOR KEY SHARE
+                    """,
+            nativeQuery = true)
+    List<Connection> lockBySourceId(UUID sourceId);
+
+    /**
+     * Keeps the connections to a destination from being deleted until the calling transaction ends,
+     * so that deliveries can be stored for them in that transaction.
+     *
+     * @return the ids of the connections, oldest first
+     */
+    @Query(
+            value =
+                    """
+                    SELECT id FROM connections
+                    WHERE destination_id = :destinationId
+                    ORDER BY id
+                    FOR KEY SHARE
+                    """,
+            nativeQuery = true)
+    List<UUID> lockByDestinationId(UUID destinationId);
+
+    /** The ids of the sources that have a connection to the destination, each one once. */
+    @Query("select distinct c.source.id from Connection c where c.destination.id = :destinationId")
+    List<UUID> findSourceIdsByDestinationId(UUID destinationId);
+
+    /**
      * Deletes the connection with its deliveries. The events stay. This is one statement, so that
      * it says for sure whether there was something to delete.
      *

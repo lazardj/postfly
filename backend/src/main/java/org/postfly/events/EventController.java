@@ -32,8 +32,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/events")
 class EventController {
 
-    static final String NO_SUCH_EVENT_MESSAGE = "There is no event with this id.";
-
     /** The query parameters of the list. */
     static final String OF_SOURCE = "source";
 
@@ -266,6 +264,7 @@ class EventController {
     }
 
     private static ApiException noSuchEvent() {
-        return new ApiException(HttpStatus.NOT_FOUND, ApiError.NOT_FOUND, NO_SUCH_EVENT_MESSAGE);
+        return new ApiException(
+                HttpStatus.NOT_FOUND, ApiError.NOT_FOUND, EventService.NO_SUCH_EVENT_MESSAGE);
     }
 }

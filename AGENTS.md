@@ -89,7 +89,8 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the page of the list of
   events (it looks into the JSON of the headers and compares a pair of values), the delivery
-  queue (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
+  queue (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the retries of
+  failed deliveries (`INSERT ... SELECT` with `ON CONFLICT DO NOTHING`), the lock reads
   (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source, a destination or a connection is
   changed), the lock for creating the first user (`LOCK TABLE`), the note that a session was
   used (it must not fail when the session is gone), the count of failed sign-ins for an email
@@ -184,6 +185,22 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A request that only reads asks the database one question after the other, with no
   transaction around them, so that it holds one database connection at a time. What it shows
   can be a moment apart. An event that is deleted between two questions is left out.
+- Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
+  delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
+  in `replay_of`. The deliveries and the attempts that there were stay as they are.
+- A replay routes the event again, by what the connections are like now: the enabled ones,
+  held against their filter rules by `ConnectionFilter`, which is also what an arriving event
+  goes by. A retry repeats a delivery that was routed, so neither the filter rules nor
+  `enabled` count for it.
+- A failed delivery is retried once: while no delivery repeats it. The unique index
+  `deliveries_retry_of` holds that against two requests at the same moment, and it is what
+  makes a bulk retry safe to ask for twice. A retry goes through `DeliveryRepository.retry`
+  or `retryFailed` and nothing else.
+- What stores deliveries for an event that arrived earlier first keeps what they belong to
+  from being deleted, in the order in which a deletion takes it: the source
+  (`lockAgainstDeletion`), then the event, then the connections. Deleting a source takes its
+  events and its connections with it. A transaction that held one of those and waited for
+  another would wait for a deletion that waits for it.
 - A message for the caller is one or more whole sentences, with a full stop. It repeats a
   name that the request made up, such as that of an unknown field, only if the name is plain
   (`JsonFields.plainName`).

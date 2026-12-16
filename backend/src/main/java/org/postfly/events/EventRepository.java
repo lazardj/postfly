@@ -145,6 +145,22 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
     @Query("select new org.postfly.events.EventHeaders(e.headers) from Event e where e.id = :id")
     Optional<EventHeaders> findHeaders(UUID id);
 
+    /** The id of the source of an event, without loading the event. */
+    @Query("select e.source.id from Event e where e.id = :id")
+    Optional<UUID> findSourceId(UUID id);
+
+    /**
+     * Whether the event exists. If it does, it cannot be deleted until the calling transaction
+     * ends, so that deliveries of it can be stored in that transaction.
+     */
+    default boolean lockIfPresent(UUID id) {
+        return lock(id).isPresent();
+    }
+
+    /** The statement behind {@link #lockIfPresent}, which is the one to call. */
+    @Query(value = "SELECT id FROM events WHERE id = :id FOR KEY SHARE", nativeQuery = true)
+    Optional<UUID> lock(UUID id);
+
     /** The body of an event, without the rest of it. */
     @Query(
             """

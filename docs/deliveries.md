@@ -235,6 +235,66 @@ destination's answer:
 | The host name of the destination has no address right now. | It is tried again. |
 | The headers or the signing secret of the destination cannot be decrypted, because Postfly runs with another `POSTFLY_ENCRYPTION_KEY` than the one they were stored with. | It is tried again. |
 
+## Sending again
+
+A delivery that has ended is final: Postfly never sends it again by itself. You can ask for
+it, in the web UI or through the API, in two ways. Both store a new delivery and leave the
+old one as it is, with its attempts, so that an event keeps the whole story of what happened
+to it. Every new delivery names the delivery that it repeats.
+
+| | Replay an event | Retry a failed delivery |
+|---|---|---|
+| What is sent again | The event, through every enabled connection of its source, or through the connections that you name. | One delivery that failed: the same event through the same connection. |
+| Filter rules and `enabled` | Count as they are now, as if the event had just arrived. A delivery that the rules keep out is stored as filtered. | Do not count. The delivery was routed when the event arrived. |
+| How often | As often as you ask. Two replays send the event twice. | Once. If the retry fails too, the retry is the one to retry. |
+| The request | `POST /api/events/{id}/replay` | `POST /api/deliveries/{id}/retry` |
+
+A replay goes through every enabled connection of the source when the request has no body.
+To replay through some of them, name them:
+
+```json
+{"connectionIds": ["019b1f6d-02aa-7e61-8c0f-1a2b3c4d5e6f"]}
+```
+
+The source can have connections that it did not have when the event arrived. A replay goes
+through those too.
+
+### Retrying everything that failed at a destination
+
+`POST /api/deliveries/bulk-retry` retries the failed deliveries to one destination: all of
+them, or those that failed in a time range.
+
+```json
+{
+  "destinationId": "019b1f6c-9d3e-7a10-b2c4-5d6e7f8091a2",
+  "from": "2026-03-01T00:00:00Z",
+  "to": "2026-03-02T00:00:00Z"
+}
+```
+
+- **`from` and `to` can be left out.** They go by when a delivery failed: at `from` or later,
+  and before `to`.
+- **Nothing is retried twice.** A failed delivery that was sent again already, by a retry or
+  by a replay of its event, is left out. So it is safe to ask again when an answer got lost.
+- **The answer says how many deliveries were retried.** They are in the queue then. What the
+  destination makes of them shows at their events.
+
+### What the destination gets
+
+A new delivery is sent like any other, when the worker takes it off the queue. Its request has
+the same body and the same headers of the event, and:
+
+- **A new `Postfly-Delivery-Id`.**
+- **`Postfly-Attempt` counts from `1` again.** The delivery has every attempt of the retry
+  policy to go.
+- **The same `Postfly-Event-Id` and the same `Idempotency-Key`**, because it is the same
+  event through the same connection.
+
+A destination that remembers the `Idempotency-Key` of what it has handled answers an event
+that it knows with `200` and does not handle it again. That is what you want from a retry. A
+destination that must handle a replayed event once more can tell the replay by its new
+`Postfly-Delivery-Id`.
+
 ## A test request
 
 Postfly can send a test request to a destination, to show whether the destination can be

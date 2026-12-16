@@ -1,6 +1,8 @@
 package org.postfly.common;
 
+import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -59,6 +61,21 @@ public final class JsonFields {
             }
         }
         return new JsonFields(body);
+    }
+
+    /**
+     * For a URL that can be asked without naming a field. A request without a body says the same as
+     * one with an empty object, and so does one whose body is {@code null}.
+     *
+     * @param body what the request sent, or {@code null} if it sent nothing
+     * @param taken the names of the fields that the URL takes
+     * @throws ApiException if there is a body and it is no JSON object
+     * @throws InvalidInputException if the body has a field that the URL does not take
+     */
+    public static JsonFields ofOptional(JsonNode body, Set<String> taken) {
+        return of(
+                body == null || body.isNull() ? JsonNodeFactory.instance.objectNode() : body,
+                taken);
     }
 
     /**
@@ -167,6 +184,26 @@ public final class JsonFields {
         throw new InvalidInputException(
                 field,
                 "The value of %s must be a whole number from %d to %d.".formatted(field, min, max));
+    }
+
+    /**
+     * A moment, written as text the way ISO 8601 has it with its time zone: {@code
+     * "2026-01-31T12:00:00Z"} or {@code "2026-01-31T13:00:00+01:00"}.
+     *
+     * @return the moment of the field, or {@code null} if the field was left out or sent as {@code
+     *     null}
+     * @throws InvalidInputException if the field has a value that is not a time with its time zone
+     */
+    public Instant time(String field) {
+        JsonNode value = valueOf(field);
+        if (value == null) {
+            return null;
+        }
+        return Optional.of(value)
+                .filter(JsonNode::isString)
+                .flatMap(text -> ApiTimes.parse(text.stringValue()))
+                .orElseThrow(
+                        () -> new InvalidInputException(field, ApiTimes.MESSAGE.formatted(field)));
     }
 
     /**

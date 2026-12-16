@@ -20,7 +20,9 @@ delivery fails, whatever the reason was. An attempt that was cut off counts as o
 delivery does not fail by it, though: when the last allowed attempt is cut off, Postfly makes
 one more.
 
-A failed delivery is final. Postfly does not try it again by itself.
+A failed delivery is final. Postfly does not try it again by itself. You can
+[retry it by hand](deliveries.md#sending-again), which stores a new delivery with every
+attempt of the policy to go.
 
 [Deliveries](deliveries.md) says what an attempt is: what Postfly sends, how long it waits, and
 when an answer counts.

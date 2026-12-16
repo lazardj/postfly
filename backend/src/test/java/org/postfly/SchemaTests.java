@@ -543,6 +543,58 @@ class SchemaTests {
     }
 
     @Test
+    void deliveryIsRetriedByHandOnce() {
+        Fixture f = fixture();
+        UUID failed = insertDelivery(f, null);
+        UUID another = insertDelivery(f, null);
+        insertRepeat(f, failed, "manual_retry");
+        insertRepeat(f, another, "manual_retry");
+
+        assertThatThrownBy(() -> insertRepeat(f, failed, "manual_retry"))
+                .isInstanceOf(DuplicateKeyException.class)
+                .hasMessageContaining("deliveries_retry_of");
+    }
+
+    /** Only a retry is held to once. An event can be replayed as often as someone asks. */
+    @Test
+    void deliveryCanBeReplayedMoreThanOnceAndRetriedBesides() {
+        Fixture f = fixture();
+        UUID original = insertDelivery(f, null);
+
+        insertRepeat(f, original, "replay");
+        insertRepeat(f, original, "replay");
+        insertRepeat(f, original, "manual_retry");
+        insertRepeat(f, original, "ingest");
+        insertRepeat(f, null, "manual_retry");
+        insertRepeat(f, null, "manual_retry");
+
+        assertThat(jdbc.sql("SELECT count(*) FROM deliveries").query(Long.class).single())
+                .isEqualTo(7);
+    }
+
+    /** What the statement that retries goes by, to leave out what is retried already. */
+    @Test
+    void retryThatThereIsAlreadyCanBeSkippedWithOnConflict() {
+        Fixture f = fixture();
+        UUID failed = insertDelivery(f, null);
+        insertRepeat(f, failed, "manual_retry");
+
+        int stored =
+                jdbc.sql(
+                                """
+                                INSERT INTO deliveries
+                                  (event_id, connection_id, destination_id, state, origin,
+                                   replay_of)
+                                VALUES (?, ?, ?, 'PENDING', 'manual_retry', ?)
+                                ON CONFLICT (replay_of) WHERE origin = 'manual_retry' DO NOTHING
+                                """)
+                        .params(f.event(), f.connection(), f.destination(), failed)
+                        .update();
+
+        assertThat(stored).isZero();
+    }
+
+    @Test
     void deletingASourceDeletesItsConnectionsEventsAndDeliveries() {
         Fixture f = fixture();
         UUID delivery = insertDelivery(f, null);
@@ -639,6 +691,18 @@ class SchemaTests {
                         VALUES (?, ?, ?, 'PENDING', ?) RETURNING id
                         """)
                 .params(f.event(), f.connection(), f.destination(), replayOf)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID insertRepeat(Fixture f, UUID replayOf, String origin) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO deliveries
+                          (event_id, connection_id, destination_id, state, origin, replay_of)
+                        VALUES (?, ?, ?, 'PENDING', ?, ?) RETURNING id
+                        """)
+                .params(f.event(), f.connection(), f.destination(), origin, replayOf)
                 .query(UUID.class)
                 .single();
     }
