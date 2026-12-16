@@ -27,6 +27,9 @@ public final class JsonFields {
 
     static final String NO_OBJECT_MESSAGE = "The request body must be a JSON object.";
 
+    /** What a URL that takes no fields answers to a request that sends some. */
+    public static final String NO_FIELDS_MESSAGE = "This URL takes no fields.";
+
     /** A name that is safe to repeat in an answer: short, and of plain characters only. */
     private static final Pattern PLAIN_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 
@@ -56,6 +59,20 @@ public final class JsonFields {
             }
         }
         return new JsonFields(body);
+    }
+
+    /**
+     * For a URL that takes no fields. A request without a body is what it expects, and one with an
+     * empty object or with {@code null} says the same.
+     *
+     * @param body what the request sent, or {@code null} if it sent nothing
+     * @param message what to answer a request that sent something
+     * @throws InvalidInputException if the body has anything in it
+     */
+    public static void takesNone(JsonNode body, String message) {
+        if (body != null && !body.isNull() && !(body.isObject() && body.isEmpty())) {
+            throw new InvalidInputException(null, message);
+        }
     }
 
     /** The same fields, without those that were sent as {@code null}. */
@@ -111,6 +128,35 @@ public final class JsonFields {
                     field, "The value of %s must be true or false.".formatted(field));
         }
         return value.booleanValue();
+    }
+
+    /**
+     * A number is taken as it is written: {@code 5} and {@code 5.0} are the whole number five, the
+     * text {@code "5"} is not a number.
+     *
+     * @param min the smallest number that the field takes
+     * @param max the largest one
+     * @return the number of the field, or {@code null} if the field was left out or sent as {@code
+     *     null}
+     * @throws InvalidInputException if the field has a value that is no whole number, or one that
+     *     is smaller or larger than the field takes
+     */
+    public Integer wholeNumber(String field, int min, int max) {
+        JsonNode value = valueOf(field);
+        if (value == null) {
+            return null;
+        }
+        // Not for text, not for a number with a part after the point, and not for one that is
+        // too large to be an int.
+        if (value.canConvertToInt()) {
+            int number = value.asInt();
+            if (number >= min && number <= max) {
+                return number;
+            }
+        }
+        throw new InvalidInputException(
+                field,
+                "The value of %s must be a whole number from %d to %d.".formatted(field, min, max));
     }
 
     /**

@@ -40,6 +40,7 @@ import org.postfly.crypto.SecretCipher;
 import org.postfly.delivery.AttemptResult.Failure;
 import org.postfly.delivery.AttemptResult.Response;
 import org.postfly.destinations.Destination;
+import org.postfly.destinations.TestResult;
 import org.postfly.destinations.guard.DestinationGuard;
 import org.postfly.destinations.guard.HostResolver;
 import org.postfly.destinations.guard.TestGuards;
@@ -1104,6 +1105,194 @@ class DeliverySenderTests {
         assertThat(((Failure) result).retryable()).isTrue();
         assertThat(((Failure) result).durationMs()).isNull();
         assertThat(stub.connections()).as("not sent without the signature").isZero();
+    }
+
+    // What the settings of a destination ask
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "http://127.0.0.1/hooks",
+                "https://billing.example.test/hooks?a=b&c=d",
+                "HTTP://127.0.0.1:8080",
+                "http://[::1]:8080/hooks",
+                "http://billing_service:3000/hooks",
+                "https://bücher.example.test/"
+            })
+    void urlThatARequestCanBeMadeForHasNoProblem(String url) {
+        assertThat(sender.problemWithUrl(url)).isEmpty();
+    }
+
+    /** The settings and the attempt go by the same rules, in the same words. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "http://exa mple.test/",
+                "http://127.0.0.1:port/hooks",
+                "https://",
+                "ftp://127.0.0.1/hooks",
+                "127.0.0.1/hooks",
+                "/hooks",
+                "http:///hooks",
+                "http://:8080/hooks",
+                "http://user:s3cret@127.0.0.1/hooks",
+                "http://user@127.0.0.1/hooks"
+            })
+    void problemWithAUrlIsWhatStopsAnAttemptToIt(String url) {
+        AttemptResult attempt = send(event("POST", BODY, JSON), destination(url));
+
+        assertThat(attempt).isInstanceOf(Failure.class);
+        assertThat(sender.problemWithUrl(url)).contains(((Failure) attempt).error());
+        assertThat(sender.problemWithUrl(url).orElseThrow()).doesNotContain("s3cret");
+    }
+
+    /** That is decided when a request is sent, by the addresses that the host has then. */
+    @Test
+    void urlToAnAddressThatPostflyNeverSendsToIsNoProblemOfTheUrl() {
+        assertThat(sender.problemWithUrl("http://169.254.169.254/latest/meta-data/")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"Authorization\": \"Bearer t\"}",
+                "{\"Cookie\": \"a=b\", \"X-Name\": \"café €\", \"User-Agent\": \"Mine/1\"}"
+            })
+    void headersThatCanBeSentHaveNoProblem(String headers) {
+        assertThat(sender.problemWithHeaders(headers.getBytes(StandardCharsets.UTF_8))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "[]",
+                "not json",
+                "{\"X A\": \"1\"}",
+                "{\"Host\": \"elsewhere.example.test\"}",
+                "{\"Postfly-Test\": \"true\"}",
+                "{\"X-A\": 5}",
+                "{\"X-A\": \"one\\ntwo s3cret\"}"
+            })
+    void problemWithHeadersIsWhatStopsAnAttemptWithThem(String headers) {
+        Destination destination = destination(stub.url("/hooks"));
+        destination.setHeaders(cipher.encrypt(headers));
+
+        AttemptResult attempt = send(event("POST", BODY, JSON), destination);
+
+        assertThat(attempt).isInstanceOf(Failure.class);
+        assertThat(sender.problemWithHeaders(headers.getBytes(StandardCharsets.UTF_8)))
+                .contains(((Failure) attempt).error());
+        assertThat(((Failure) attempt).error()).doesNotContain("s3cret");
+        assertThat(stub.connections()).isZero();
+    }
+
+    // A test request
+
+    @Test
+    void testRequestCarriesNoEventAndSaysThatItIsATest() {
+        Destination destination = destination(stub.url("/hooks?team=a"));
+        destination.setHeaders(cipher.encrypt("{\"Authorization\": \"Bearer t\"}"));
+        stub.answer(answer(202, "taken"));
+
+        TestResult result = sender.sendTest(destination);
+
+        assertThat(result.succeeded()).isTrue();
+        assertThat(result.statusCode()).isEqualTo(202);
+        assertThat(result.responseSnippet()).isEqualTo("taken");
+        assertThat(result.error()).isNull();
+        assertThat(result.durationMs()).isBetween(0, 5_000);
+        StubDestination.Request request = stub.request();
+        assertThat(request.method()).isEqualTo(DeliverySender.TEST_METHOD).isEqualTo("POST");
+        assertThat(request.target()).isEqualTo("/hooks?team=a");
+        assertThat(new String(request.body(), StandardCharsets.UTF_8))
+                .isEqualTo(DeliverySender.TEST_BODY);
+        assertThat(request.names())
+                .containsExactlyInAnyOrder(
+                        "Content-Type",
+                        "Authorization",
+                        "Postfly-Test",
+                        "Connection",
+                        "Content-Length",
+                        "Host",
+                        "User-Agent");
+        assertThat(request.header("Postfly-Test")).isEqualTo("true");
+    }
+
+    @Test
+    void testRequestIsSignedAtTheTimeItIsSent() {
+        Instant time = Instant.parse("2026-03-04T05:06:07Z");
+        DeliverySender atThatTime =
+                opened(new DeliverySender(guard, cipher, Clock.fixed(time, ZoneOffset.UTC)));
+        Destination destination = destination(stub.url("/hooks"));
+        destination.setSigningSecret(cipher.encrypt("s3cret"));
+
+        atThatTime.sendTest(destination);
+
+        assertThat(stub.request().header("Postfly-Signature"))
+                .isEqualTo(
+                        DeliverySignature.of(
+                                "s3cret".getBytes(StandardCharsets.UTF_8),
+                                time,
+                                DeliverySender.TEST_BODY.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void testRequestSaysHowLongTheAnswerTook() {
+        stub.answer(out -> {
+            pause(Duration.ofMillis(250));
+            status(204).write(out);
+        });
+
+        TestResult result = sender.sendTest(destination(stub.url("/hooks")));
+
+        assertThat(result.succeeded()).isTrue();
+        assertThat(result.statusCode()).isEqualTo(204);
+        assertThat(result.durationMs()).isBetween(250, 5_000);
+    }
+
+    @Test
+    void testRequestThatGetsNoAnswerIsAResultWithTheError() {
+        stub.answer(never());
+        Destination destination = destination(stub.url("/hooks"));
+        destination.setTimeoutMs(300);
+
+        TestResult result = sender.sendTest(destination);
+
+        assertThat(result.succeeded()).isFalse();
+        assertThat(result.statusCode()).isNull();
+        assertThat(result.responseSnippet()).isNull();
+        assertThat(result.error()).isEqualTo("The destination did not answer within 300 ms.");
+        assertThat(result.durationMs()).isBetween(300, 5_000);
+    }
+
+    @Test
+    void faultInPostflyDuringATestRequestIsAResultAndIsLogged(CapturedOutput output) {
+        DeliverySender broken =
+                senderThatResolves(
+                        true,
+                        host -> {
+                            throw new IllegalStateException("the lookup broke");
+                        });
+        Destination destination = destination("http://hooks.example.test/hooks");
+
+        TestResult result = broken.sendTest(destination);
+
+        assertThat(result)
+                .isEqualTo(
+                        new TestResult(
+                                false,
+                                null,
+                                null,
+                                null,
+                                "Postfly could not send the request (IllegalStateException). Its"
+                                        + " log has the details."));
+        assertThat(output.getAll())
+                .contains(
+                        "The test request to destination "
+                                + destination.getId()
+                                + " could not be sent")
+                .contains("the lookup broke");
     }
 
     // Faults and logs

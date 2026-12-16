@@ -3,10 +3,12 @@ package org.postfly.destinations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.within;
 
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -282,6 +284,105 @@ class DestinationRepositoryTests {
 
         assertThatThrownBy(() -> destinations.flush())
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void deleteWithIdSaysWhetherThereWasADestination() {
+        UUID id = data.destination().getId();
+        UUID other = data.destination("https://other.test/hooks").getId();
+
+        assertThat(destinations.deleteWithId(UUID.randomUUID())).isZero();
+        assertThat(destinations.deleteWithId(id)).isEqualTo(1);
+        assertThat(destinations.deleteWithId(id)).as("already gone").isZero();
+
+        assertThat(jdbc.sql("SELECT id FROM destinations").query(UUID.class).list())
+                .containsExactly(other);
+        assertThat(destinations.findById(id)).as("also for what the test has read").isEmpty();
+    }
+
+    /**
+     * The deletion empties what Hibernate has in memory. What was changed there and not yet written
+     * is written first, so that it is not lost with the rest.
+     */
+    @Test
+    void deleteWithIdDoesNotLoseWhatWasChangedBeforeIt() {
+        var source = data.source("orders");
+        UUID gone = data.destination().getId();
+        source.rename("Renamed before the deletion");
+
+        assertThat(destinations.deleteWithId(gone)).isEqualTo(1);
+
+        assertThat(
+                        jdbc.sql("SELECT name FROM sources WHERE id = ?")
+                                .param(source.getId())
+                                .query(String.class)
+                                .single())
+                .isEqualTo("Renamed before the deletion");
+    }
+
+    /**
+     * The database says what kind of refusal it is. PostgreSQL 18 calls it 23001, a row that is
+     * kept back by ON DELETE RESTRICT. Earlier versions called it 23503.
+     */
+    @Test
+    void deleteWithIdOfADestinationThatAConnectionUsesIsRefusedByTheDatabase() {
+        Destination destination = data.destination();
+        data.connection(data.source("orders"), destination);
+        entityManager.clear();
+
+        DataIntegrityViolationException refused =
+                catchThrowableOfType(
+                        DataIntegrityViolationException.class,
+                        () -> destinations.deleteWithId(destination.getId()));
+
+        SQLException cause = null;
+        for (Throwable e = refused; e != null && cause == null; e = e.getCause()) {
+            cause = e instanceof SQLException sql ? sql : null;
+        }
+        // An SQLException is also a list of exceptions, so it is named as what it is here.
+        assertThat((Throwable) cause).as("what the database said").isNotNull();
+        assertThat(cause.getSQLState()).isIn("23001", "23503");
+    }
+
+    @Test
+    void lockByIdReadsTheDestinationAsItIsStored() {
+        Destination destination = new Destination("Billing", "https://billing.test/hooks?team=a");
+        destination.setHeaders(cipher.encrypt(HEADERS));
+        destination.setSigningSecret(cipher.encrypt(SIGNING_SECRET));
+        destination.setTimeoutMs(2_500);
+        destination.setMaxConcurrency(3);
+        destination.setPaused(true);
+        UUID id = destinations.saveAndFlush(destination).getId();
+        entityManager.clear();
+
+        Destination locked = destinations.lockById(id).orElseThrow();
+
+        assertThat(locked.getId()).isEqualTo(id);
+        assertThat(locked.getName()).isEqualTo("Billing");
+        assertThat(locked.getUrl()).isEqualTo("https://billing.test/hooks?team=a");
+        assertThat(cipher.decryptToString(locked.getHeaders())).isEqualTo(HEADERS);
+        assertThat(cipher.decryptToString(locked.getSigningSecret())).isEqualTo(SIGNING_SECRET);
+        assertThat(locked.getTimeoutMs()).isEqualTo(2_500);
+        assertThat(locked.getMaxConcurrency()).isEqualTo(3);
+        assertThat(locked.isPaused()).isTrue();
+        assertThat(locked.getCreatedAt()).isNotNull();
+        assertThat(locked.getUpdatedAt()).isNotNull();
+        assertThat(destinations.lockById(UUID.randomUUID())).isEmpty();
+    }
+
+    /** What is read under the lock is the destination that Hibernate saves changes of. */
+    @Test
+    void changeOfALockedDestinationIsSaved() {
+        UUID id = data.destination().getId();
+        entityManager.clear();
+
+        Destination locked = destinations.lockById(id).orElseThrow();
+        locked.rename("Renamed");
+        locked.setPaused(true);
+
+        Destination found = reload(id);
+        assertThat(found.getName()).isEqualTo("Renamed");
+        assertThat(found.isPaused()).isTrue();
     }
 
     private static String latin1(Object bytes) {

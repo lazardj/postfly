@@ -1,5 +1,6 @@
 package org.postfly.sources;
 
+import org.postfly.common.EnteredSecret;
 import org.postfly.common.InvalidInputException;
 import org.postfly.common.RandomText;
 
@@ -17,16 +18,16 @@ final class SourceSecret {
     static final String FIELD = "secret";
 
     /** The longest secret that can be entered, in characters. */
-    static final int MAX = 1000;
+    static final int MAX = EnteredSecret.MAX;
 
     /** How many characters a secret that Postfly makes has: a little more than 256 bits. */
     static final int MADE = 43;
 
     /** How many characters of a secret are shown, from its end. */
-    static final int SHOWN = 4;
+    static final int SHOWN = EnteredSecret.SHOWN;
 
     /** A shorter secret shows nothing: what is shown is at most a quarter of it. */
-    static final int SHORTEST_THAT_SHOWS = 4 * SHOWN;
+    static final int SHORTEST_THAT_SHOWS = EnteredSecret.SHORTEST_THAT_SHOWS;
 
     private SourceSecret() {}
 
@@ -43,24 +44,11 @@ final class SourceSecret {
      * @throws InvalidInputException if it cannot be a secret. The message does not repeat it.
      */
     static String checked(String secret) {
-        if (secret == null || secret.isEmpty()) {
-            throw new InvalidInputException(
-                    FIELD,
-                    "The secret cannot be empty. For a source without a secret, send null or leave"
-                            + " the field out.");
-        }
-        if (!secret.strip().equals(secret)
-                || secret.codePoints().anyMatch(Character::isISOControl)) {
-            throw new InvalidInputException(
-                    FIELD,
-                    "The secret cannot start or end with a space, and it cannot have line breaks or"
-                            + " other control characters.");
-        }
-        if (secret.codePointCount(0, secret.length()) > MAX) {
-            throw new InvalidInputException(
-                    FIELD, "The secret can have up to %d characters.".formatted(MAX));
-        }
-        return secret;
+        return EnteredSecret.checked(
+                FIELD,
+                secret,
+                "The secret cannot be empty. For a source without a secret, send null or leave the"
+                        + " field out.");
     }
 
     /**
@@ -70,10 +58,6 @@ final class SourceSecret {
      *     characters, of which that would be too large a part
      */
     static String hintOf(String secret) {
-        int length = secret.codePointCount(0, secret.length());
-        if (length < SHORTEST_THAT_SHOWS) {
-            return null;
-        }
-        return secret.substring(secret.offsetByCodePoints(0, length - SHOWN));
+        return EnteredSecret.hintOf(secret);
     }
 }

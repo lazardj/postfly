@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.JsonNode;
@@ -217,6 +218,119 @@ class JsonFieldsTests {
         assertThat(refused.field()).isEqualTo("options");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "5, 5",
+        "1, 1",
+        "100, 100",
+        "5.0, 5",
+        "5.000, 5",
+        "5e0, 5",
+        "1e2, 100",
+        "0.5e1, 5",
+    })
+    void wholeNumberIsReadHoweverItIsWritten(String value, int number) {
+        JsonFields fields = numbers("{\"count\": %s}".formatted(value));
+
+        assertThat(fields.wholeNumber("count", 1, 100)).isEqualTo(number);
+    }
+
+    @Test
+    void wholeNumberCanBeNegativeOrZeroWhereTheFieldTakesThat() {
+        assertThat(numbers("{\"count\": -3}").wholeNumber("count", -5, 5)).isEqualTo(-3);
+        assertThat(numbers("{\"count\": 0}").wholeNumber("count", -5, 5)).isZero();
+        assertThat(numbers("{\"count\": -0.0}").wholeNumber("count", -5, 5)).isZero();
+        assertThat(numbers("{\"count\": 2147483647}").wholeNumber("count", 0, Integer.MAX_VALUE))
+                .isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                // No number
+                "\"5\"",
+                "\"five\"",
+                "true",
+                "[5]",
+                "{\"value\": 5}",
+                // No whole number
+                "5.5",
+                "0.1",
+                "4.999999",
+                "1e-1",
+                // Smaller or larger than the field takes
+                "0",
+                "-1",
+                "101",
+                "1e3",
+                // Larger than any whole number that Java counts with
+                "2147483648",
+                "99999999999999999999999999",
+                "1e400",
+                "-1e400"
+            })
+    void valueThatIsNoWholeNumberOfTheFieldIsRefused(String value) {
+        JsonFields fields = numbers("{\"count\": %s}".formatted(value));
+
+        InvalidInputException refused =
+                catchThrowableOfType(
+                        InvalidInputException.class, () -> fields.wholeNumber("count", 1, 100));
+
+        assertThat(refused).hasMessage("The value of count must be a whole number from 1 to 100.");
+        assertThat(refused.field()).isEqualTo("count");
+    }
+
+    @Test
+    void numberOfAFieldThatWasLeftOutOrSentAsNullIsNull() {
+        assertThat(numbers("{}").wholeNumber("count", 1, 100)).isNull();
+        assertThat(numbers("{\"count\": null}").wholeNumber("count", 1, 100)).isNull();
+    }
+
+    @Test
+    void largeLimitsAreWrittenWithoutSeparators() {
+        JsonFields fields = numbers("{\"count\": 60001}");
+
+        assertThatThrownBy(() -> fields.wholeNumber("count", 100, 60_000))
+                .hasMessage("The value of count must be a whole number from 100 to 60000.");
+    }
+
+    // A URL that takes no fields
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "null", "{ }"})
+    void requestThatSendsNothingIsTakenWhereNoFieldsAreTaken(String body) {
+        JsonFields.takesNone(json.readTree(body), "Nothing to send here.");
+        JsonFields.takesNone(null, "Nothing to send here.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"name\": \"a\"}",
+                "{\"name\": null}",
+                "{\"\": 1}",
+                "[]",
+                "[{}]",
+                "\"\"",
+                "\"text\"",
+                "0",
+                "false"
+            })
+    void requestThatSendsSomethingIsRefusedWhereNoFieldsAreTaken(String body) {
+        InvalidInputException refused =
+                catchThrowableOfType(
+                        InvalidInputException.class,
+                        () -> JsonFields.takesNone(json.readTree(body), "Nothing to send here."));
+
+        assertThat(refused).hasMessage("Nothing to send here.");
+        assertThat(refused.field()).as("no field is to blame").isNull();
+    }
+
+    @Test
+    void usualAnswerToFieldsWhereNoneAreTakenSaysSo() {
+        assertThat(JsonFields.NO_FIELDS_MESSAGE).isEqualTo("This URL takes no fields.");
+    }
+
     /** A value can be a secret, and what is printed can end up in a log. */
     @Test
     void textOfTheFieldsShowsTheirNamesAndNotTheirValues() {
@@ -227,5 +341,9 @@ class JsonFieldsTests {
 
     private JsonFields fields(String body) {
         return JsonFields.of(json.readTree(body), TAKEN);
+    }
+
+    private JsonFields numbers(String body) {
+        return JsonFields.of(json.readTree(body), Set.of("count"));
     }
 }

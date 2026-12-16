@@ -84,7 +84,39 @@ class DeliveryDocumentationTests {
                         OutboundHeaders.DELIVERY_ID,
                         OutboundHeaders.ATTEMPT,
                         OutboundHeaders.IDEMPOTENCY_KEY,
-                        OutboundHeaders.SIGNATURE);
+                        OutboundHeaders.SIGNATURE,
+                        OutboundHeaders.TEST);
+    }
+
+    @Test
+    void testRequestInTheGuideIsTheOneThatTheCodeSends() {
+        int start = guide.indexOf("## A test request\n");
+        assertThat(start).isNotNegative();
+        String section = guide.substring(start);
+        int length = DeliverySender.TEST_BODY.getBytes(StandardCharsets.UTF_8).length;
+
+        int from = section.indexOf("```http\n") + "```http\n".length();
+        String[] example = section.substring(from, section.indexOf("\n```", from)).split("\n\n", 2);
+
+        assertThat(example[0].lines())
+                .containsExactlyInAnyOrder(
+                        DeliverySender.TEST_METHOD + " /hooks/billing HTTP/1.1",
+                        "Content-Type: application/json",
+                        "Authorization: Bearer the-token-of-the-destination",
+                        OutboundHeaders.TEST + ": " + OutboundHeaders.TEST_VALUE,
+                        "Connection: close",
+                        "Host: billing.example.com",
+                        "Content-Length: " + length,
+                        "User-Agent: " + DeliverySender.USER_AGENT);
+        assertThat(example[1]).isEqualTo(DeliverySender.TEST_BODY);
+        assertThat(section).contains("the header `Postfly-Test: true`");
+        assertThat(section)
+                .as("a test request names no event and no delivery")
+                .doesNotContain(OutboundHeaders.EVENT_ID)
+                .doesNotContain(OutboundHeaders.DELIVERY_ID)
+                .doesNotContain(OutboundHeaders.ATTEMPT + ":")
+                .doesNotContain(OutboundHeaders.IDEMPOTENCY_KEY);
+        assertThat(guide).contains("[a test request](#a-test-request)");
     }
 
     @Test

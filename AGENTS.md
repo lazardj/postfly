@@ -89,11 +89,11 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
   (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
-  (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source is changed), the lock for
-  creating the first user (`LOCK TABLE`), the note that a session was used (it must not fail
-  when the session is gone), the count of failed sign-ins for an email address (a sum over
-  groups) and the two changes of an API key (written back as an entity, the note of its use
-  could undo its revocation). Don't turn one into changes of an entity.
+  (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source or a destination is changed), the
+  lock for creating the first user (`LOCK TABLE`), the note that a session was used (it must
+  not fail when the session is gone), the count of failed sign-ins for an email address (a sum
+  over groups) and the two changes of an API key (written back as an entity, the note of its
+  use could undo its revocation). Don't turn one into changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
   `DeliveryAttempt`, `Session`, `SignInAttempt` and `ApiKey`. A delivery changes only through
   the statements in `DeliveryRepository`, a session only through those in `SessionRepository`,
@@ -147,13 +147,25 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   refused, so that a misspelled field is not answered as if it had worked. No value is turned
   into another kind: `5` is not `"5"`. A change (`PATCH`) changes the fields that it names and
   leaves the others. `null` takes away what a thing can be without, and is refused for the
-  rest.
-- A change reads its row under a lock first (`SourceRepository.lockById`), in one transaction
-  with the write. Two changes at the same moment then happen one after the other, and the
-  second one is checked against what the first one left.
+  rest. A URL that takes no fields, such as `/pause`, refuses a body that has some
+  (`JsonFields.takesNone`).
+- A change reads its row under a lock first (`lockById` of `SourceRepository` and of
+  `DestinationRepository`), in one transaction with the write. Two changes at the same moment
+  then happen one after the other, and the second one is checked against what the first one
+  left.
 - No answer has a secret, but the one answer to the request that made it. Every other answer
   says whether there is one (`secretSet`) and shows its last characters (`secretHint`). What
-  holds a secret on its way out hides it in `toString`. The log names a source by its id.
+  holds a secret on its way out hides it in `toString`. The log names a source or a
+  destination by its id, never by its URL.
+- The headers of a destination are secrets as a whole. An answer has their names
+  (`headerNames`) and no part of a value. Because nobody can read them back, a change sets or
+  removes them one by one (`DestinationHeaders.with`) and never replaces the set.
+- A destination is saved with what the sender can send. `DestinationService` asks
+  `DestinationSender` about a URL and about headers, and `DeliverySender` implements it, so
+  that both go by one set of rules and `destinations` does not depend on `delivery`. A test
+  request (`/test`) goes through the same sender and the same guard as a delivery. The guard
+  is not asked when a destination is saved: what it decides depends on the addresses that a
+  host has when a request is sent.
 - What a reverse proxy says in `X-Forwarded-For` and `X-Forwarded-Proto` is read by
   `ForwardedRequestFilter`, for `/api/**` only and only from the proxies in
   `POSTFLY_TRUSTED_PROXIES`. Code asks the request (`getRemoteAddr()`, `isSecure()`) and never

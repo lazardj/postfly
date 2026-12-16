@@ -1,16 +1,11 @@
 package org.postfly.sources;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.postfly.ApiAnswers.bodyOf;
 
 import jakarta.servlet.http.Cookie;
-import java.io.UnsupportedEncodingException;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.postfly.TestAdmin;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,7 +13,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The requests to the sources of the API as the web app sends them, with the admin signed in, and
@@ -29,8 +23,6 @@ final class SourceApi {
     static final String FIELD_NOT_TAKEN =
             "The request has a field that this URL does not take. It takes: dedupeHeader,"
                     + " dedupeMode, enabled, name, secret, slug, verifier, verifierConfig.";
-
-    private static final JsonMapper JSON = JsonMapper.shared();
 
     private final MockMvcTester mvc;
     private final Cookie session;
@@ -138,71 +130,5 @@ final class SourceApi {
                 .param(UUID.fromString(sourceId.toString()))
                 .query(Long.class)
                 .single();
-    }
-
-    static JsonNode bodyOf(MvcTestResult result) {
-        try {
-            return JSON.readTree(result.getResponse().getContentAsString());
-        } catch (UnsupportedEncodingException e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    static String textOf(MvcTestResult result) {
-        try {
-            return result.getResponse().getContentAsString();
-        } catch (UnsupportedEncodingException e) {
-            throw new AssertionError(e);
-        }
-    }
-
-    static String idOf(JsonNode source) {
-        return source.get("id").asString();
-    }
-
-    /** Checks that a request was refused for a value, with exactly this answer. */
-    static void assertRefused(MvcTestResult result, String field, String message) {
-        assertThat(result)
-                .hasStatus(HttpStatus.BAD_REQUEST)
-                .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
-        JsonNode expected =
-                JSON.createObjectNode()
-                        .set(
-                                "error",
-                                JSON.createObjectNode()
-                                        .put("code", "invalid_input")
-                                        .put("message", message)
-                                        .set(
-                                                "details",
-                                                field == null
-                                                        ? JSON.createObjectNode()
-                                                        : JSON.createObjectNode()
-                                                                .put("field", field)));
-        assertThat(bodyOf(result)).isEqualTo(expected);
-    }
-
-    /** Checks that a request was answered with {@code 404} and these words. */
-    static void assertNotFound(MvcTestResult result, String message) {
-        assertThat(result)
-                .hasStatus(HttpStatus.NOT_FOUND)
-                .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
-        JsonNode error = bodyOf(result).get("error");
-        assertThat(error.get("code").asString()).isEqualTo("not_found");
-        assertThat(error.get("message").asString()).isEqualTo(message);
-        assertThat(error.get("details").isEmpty()).isTrue();
-    }
-
-    /**
-     * The HMAC-SHA256 of a body in hex, computed by the JDK alone, so that it does not depend on
-     * the code under test.
-     */
-    static String hmacSha256(String secret, byte[] body) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(body));
-        } catch (GeneralSecurityException e) {
-            throw new AssertionError(e);
-        }
     }
 }

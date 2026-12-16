@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.UUID;
 import org.postfly.common.ApiError;
 import org.postfly.common.ApiException;
-import org.postfly.common.InvalidInputException;
 import org.postfly.common.JsonFields;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -136,9 +135,7 @@ class SourceController {
     @PostMapping("/{id}/rotate-secret")
     SourceWithSecretView rotateSecret(
             @PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
-        if (body != null && !body.isNull() && !(body.isObject() && body.isEmpty())) {
-            throw new InvalidInputException(null, ROTATE_TAKES_NO_FIELDS_MESSAGE);
-        }
+        JsonFields.takesNone(body, ROTATE_TAKES_NO_FIELDS_MESSAGE);
         SourceService.WithNewSecret rotated =
                 sources.rotateSecret(id).orElseThrow(SourceController::noSuchSource);
         SourceView view = viewOf(rotated.source());

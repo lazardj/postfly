@@ -74,7 +74,7 @@ exceptions:
 | `Host`, `Content-Length`, `Expect` | Postfly sets them for the request that it makes. |
 | `Accept-Encoding` | Postfly reads the answer itself, and it reads it as it comes. |
 | `Cookie` | Cookies are between the source and Postfly. |
-| `Postfly-Event-Id`, `Postfly-Delivery-Id`, `Postfly-Attempt`, `Idempotency-Key`, `Postfly-Signature` | Postfly sets them itself, so that a destination can rely on them. |
+| `Postfly-Event-Id`, `Postfly-Delivery-Id`, `Postfly-Attempt`, `Idempotency-Key`, `Postfly-Signature`, `Postfly-Test` | Postfly sets them itself, so that a destination can rely on them. |
 
 `User-Agent` is passed on like any other header. For an event that came without one, Postfly
 sends `User-Agent: Postfly`.
@@ -97,6 +97,7 @@ is sent as UTF-8.
 | `Postfly-Attempt` | Which attempt this is: `1` for the first one. |
 | `Idempotency-Key` | The id of the event, a colon, and the id of the connection. It is the same for every attempt. |
 | `Postfly-Signature` | The signature of the request. Only for a destination that has a signing secret. |
+| `Postfly-Test` | `true`. Only on [a test request](#a-test-request), which carries no event. |
 
 Postfly tries a delivery again when it gets no answer in time, and the destination may have
 done its work by then. A destination that must not do the same work twice can remember the
@@ -233,3 +234,32 @@ destination's answer:
 | A header of the destination cannot be sent. | It fails. |
 | The host name of the destination has no address right now. | It is tried again. |
 | The headers or the signing secret of the destination cannot be decrypted, because Postfly runs with another `POSTFLY_ENCRYPTION_KEY` than the one they were stored with. | It is tried again. |
+
+## A test request
+
+Postfly can send a test request to a destination, to show whether the destination can be
+reached and what it answers. A test request carries no event:
+
+```http
+POST /hooks/billing HTTP/1.1
+Content-Type: application/json
+Authorization: Bearer the-token-of-the-destination
+Postfly-Test: true
+Connection: close
+Host: billing.example.com
+Content-Length: 85
+User-Agent: Postfly
+
+{"type":"postfly.test","message":"A test request from Postfly. It carries no event."}
+```
+
+- **It is sent like a delivery.** It has the headers of the destination, it is signed if the
+  destination has a signing secret, it goes by the destination's timeout, and Postfly checks
+  the address first. So a test shows whether the destination takes the token and the
+  signature.
+- **It says that it is a test.** It has the header `Postfly-Test: true`, which no source and
+  no destination can set, and none of the headers that name an event or a delivery.
+- **Nothing of it is kept.** It is not a delivery: it is not tried again, and it does not
+  count for the limit on the requests that are under way to the destination.
+- **A paused destination gets it too.** That is how to try a destination before it is
+  resumed.

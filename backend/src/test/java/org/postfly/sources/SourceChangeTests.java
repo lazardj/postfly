@@ -1,11 +1,11 @@
 package org.postfly.sources;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.postfly.sources.SourceApi.assertNotFound;
-import static org.postfly.sources.SourceApi.assertRefused;
-import static org.postfly.sources.SourceApi.bodyOf;
-import static org.postfly.sources.SourceApi.idOf;
-import static org.postfly.sources.SourceApi.textOf;
+import static org.postfly.ApiAnswers.assertNotFound;
+import static org.postfly.ApiAnswers.assertRefused;
+import static org.postfly.ApiAnswers.bodyOf;
+import static org.postfly.ApiAnswers.idOf;
+import static org.postfly.ApiAnswers.textOf;
 
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.postfly.ApiAnswers;
 import org.postfly.Fixtures;
 import org.postfly.IntegrationTest;
 import org.postfly.TestAdmin;
@@ -538,7 +539,7 @@ class SourceChangeTests {
     @Test
     void secretCanBeReplacedByAnotherOneThatIsEntered() {
         String id = idOf(api.created(SHOP));
-        String byTheOld = SourceApi.hmacSha256(SHOP_SECRET, BODY);
+        String byTheOld = ApiAnswers.hmacSha256(SHOP_SECRET, BODY);
         assertThat(api.webhook("shop", BODY, "X-Shop-Signature", byTheOld, "X-Shop-Id", "1"))
                 .hasStatus(HttpStatus.OK);
 
@@ -556,7 +557,7 @@ class SourceChangeTests {
                                 "shop",
                                 BODY,
                                 "X-Shop-Signature",
-                                SourceApi.hmacSha256("another-secret-of-the-shop", BODY),
+                                ApiAnswers.hmacSha256("another-secret-of-the-shop", BODY),
                                 "X-Shop-Id",
                                 "3"))
                 .as("signed with the new secret")
@@ -577,7 +578,7 @@ class SourceChangeTests {
                                 "shop",
                                 BODY,
                                 "X-Shop-Signature",
-                                SourceApi.hmacSha256(SHOP_SECRET, BODY)))
+                                ApiAnswers.hmacSha256(SHOP_SECRET, BODY)))
                 .as("nothing can be verified without a secret")
                 .hasStatus(HttpStatus.UNAUTHORIZED);
     }
@@ -770,7 +771,7 @@ class SourceChangeTests {
                         + " \"none\"}");
 
         assertThat(api.row(other)).isEqualTo(before);
-        assertThat(bodyOf(api.list()).get("items").valueStream().map(SourceApi::idOf).toList())
+        assertThat(bodyOf(api.list()).get("items").valueStream().map(ApiAnswers::idOf).toList())
                 .containsExactly(id, other);
     }
 

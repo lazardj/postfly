@@ -1,11 +1,11 @@
 package org.postfly.sources;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.postfly.sources.SourceApi.assertNotFound;
-import static org.postfly.sources.SourceApi.assertRefused;
-import static org.postfly.sources.SourceApi.bodyOf;
-import static org.postfly.sources.SourceApi.idOf;
-import static org.postfly.sources.SourceApi.textOf;
+import static org.postfly.ApiAnswers.assertNotFound;
+import static org.postfly.ApiAnswers.assertRefused;
+import static org.postfly.ApiAnswers.bodyOf;
+import static org.postfly.ApiAnswers.idOf;
+import static org.postfly.ApiAnswers.textOf;
 
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.postfly.ApiAnswers;
 import org.postfly.Fixtures;
 import org.postfly.IntegrationTest;
 import org.postfly.TestAdmin;
@@ -631,7 +632,7 @@ class SourceEndpointTests {
                  "verifierConfig": {"header": "X-Shop-Signature", "prefix": "v1="}}
                 """
                         .formatted(secret));
-        String signature = SourceApi.hmacSha256(secret, BODY);
+        String signature = ApiAnswers.hmacSha256(secret, BODY);
 
         assertThat(api.webhook("shop", BODY, "X-Shop-Signature", "v1=" + signature))
                 .hasStatus(HttpStatus.OK);
@@ -907,7 +908,7 @@ class SourceEndpointTests {
                          "verifierConfig": {"header": "X-Shop-Signature"}}
                         """
                                 .formatted(old));
-        String byTheOld = SourceApi.hmacSha256(old, BODY);
+        String byTheOld = ApiAnswers.hmacSha256(old, BODY);
         assertThat(api.webhook("shop", BODY, "X-Shop-Signature", byTheOld))
                 .hasStatus(HttpStatus.OK);
 
@@ -921,7 +922,7 @@ class SourceEndpointTests {
                                 "shop",
                                 BODY,
                                 "X-Shop-Signature",
-                                SourceApi.hmacSha256(secret, BODY)))
+                                ApiAnswers.hmacSha256(secret, BODY)))
                 .as("signed with the new secret")
                 .hasStatus(HttpStatus.OK);
     }
