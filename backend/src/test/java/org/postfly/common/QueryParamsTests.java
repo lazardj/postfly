@@ -1,6 +1,7 @@
 package org.postfly.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.time.Instant;
@@ -359,7 +360,55 @@ class QueryParamsTests {
         assertThat(params).hasToString("QueryParams[limit, q]");
     }
 
+    // A URL that takes no parameters
+
+    @Test
+    void requestWithoutParametersIsWhatAUrlThatTakesNoneExpects() {
+        assertThatCode(() -> QueryParams.takesNone(request())).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"destination", "limit", "x", "a.b-c_d"})
+    void parameterIsRefusedByItsNameWhereTheUrlTakesNone(String name) {
+        InvalidInputException refused = refusedAll(name, "5");
+
+        assertThat(refused.field()).isEqualTo(name);
+        assertThat(refused).hasMessage("This URL takes no parameters.");
+    }
+
+    @Test
+    void parameterWithoutAValueIsRefusedWhereTheUrlTakesNone() {
+        InvalidInputException refused = refusedAll("limit", "");
+
+        assertThat(refused.field()).isEqualTo("limit");
+        assertThat(refused).hasMessage("This URL takes no parameters.");
+    }
+
+    /** So that the same request is answered the same, whatever order its parameters come in. */
+    @Test
+    void ofSeveralParametersTheFirstByTheAlphabetIsNamedWhereTheUrlTakesNone() {
+        assertThat(refusedAll("state", "FAILED", "limit", "5", "q", "x").field())
+                .isEqualTo("limit");
+        assertThat(refusedAll("limit", "5", "q", "x", "state", "FAILED").field())
+                .isEqualTo("limit");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"<script>", "a b", "näme", "", "a\nb", "source[]"})
+    void nameThatIsNotPlainIsNotRepeatedWhereTheUrlTakesNone(String name) {
+        InvalidInputException refused = refusedAll(name, "b");
+
+        assertThat(refused.field()).isNull();
+        assertThat(refused).hasMessage("This URL takes no parameters.");
+    }
+
     // Helpers
+
+    private static InvalidInputException refusedAll(String... namesAndValues) {
+        MockHttpServletRequest request = request(namesAndValues);
+        return catchThrowableOfType(
+                InvalidInputException.class, () -> QueryParams.takesNone(request));
+    }
 
     /**
      * @param namesAndValues names and values in turn

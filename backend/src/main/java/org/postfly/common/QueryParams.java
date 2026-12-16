@@ -21,6 +21,9 @@ import java.util.UUID;
  */
 public final class QueryParams {
 
+    /** What a URL that takes no parameters answers a request that has one. */
+    static final String NO_PARAMETERS_MESSAGE = "This URL takes no parameters.";
+
     private final Map<String, String> values;
 
     private QueryParams(Map<String, String> values) {
@@ -51,6 +54,21 @@ public final class QueryParams {
             values.put(name, value == null ? "" : value);
         }
         return new QueryParams(values);
+    }
+
+    /**
+     * For a URL that takes no parameters: a request that has one is refused, so that it is not
+     * answered as if the parameter had narrowed the answer.
+     *
+     * @throws InvalidInputException if the request has a parameter
+     */
+    public static void takesNone(HttpServletRequest request) {
+        TreeSet<String> names = new TreeSet<>(request.getParameterMap().keySet());
+        if (!names.isEmpty()) {
+            // The first of them by the alphabet, so that the same request gets the same answer.
+            throw new InvalidInputException(
+                    JsonFields.plainName(names.first()), NO_PARAMETERS_MESSAGE);
+        }
     }
 
     /** Whether the request has the parameter. */

@@ -185,6 +185,14 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A request that only reads asks the database one question after the other, with no
   transaction around them, so that it holds one database connection at a time. What it shows
   can be a moment apart. An event that is deleted between two questions is left out.
+- The stats (`/api/stats`) are counted when they are asked for and never kept, so that they
+  are right at every instance. Each number reads the deliveries that are in one or two states,
+  through the partial index of those states (`deliveries_due`, `deliveries_inflight`,
+  `deliveries_failed`), and costs by what waits or failed. A number that takes reading every
+  delivery, such as how many succeeded, does not go there: the web UI asks again and again.
+  What counts as failed is what a bulk retry retries, a failed delivery that nothing repeats
+  (`countFailedByDestination` and `retryFailed` of `DeliveryRepository` go by one condition).
+  The URL takes no parameters and refuses one that it gets (`QueryParams.takesNone`).
 - Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
   delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
   in `replay_of`. The deliveries and the attempts that there were stay as they are.

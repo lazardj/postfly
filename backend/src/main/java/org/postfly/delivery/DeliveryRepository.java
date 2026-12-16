@@ -49,6 +49,49 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
     List<StateCount> countByEventAndState(Collection<UUID> eventIds);
 
     /**
+     * How many deliveries wait for an attempt: for their first one ({@code PENDING}), or for
+     * another one after one that failed ({@code RETRYING}). A state that no delivery is in has no
+     * row.
+     *
+     * <p>This and the two counts below read the deliveries that are in those states and no others:
+     * each asks for the states of one of the indexes {@code deliveries_due}, {@code
+     * deliveries_inflight} and {@code deliveries_failed}. So they cost by what waits or failed, and
+     * not by how many deliveries there are.
+     */
+    @Query(
+            """
+            select new org.postfly.delivery.WaitingCount(d.state, count(d))
+            from Delivery d
+            where d.state in (PENDING, RETRYING)
+            group by d.state
+            """)
+    List<WaitingCount> countWaitingByState();
+
+    /** How many deliveries a worker is sending right now. */
+    @Query("select count(d) from Delivery d where d.state = IN_FLIGHT")
+    long countInFlight();
+
+    /**
+     * How many deliveries to each destination failed and were not sent again, with the moments at
+     * which the first and the last of them failed. These are the deliveries that {@link
+     * #retryFailed} retries: a failed one counts until a delivery repeats it. A destination without
+     * one has no row.
+     *
+     * @return the destination with the most first, and of two with as many the older one
+     */
+    @Query(
+            """
+            select new org.postfly.delivery.FailedCount(
+                d.destination.id, count(d), min(d.updatedAt), max(d.updatedAt))
+            from Delivery d
+            where d.state = FAILED
+              and not exists (select 1 from Delivery r where r.replayOf = d)
+            group by d.destination.id
+            order by count(d) desc, d.destination.id
+            """)
+    List<FailedCount> countFailedByDestination();
+
+    /**
      * Stores a new delivery. A pending delivery is due at once, by the database's clock, which is
      * also the clock that later decides whether it is due. A filtered delivery is never due.
      *

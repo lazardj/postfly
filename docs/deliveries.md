@@ -235,6 +235,41 @@ destination's answer:
 | The host name of the destination has no address right now. | It is tried again. |
 | The headers or the signing secret of the destination cannot be decrypted, because Postfly runs with another `POSTFLY_ENCRYPTION_KEY` than the one they were stored with. | It is tried again. |
 
+## What waits and what failed
+
+`GET /api/stats` says in numbers how the deliveries are doing right now. The web UI shows
+them, and a program can watch them with an API key.
+
+```json
+{
+  "queue": {"pending": 12, "inFlight": 3, "retrying": 2},
+  "failed": {
+    "total": 7,
+    "byDestination": [
+      {
+        "destinationId": "019b1f6c-9d3e-7a10-b2c4-5d6e7f8091a2",
+        "count": 7,
+        "firstFailedAt": "2026-03-01T09:14:07.120Z",
+        "lastFailedAt": "2026-03-01T11:52:40.003Z"
+      }
+    ]
+  }
+}
+```
+
+- **`queue` counts the deliveries that are not at an end yet.** A `pending` one waits for its
+  first attempt, an `inFlight` one is being sent, and a `retrying` one waits for another
+  attempt after one that failed.
+- **`failed` counts the deliveries that failed and were not sent again.** A failed delivery
+  counts until a retry or a replay repeats it. If that one fails too, it is the one that
+  counts. So `count` is how many deliveries a
+  [bulk retry](#retrying-everything-that-failed-at-a-destination) of the destination retries.
+- **`byDestination` has the destinations where something failed,** the one with the most
+  first. `firstFailedAt` and `lastFailedAt` say when the first and the last of these
+  deliveries failed.
+- **The numbers are counted when you ask.** Postfly keeps no totals, so there is no number of
+  all deliveries that ever succeeded. What became of one event shows at the event.
+
 ## Sending again
 
 A delivery that has ended is final: Postfly never sends it again by itself. You can ask for
@@ -262,7 +297,8 @@ through those too.
 ### Retrying everything that failed at a destination
 
 `POST /api/deliveries/bulk-retry` retries the failed deliveries to one destination: all of
-them, or those that failed in a time range.
+them, or those that failed in a time range. [`GET /api/stats`](#what-waits-and-what-failed)
+says how many there are at each destination.
 
 ```json
 {
