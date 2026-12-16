@@ -87,8 +87,9 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - Ids are UUIDv7: `@UuidGenerator(style = VERSION_7)` where Hibernate inserts the row, the
   column default `uuidv7()` where SQL does.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
-  repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
-  (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
+  repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the page of the list of
+  events (it looks into the JSON of the headers and compares a pair of values), the delivery
+  queue (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
   (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source, a destination or a connection is
   changed), the lock for creating the first user (`LOCK TABLE`), the note that a session was
   used (it must not fail when the session is gone), the count of failed sign-ins for an email
@@ -159,8 +160,30 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A connection keeps its source and its destination. A change that names another one is
   refused and told to create another connection.
 - A list is narrowed by query parameters that are named for what they narrow it by
-  (`/api/connections?source=<id>`). A value that cannot be one is refused. A value that fits
-  nothing gives an empty list.
+  (`/api/connections?source=<id>`). A list that takes parameters reads them with `QueryParams`:
+  a parameter that the URL does not take is refused, so that a misspelled one is not answered
+  with a list that looks narrowed. So is one that is there twice, and a value that cannot be
+  one. A value that fits nothing gives an empty list.
+- A list that grows without end, such as the events, is answered a page at a time:
+  `{"items", "nextCursor"}`, with `limit` and `cursor` as parameters. A cursor is a place in
+  the order of the list and not a number of rows to skip (`EventCursor`: the time and the id of
+  the last event of the page before). Events that arrive or go while someone pages then
+  neither repeat nor hide another one.
+- A list of events reads no headers and no bodies (`EventSummary`), and one event is shown
+  without its body. The body has a URL of its own (`/api/events/{id}/body`). It is answered
+  byte for byte, as a file to save (`application/octet-stream`, `Content-Disposition:
+  attachment`, a `Content-Security-Policy` that lets nothing run) and never as what its sender
+  said it is: a body is whatever anyone sent to a source, and it is answered from the address
+  that the admin is signed in at. Nothing of the request gets into the name of the file.
+- The API shows a header with its value unless the header is one of `RedactedHeaders`
+  (`POSTFLY_REDACTED_HEADERS`): the headers of an event, and those of the answer that a
+  destination gave. Go through `RedactedHeaders.shown` wherever an answer has headers of
+  either kind. This keeps values off the screen. It is not a wall against the admin.
+- `events` does not depend on `delivery`. What the API shows of the deliveries of an event
+  comes through `EventDeliveries`, which `delivery` implements (`DeliveryHistory`).
+- A request that only reads asks the database one question after the other, with no
+  transaction around them, so that it holds one database connection at a time. What it shows
+  can be a moment apart. An event that is deleted between two questions is left out.
 - A message for the caller is one or more whole sentences, with a full stop. It repeats a
   name that the request made up, such as that of an unknown field, only if the name is plain
   (`JsonFields.plainName`).

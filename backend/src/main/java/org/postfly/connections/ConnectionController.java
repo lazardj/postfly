@@ -1,12 +1,15 @@
 package org.postfly.connections;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.postfly.common.ApiError;
 import org.postfly.common.ApiException;
 import org.postfly.common.InvalidInputException;
 import org.postfly.common.JsonFields;
+import org.postfly.common.QueryParams;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,7 +18,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -35,6 +37,8 @@ class ConnectionController {
     static final String OF_SOURCE = "source";
 
     static final String TO_DESTINATION = "destination";
+
+    static final Set<String> PARAMETERS = Set.of(OF_SOURCE, TO_DESTINATION);
 
     private final ConnectionService connections;
 
@@ -67,15 +71,16 @@ class ConnectionController {
     /**
      * Every connection, the oldest first.
      *
-     * @param source the id of a source, for its connections only
-     * @param destination the id of a destination, for the connections to it only
+     * <ul>
+     *   <li>{@code source}: the id of a source, for its connections only
+     *   <li>{@code destination}: the id of a destination, for the connections to it only
+     * </ul>
      */
     @GetMapping
-    ConnectionList list(
-            @RequestParam(name = OF_SOURCE, required = false) String source,
-            @RequestParam(name = TO_DESTINATION, required = false) String destination) {
+    ConnectionList list(HttpServletRequest request) {
+        QueryParams params = QueryParams.of(request, PARAMETERS);
         return new ConnectionList(
-                connections.list(id(OF_SOURCE, source), id(TO_DESTINATION, destination)).stream()
+                connections.list(params.id(OF_SOURCE), params.id(TO_DESTINATION)).stream()
                         .map(this::viewOf)
                         .toList());
     }
@@ -122,25 +127,6 @@ class ConnectionController {
             if (body.has(kept)) {
                 throw new InvalidInputException(kept, KEPT_FOR_LIFE_MESSAGE);
             }
-        }
-    }
-
-    /**
-     * The id that a query parameter names.
-     *
-     * @return the id, or {@code null} if the request does not have the parameter
-     * @throws InvalidInputException if the value is not an id. A list of every connection would
-     *     look like an answer to the question that was asked.
-     */
-    private static UUID id(String parameter, String value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return UUID.fromString(value);
-        } catch (IllegalArgumentException e) {
-            throw new InvalidInputException(
-                    parameter, "The value of %s must be an id.".formatted(parameter));
         }
     }
 

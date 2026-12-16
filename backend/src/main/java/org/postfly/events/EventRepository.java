@@ -1,5 +1,8 @@
 package org.postfly.events;
 
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.postfly.common.HeadersConverter;
@@ -62,4 +65,92 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
     /** The id of the source's event with this dedupe key, without loading the event. */
     @Query("select e.id from Event e where e.source.id = :sourceId and e.dedupeKey = :dedupeKey")
     Optional<UUID> findIdByDedupeKey(UUID sourceId, String dedupeKey);
+
+    /**
+     * One page of a list of events, as the places of its events in the list: the newest first, and
+     * of two that were received at the same moment the one with the larger id first. {@link
+     * EventService#page} is the one to call.
+     *
+     * <p>Every limit but the last can be {@code null}, and then it does not limit. This is SQL,
+     * because it looks into the headers, which are JSON, and compares a pair of values with the
+     * place where the page before ended.
+     *
+     * <p>Only the limits by time and by source have an index to go by. A search reads the events
+     * that the other limits leave, the newest first, until it has a page: a search for something
+     * that no event has reads them all. So does a limit by a state that few deliveries are in.
+     *
+     * @param sourceId for the events of this source
+     * @param since for the events that were received at this moment or later
+     * @param until for the events that were received before this moment
+     * @param state for the events that have a delivery in this state
+     * @param search for the events with this dedupe key, or with a header of exactly this value
+     * @param searchedId what is searched for, if it is an id: for the event with this id too
+     * @param afterTime the time of the last event of the page before
+     * @param afterId the id of that event
+     * @param limit how many events at most
+     */
+    @Query(
+            value =
+                    """
+                    SELECT e.id AS "id", e.received_at AS "receivedAt"
+                    FROM events e
+                    WHERE (CAST(:sourceId AS uuid) IS NULL OR e.source_id = :sourceId)
+                      AND (CAST(:since AS timestamptz) IS NULL OR e.received_at >= :since)
+                      AND (CAST(:until AS timestamptz) IS NULL OR e.received_at < :until)
+                      AND (CAST(:state AS text) IS NULL
+                           OR EXISTS (
+                             SELECT 1 FROM deliveries d
+                             WHERE d.event_id = e.id AND d.state = :state))
+                      AND (CAST(:search AS text) IS NULL
+                           OR e.id = CAST(:searchedId AS uuid)
+                           OR e.dedupe_key = :search
+                           OR EXISTS (
+                             SELECT 1 FROM jsonb_array_elements(e.headers) AS header (pair)
+                             WHERE header.pair ->> 1 = :search))
+                      AND (CAST(:afterTime AS timestamptz) IS NULL
+                           OR (e.received_at, e.id)
+                              < (CAST(:afterTime AS timestamptz), CAST(:afterId AS uuid)))
+                    ORDER BY e.received_at DESC, e.id DESC
+                    LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<EventPlace> findPage(
+            UUID sourceId,
+            Instant since,
+            Instant until,
+            String state,
+            String search,
+            UUID searchedId,
+            Instant afterTime,
+            UUID afterId,
+            int limit);
+
+    /**
+     * The events with these ids, without their headers and bodies, in no particular order. The size
+     * of a body is asked of the database, which knows it without reading the body. It is asked in
+     * the database's own words ({@code sql}), because Hibernate's {@code octet_length} takes text
+     * only.
+     */
+    @Query(
+            """
+            select new org.postfly.events.EventSummary(
+                e.id, e.source.id, e.dedupeKey, e.method, e.path, e.query, e.contentType,
+                cast(sql('octet_length(?)', e.body) as Integer), e.verified, e.receivedAt)
+            from Event e
+            where e.id in :ids
+            """)
+    List<EventSummary> findSummaries(Collection<UUID> ids);
+
+    /** The headers of an event, without its body. */
+    @Query("select new org.postfly.events.EventHeaders(e.headers) from Event e where e.id = :id")
+    Optional<EventHeaders> findHeaders(UUID id);
+
+    /** The body of an event, without the rest of it. */
+    @Query(
+            """
+            select new org.postfly.events.EventBody(e.body, e.contentType)
+            from Event e
+            where e.id = :id
+            """)
+    Optional<EventBody> findBody(UUID id);
 }

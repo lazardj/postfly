@@ -50,6 +50,11 @@ postfly:
   # X-Forwarded-For (who sent it) and X-Forwarded-Proto (whether it came over HTTPS). Empty:
   # Postfly is reached directly, and believes these headers from nobody.
   trusted-proxies: ${POSTFLY_TRUSTED_PROXIES:}
+  # The headers whose values the API does not show, in an event and in the answer of a
+  # destination: names with commas between them. Set to nothing, every value is shown.
+  redacted-headers: >-
+    ${POSTFLY_REDACTED_HEADERS:Authorization,Proxy-Authorization,Cookie,Set-Cookie,
+    X-Hub-Signature,X-Hub-Signature-256,Stripe-Signature,Postfly-Signature}
   # The admin account has three settings that are not in this file: POSTFLY_ADMIN_EMAIL,
   # POSTFLY_ADMIN_PASSWORD and POSTFLY_ADMIN_PASSWORD_RESET. Postfly reads them as they are
   # (see AdminSettings). In a value that passes through this file, Spring replaces "${...}",

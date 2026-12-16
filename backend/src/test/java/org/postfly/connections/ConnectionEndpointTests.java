@@ -920,15 +920,57 @@ class ConnectionEndpointTests {
                 api.list(query), parameter, "The value of %s must be an id.".formatted(parameter));
     }
 
-    /** One of each is what the URL takes. Two do not fit into one id. */
-    @Test
-    void listForTwoSourcesAtOnceIsRefused() {
+    /** One of each is what the URL takes. */
+    @ParameterizedTest
+    @CsvSource({
+        "?source={s}&source={s}, source",
+        "?source={s}&source={d}, source",
+        "?destination={d}&source={s}&destination={d}, destination",
+    })
+    void listForTwoSourcesOrTwoDestinationsAtOnceIsRefused(String query, String parameter) {
         api.created(between(source.getId(), destination.getId()));
 
         assertRefused(
-                api.list("?source=%s&source=%s".formatted(source.getId(), source.getId())),
-                "source",
-                "The value of source must be an id.");
+                api.list(filled(query, UNKNOWN_ID)),
+                parameter,
+                "The request can have %s once.".formatted(parameter));
+    }
+
+    /** A list of every connection would look like the answer to what was asked. */
+    @ParameterizedTest
+    @CsvSource({
+        "?sourceId={s}, sourceId",
+        "?destinationId={d}, destinationId",
+        "?Source={s}, Source",
+        "?source={s}&enabled=true, enabled",
+        "?name=Billing, name",
+        "?limit=5, limit",
+        "?page=2, page",
+    })
+    void listWithAParameterThatItDoesNotTakeIsRefusedByItsName(String query, String parameter) {
+        api.created(between(source.getId(), destination.getId()));
+
+        assertRefused(
+                api.list(filled(query, UNKNOWN_ID)),
+                parameter,
+                "The request has a parameter that this URL does not take. It takes: destination,"
+                        + " source.");
+    }
+
+    @Test
+    void nameOfAParameterIsNotRepeatedUnlessItIsPlain() {
+        MvcTestResult result =
+                mvc.get()
+                        .uri(java.net.URI.create("/api/connections?%3Cscript%3E=1"))
+                        .cookie(session)
+                        .exchange();
+
+        assertRefused(
+                result,
+                null,
+                "The request has a parameter that this URL does not take. It takes: destination,"
+                        + " source.");
+        assertThat(textOf(result)).doesNotContain("script");
     }
 
     @Test

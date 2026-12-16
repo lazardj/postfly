@@ -1,6 +1,7 @@
 package org.postfly.delivery;
 
 import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,21 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
 
     /** The deliveries of one event, oldest first. */
     List<Delivery> findByEventIdOrderById(UUID eventId);
+
+    /**
+     * How many deliveries each of the events has in each state. A state that an event has no
+     * delivery in has no row, and neither has an event without a delivery.
+     *
+     * @param eventIds at least one id
+     */
+    @Query(
+            """
+            select new org.postfly.delivery.StateCount(d.event.id, d.state, count(d))
+            from Delivery d
+            where d.event.id in :eventIds
+            group by d.event.id, d.state
+            """)
+    List<StateCount> countByEventAndState(Collection<UUID> eventIds);
 
     /**
      * Stores a new delivery. A pending delivery is due at once, by the database's clock, which is

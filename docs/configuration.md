@@ -14,6 +14,7 @@ one `NAME=value` per line.
 | `POSTFLY_ADMIN_PASSWORD_RESET` | `false` | With `true`, the next start gives the admin the password above. See below. |
 | `POSTFLY_TRUSTED_PROXIES` | empty | Addresses of the reverse proxies in front of Postfly. See below. |
 | `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
+| `POSTFLY_REDACTED_HEADERS` | see below | Headers whose values the API and the web UI do not show. See below. |
 | `POSTFLY_WORKER_CONCURRENCY` | `64` | How many deliveries one instance sends at once, at most. See below. |
 | `POSTFLY_WORKER_POLL_INTERVAL_MS` | `500` | How often the delivery worker looks for deliveries that are due, in milliseconds. See below. |
 | `POSTFLY_WORKER_ENABLED` | `true` | Whether this instance sends deliveries. See below. |
@@ -217,6 +218,49 @@ for example, sends payloads of up to 25 MB.
 
 The setting is for webhooks only. A request to the API (`/api/...`), which is what the web UI
 talks to, can have a body of up to 1 MiB, and that limit is fixed.
+
+## Headers that are not shown
+
+Postfly stores a webhook with all of its headers and sends them on to the destinations as they
+came. Some headers carry a token, a cookie or a signature. The API, and with it the web UI,
+shows such a header by its name and leaves its value out, so that the value is not on a
+screen, in a screenshot or in the log of a program that reads the API. The same goes for the
+headers of the answer that a destination gave to a delivery.
+
+`POSTFLY_REDACTED_HEADERS` is the list of these headers: their names, with commas between
+them. Upper and lower case make no difference. Without the variable, these are the headers:
+
+| Header | What it carries |
+|---|---|
+| `Authorization` | A password or a token |
+| `Proxy-Authorization` | The same, for a proxy |
+| `Cookie` | The cookies of a session |
+| `Set-Cookie` | The same, in the answer of a destination |
+| `X-Hub-Signature` | The signature of a GitHub webhook, as GitHub signed before |
+| `X-Hub-Signature-256` | The signature of a GitHub webhook |
+| `Stripe-Signature` | The signature of a Stripe webhook |
+| `Postfly-Signature` | The signature that Postfly adds to a delivery |
+
+```sh
+POSTFLY_REDACTED_HEADERS=Authorization,Cookie,X-My-Signature
+```
+
+- The variable replaces the list. It does not add to it: with the line above, the value of
+  `Stripe-Signature` is shown. Name every header whose value is to stay out.
+- A source that checks a signature in a header of your choosing, such as `X-My-Signature`, does
+  not put that header on the list. Name it here if its value is to stay out.
+- Set to nothing (`POSTFLY_REDACTED_HEADERS=`), the variable has every value shown. Postfly
+  says so in its log when it starts.
+- A search for the value of a header finds its event, whether the value is shown or not.
+
+Postfly does not start with an entry that cannot be the name of a header:
+
+```text
+POSTFLY_REDACTED_HEADERS has an entry that cannot be the name of a header.
+```
+
+This keeps the values out of sight. It does not keep them from the admin: whoever can create a
+destination can have an event sent to it, with every header.
 
 ## The delivery worker
 
