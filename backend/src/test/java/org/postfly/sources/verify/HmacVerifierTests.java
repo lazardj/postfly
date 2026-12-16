@@ -192,10 +192,10 @@ class HmacVerifierTests {
                 "{} | \"header\" is required",
                 "{\"header\": \"  \"} | \"header\" is required",
                 "{\"header\": 5} | \"header\" must be a string",
-                "{\"header\": \"X-S\", \"algorithm\": \"md5\"} | \"algorithm\" has an unknown"
-                        + " value: md5",
-                "{\"header\": \"X-S\", \"encoding\": \"base32\"} | \"encoding\" has an unknown"
-                        + " value: base32",
+                "{\"header\": \"X-S\", \"algorithm\": \"md5\"} | \"algorithm\" must be one of:"
+                        + " sha1, sha256, sha512",
+                "{\"header\": \"X-S\", \"encoding\": \"base32\"} | \"encoding\" must be one of:"
+                        + " hex, base64",
                 "{\"header\": \"X-S\", \"prefix\": 1} | \"prefix\" must be a string"
             })
     void rejectsEverythingWhenTheOptionsAreWrong(String config, String problem) {

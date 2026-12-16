@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.postfly.common.InvalidInputException;
+import org.postfly.common.Names;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ApiKeys {
 
     /** The longest name that a key can have, in characters. */
-    public static final int NAME_MAX = 100;
+    public static final int NAME_MAX = Names.MAX;
 
     /** The field of the name, as the API calls it. */
     static final String NAME = "name";
@@ -127,18 +128,6 @@ public class ApiKeys {
      * @return the name as it is stored: without the spaces around it
      */
     static String checkName(String name) {
-        String stripped = name == null ? "" : name.strip();
-        if (stripped.isEmpty()) {
-            throw new InvalidInputException(NAME, "Give the API key a name.");
-        }
-        if (stripped.codePointCount(0, stripped.length()) > NAME_MAX) {
-            throw new InvalidInputException(
-                    NAME, "The name can have up to %d characters.".formatted(NAME_MAX));
-        }
-        if (stripped.codePoints().anyMatch(Character::isISOControl)) {
-            throw new InvalidInputException(
-                    NAME, "The name cannot have line breaks or other control characters.");
-        }
-        return stripped;
+        return Names.checked(NAME, name, "Give the API key a name.");
     }
 }

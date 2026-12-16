@@ -1,7 +1,7 @@
 package org.postfly.auth;
 
-import java.security.SecureRandom;
 import java.util.regex.Pattern;
+import org.postfly.common.RandomText;
 
 /**
  * The secret of an API key: whoever sends it may use the API.
@@ -18,9 +18,6 @@ final class ApiKeySecret {
     /** What every key starts with. */
     static final String START = "pf_";
 
-    private static final String LETTERS_AND_DIGITS =
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-
     private static final int RANDOM_CHARACTERS = 43;
 
     /** How many of the random characters are shown. What is left is still more than 200 bits. */
@@ -28,16 +25,10 @@ final class ApiKeySecret {
 
     private static final Pattern FORM = Pattern.compile("pf_[A-Za-z0-9]{43}");
 
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private ApiKeySecret() {}
 
     static String create() {
-        StringBuilder key = new StringBuilder(START);
-        for (int i = 0; i < RANDOM_CHARACTERS; i++) {
-            key.append(LETTERS_AND_DIGITS.charAt(RANDOM.nextInt(LETTERS_AND_DIGITS.length())));
-        }
-        return key.toString();
+        return START + RandomText.lettersAndDigits(RANDOM_CHARACTERS);
     }
 
     /** Whether the text has the form of a key. What has not is not worth a look at the database. */

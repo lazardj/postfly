@@ -314,6 +314,61 @@ class SourceRepositoryTests {
         assertThatCode(() -> sources.deleteById(id)).as("already gone").doesNotThrowAnyException();
     }
 
+    @Test
+    void deleteWithIdSaysWhetherThereWasASource() {
+        UUID id = data.source("orders").getId();
+        UUID other = data.source("refunds").getId();
+
+        assertThat(sources.deleteWithId(UUID.randomUUID())).isZero();
+        assertThat(sources.deleteWithId(id)).isEqualTo(1);
+        assertThat(sources.deleteWithId(id)).as("already gone").isZero();
+
+        assertThat(jdbc.sql("SELECT id FROM sources").query(UUID.class).list())
+                .containsExactly(other);
+        assertThat(sources.findById(id)).as("also for what the test has read").isEmpty();
+    }
+
+    @Test
+    void lockByIdReadsTheSourceAsItIsStored() {
+        Source saved =
+                data.source(
+                        "orders",
+                        "Orders",
+                        "hmac",
+                        data.json("{\"header\": \"X-Signature\"}"),
+                        cipher.encrypt("s3cret"),
+                        DedupeMode.HEADER,
+                        "X-Request-Id",
+                        false);
+        entityManager.clear();
+
+        Source locked = sources.lockById(saved.getId()).orElseThrow();
+
+        assertThat(locked.getId()).isEqualTo(saved.getId());
+        assertThat(locked.getSlug()).isEqualTo("orders");
+        assertThat(locked.getName()).isEqualTo("Orders");
+        assertThat(locked.getVerifier()).isEqualTo("hmac");
+        assertThat(locked.getVerifierConfig())
+                .isEqualTo(data.json("{\"header\": \"X-Signature\"}"));
+        assertThat(cipher.decryptToString(locked.getSecret())).isEqualTo("s3cret");
+        assertThat(locked.getDedupeMode()).isEqualTo(DedupeMode.HEADER);
+        assertThat(locked.getDedupeHeader()).isEqualTo("X-Request-Id");
+        assertThat(locked.isEnabled()).isFalse();
+        assertThat(sources.lockById(UUID.randomUUID())).isEmpty();
+    }
+
+    /** What is read under the lock is the source that Hibernate saves changes of. */
+    @Test
+    void changeOfALockedSourceIsSaved() {
+        UUID id = data.source("orders").getId();
+        entityManager.clear();
+
+        Source locked = sources.lockById(id).orElseThrow();
+        locked.rename("Renamed");
+
+        assertThat(reload(id).getName()).isEqualTo("Renamed");
+    }
+
     /** Reads the source from the database again, and not from what the test already holds. */
     private Source reload(UUID id) {
         entityManager.flush();

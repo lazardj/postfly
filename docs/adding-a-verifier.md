@@ -149,6 +149,8 @@ What the parts do:
 - **`providerEventId`** returns the provider's id for the webhook. A source whose dedupe mode
   is `provider_id` stores a webhook with a known id only once. Leave the method out if the
   provider has no such id.
+- **`checkConfig`** is not in the example, because Acme has no options. See
+  [Options](#options) for a verifier that has some.
 
 What you can use:
 
@@ -190,9 +192,26 @@ back, for example to put a header value into the signed text, call
 
 A verifier can have options, which a source keeps in its verifier config. `verify` gets them
 as the `config` parameter, a JSON object that may be empty or `null`. Name options in
-camelCase. When an option has a value that makes no sense, reject the request with a reason
-that starts with `The acme verifier is not configured correctly:`. `StripeVerifier` shows this
-with its `toleranceSeconds` option.
+camelCase.
+
+The Acme verifier has none, and needs nothing for that: a source with a verifier that does not
+override `checkConfig` is saved with empty options only.
+
+A verifier with options checks them in two places. `StripeVerifier` shows both with its
+`toleranceSeconds` option.
+
+- **`checkConfig`** runs when someone saves a source through the API, so that a mistake shows
+  at once and not as webhooks that are rejected later. Check every option in it:
+  - Start with `VerifierOptions.allowOnly(this, config, "toleranceSeconds")`, which names the
+    options that the verifier has. It refuses any other option, which is most often a
+    misspelled one.
+  - For an option with a value that cannot be used, throw
+    `VerifierOptions.cannotUse(this, "\"toleranceSeconds\" must be a whole number of at least 1")`.
+  - The message is shown to the person who saves the source. Say what is wrong in fixed text,
+    and never repeat a value in it.
+- **`verify`** still has to cope with options that are wrong, because a row can reach the
+  database in other ways. Reject the request then, with a reason that starts with
+  `The acme verifier is not configured correctly:`.
 
 ### The provider's id
 
@@ -358,6 +377,9 @@ The tests of every verifier cover at least these cases:
 - If there is a timestamp: a request just inside the tolerance is accepted, and one just
   outside is rejected.
 - The provider's id is found, and a request without one has none.
+- If there are options: `checkConfig` takes the options that can be used, and refuses the
+  others with a message that does not repeat a value. Add these cases to
+  `VerifierConfigCheckTests`, next to those of the other verifiers.
 
 Then extend two tests that already exist:
 

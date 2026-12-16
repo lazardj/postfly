@@ -1,0 +1,143 @@
+package org.postfly.common;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The fields of the JSON object that a request sent, for a URL that reads them one by one. Reading
+ * them into a record would lose three things:
+ *
+ * <ul>
+ *   <li>A field that the URL does not take is refused. A request that misspells a field must not be
+ *       answered as if it had done what it asked for.
+ *   <li>A field that was left out is told from one that was sent as {@code null}. A request that
+ *       changes something leaves out what stays, and sends {@code null} for what goes.
+ *   <li>A value of the wrong kind is refused as input of its field. Nothing is turned into the kind
+ *       that was expected, as a number into text.
+ * </ul>
+ */
+public final class JsonFields {
+
+    static final String NO_OBJECT_MESSAGE = "The request body must be a JSON object.";
+
+    /** A name that is safe to repeat in an answer: short, and of plain characters only. */
+    private static final Pattern PLAIN_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
+
+    private final JsonNode fields;
+
+    private JsonFields(JsonNode fields) {
+        this.fields = fields;
+    }
+
+    /**
+     * @param body what the request sent
+     * @param taken the names of the fields that the URL takes
+     * @throws ApiException if the body is no JSON object
+     * @throws InvalidInputException if the body has a field that the URL does not take
+     */
+    public static JsonFields of(JsonNode body, Set<String> taken) {
+        if (body == null || !body.isObject()) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, ApiError.INVALID_BODY, NO_OBJECT_MESSAGE);
+        }
+        for (String name : body.propertyNames()) {
+            if (!taken.contains(name)) {
+                throw new InvalidInputException(
+                        PLAIN_NAME.matcher(name).matches() ? name : null,
+                        "The request has a field that this URL does not take. It takes: %s."
+                                .formatted(String.join(", ", new TreeSet<>(taken))));
+            }
+        }
+        return new JsonFields(body);
+    }
+
+    /** The same fields, without those that were sent as {@code null}. */
+    public JsonFields withoutNulls() {
+        ObjectNode kept = JsonNodeFactory.instance.objectNode();
+        for (Map.Entry<String, JsonNode> field : fields.properties()) {
+            if (!field.getValue().isNull()) {
+                kept.set(field.getKey(), field.getValue());
+            }
+        }
+        return new JsonFields(kept);
+    }
+
+    /** The names of the fields that the request named, in the order of the alphabet. */
+    public SortedSet<String> names() {
+        return new TreeSet<>(fields.propertyNames());
+    }
+
+    /** Whether the request named the field, with a value or with {@code null}. */
+    public boolean has(String field) {
+        return fields.has(field);
+    }
+
+    /**
+     * @return the text of the field, or {@code null} if the field was left out or sent as {@code
+     *     null}
+     * @throws InvalidInputException if the field has a value that is not text
+     */
+    public String text(String field) {
+        JsonNode value = valueOf(field);
+        if (value == null) {
+            return null;
+        }
+        if (!value.isString()) {
+            throw new InvalidInputException(
+                    field, "The value of %s must be text.".formatted(field));
+        }
+        return value.stringValue();
+    }
+
+    /**
+     * @return the value of the field, or {@code null} if the field was left out or sent as {@code
+     *     null}
+     * @throws InvalidInputException if the field has a value that is neither true nor false
+     */
+    public Boolean truth(String field) {
+        JsonNode value = valueOf(field);
+        if (value == null) {
+            return null;
+        }
+        if (!value.isBoolean()) {
+            throw new InvalidInputException(
+                    field, "The value of %s must be true or false.".formatted(field));
+        }
+        return value.booleanValue();
+    }
+
+    /**
+     * @return the JSON object of the field, or {@code null} if the field was left out or sent as
+     *     {@code null}
+     * @throws InvalidInputException if the field has a value that is no JSON object
+     */
+    public JsonNode object(String field) {
+        JsonNode value = valueOf(field);
+        if (value == null) {
+            return null;
+        }
+        if (!value.isObject()) {
+            throw new InvalidInputException(
+                    field, "The value of %s must be a JSON object.".formatted(field));
+        }
+        return value;
+    }
+
+    private JsonNode valueOf(String field) {
+        JsonNode value = fields.get(field);
+        return value == null || value.isNull() ? null : value;
+    }
+
+    /** The names only. The values can be secrets. */
+    @Override
+    public String toString() {
+        return "JsonFields" + names();
+    }
+}

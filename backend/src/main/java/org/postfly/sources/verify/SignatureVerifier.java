@@ -26,6 +26,21 @@ public interface SignatureVerifier {
     VerificationResult verify(WebhookRequest request, byte[] secret, JsonNode config);
 
     /**
+     * Checks the options that someone wants a source to have, before the source is saved. A mistake
+     * in them then shows at once, and not as webhooks that are rejected later.
+     *
+     * <p>Without this method a verifier has no options: it accepts an empty object only. A verifier
+     * with options checks all of them here, and refuses an option that it does not have ({@link
+     * VerifierOptions#allowOnly}).
+     *
+     * @param config the options, a JSON object that may be empty
+     * @throws InvalidVerifierConfigException if the options cannot be used
+     */
+    default void checkConfig(JsonNode config) {
+        VerifierOptions.allowOnly(this, config);
+    }
+
+    /**
      * The id the provider gave this webhook, if it gives one. A source that deduplicates by
      * provider id uses it to recognize a webhook that is sent again.
      */

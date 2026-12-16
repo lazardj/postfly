@@ -89,11 +89,11 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
   (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
-  (`FOR KEY SHARE`), the lock for creating the first user (`LOCK TABLE`), the note that a
-  session was used (it must not fail when the session is gone), the count of failed sign-ins
-  for an email address (a sum over groups) and the two changes of an API key (written back as
-  an entity, the note of its use could undo its revocation). Don't turn one into changes of an
-  entity.
+  (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source is changed), the lock for
+  creating the first user (`LOCK TABLE`), the note that a session was used (it must not fail
+  when the session is gone), the count of failed sign-ins for an email address (a sum over
+  groups) and the two changes of an API key (written back as an entity, the note of its use
+  could undo its revocation). Don't turn one into changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
   `DeliveryAttempt`, `Session`, `SignInAttempt` and `ApiKey`. A delivery changes only through
   the statements in `DeliveryRepository`, a session only through those in `SessionRepository`,
@@ -142,6 +142,18 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   wait for a second use up the pool and then wait for each other.
 - No request body of the API is larger than 1 MiB. `ApiBodyLimitFilter` answers `413` before
   anything reads a larger one.
+- A request that creates or changes something with settings, such as a source, has its body
+  read field by field (`JsonFields`), not into a record. A field that the URL does not take is
+  refused, so that a misspelled field is not answered as if it had worked. No value is turned
+  into another kind: `5` is not `"5"`. A change (`PATCH`) changes the fields that it names and
+  leaves the others. `null` takes away what a thing can be without, and is refused for the
+  rest.
+- A change reads its row under a lock first (`SourceRepository.lockById`), in one transaction
+  with the write. Two changes at the same moment then happen one after the other, and the
+  second one is checked against what the first one left.
+- No answer has a secret, but the one answer to the request that made it. Every other answer
+  says whether there is one (`secretSet`) and shows its last characters (`secretHint`). What
+  holds a secret on its way out hides it in `toString`. The log names a source by its id.
 - What a reverse proxy says in `X-Forwarded-For` and `X-Forwarded-Proto` is read by
   `ForwardedRequestFilter`, for `/api/**` only and only from the proxies in
   `POSTFLY_TRUSTED_PROXIES`. Code asks the request (`getRemoteAddr()`, `isSecure()`) and never

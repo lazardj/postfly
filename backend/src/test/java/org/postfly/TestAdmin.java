@@ -3,10 +3,12 @@ package org.postfly;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.servlet.http.Cookie;
+import java.io.UnsupportedEncodingException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * For tests of the API that need someone signed in. The admin is created and signed in over HTTP,
@@ -39,6 +41,29 @@ public final class TestAdmin {
         Cookie session = result.getResponse().getCookie("postfly_session");
         assertThat(session).as("the setup signs the admin in").isNotNull();
         return new Cookie("postfly_session", session.getValue());
+    }
+
+    /**
+     * Creates an API key, as the admin does in the web app.
+     *
+     * @param session the cookie of the admin's session, as {@link #setUp} returns it
+     * @return the key, to send as {@code Authorization: Bearer <key>}
+     */
+    public static String createKey(MockMvcTester mvc, Cookie session) {
+        MvcTestResult result =
+                signedIn(mvc.post().uri("/api/api-keys"), session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"a key of the tests\"}")
+                        .exchange();
+        assertThat(result).as("the admin can create a key").hasStatus(HttpStatus.CREATED);
+        try {
+            return JsonMapper.shared()
+                    .readTree(result.getResponse().getContentAsString())
+                    .get("key")
+                    .asString();
+        } catch (UnsupportedEncodingException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** A request as the web app sends it while the admin is signed in. */
