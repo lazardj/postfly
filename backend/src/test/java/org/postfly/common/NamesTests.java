@@ -80,4 +80,40 @@ class NamesTests {
                 .hasMessage("The name cannot have line breaks or other control characters.");
         assertThat(refused.field()).isEqualTo("name");
     }
+
+    // A name that something can be without
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "   ", "\t", "\n", " \r\n ", "\u2003"})
+    void nothingEnteredIsNoNameWhereAThingCanBeWithoutOne(String entered) {
+        assertThat(Names.optional("name", entered)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            ignoreLeadingAndTrailingWhitespace = false,
+            value = {"billing|billing", "  Orders to billing  |Orders to billing", "x|x"})
+    void optionalNameIsTakenWithoutTheSpacesAroundIt(String entered, String taken) {
+        assertThat(Names.optional("name", entered)).isEqualTo(taken);
+    }
+
+    @Test
+    void optionalNameIsCheckedAsEveryName() {
+        assertThat(Names.optional("name", "n".repeat(100))).hasSize(100);
+        InvalidInputException tooLong =
+                catchThrowableOfType(
+                        InvalidInputException.class,
+                        () -> Names.optional("label", "n".repeat(101)));
+        InvalidInputException twoLines =
+                catchThrowableOfType(
+                        InvalidInputException.class, () -> Names.optional("label", "two\nlines"));
+
+        assertThat(tooLong).hasMessage("The name can have up to 100 characters.");
+        assertThat(tooLong.field()).isEqualTo("label");
+        assertThat(twoLines)
+                .hasMessage("The name cannot have line breaks or other control characters.");
+        assertThat(twoLines.field()).isEqualTo("label");
+    }
 }

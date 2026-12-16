@@ -53,12 +53,22 @@ public final class JsonFields {
         for (String name : body.propertyNames()) {
             if (!taken.contains(name)) {
                 throw new InvalidInputException(
-                        PLAIN_NAME.matcher(name).matches() ? name : null,
+                        plainName(name),
                         "The request has a field that this URL does not take. It takes: %s."
                                 .formatted(String.join(", ", new TreeSet<>(taken))));
             }
         }
         return new JsonFields(body);
+    }
+
+    /**
+     * A name that a request sent, if it is safe to repeat in an answer: short, and of plain
+     * characters only. A request can call a field anything, and as long as it likes.
+     *
+     * @return the name, or {@code null} if it is not one to repeat
+     */
+    public static String plainName(String name) {
+        return name != null && PLAIN_NAME.matcher(name).matches() ? name : null;
     }
 
     /**
@@ -172,6 +182,23 @@ public final class JsonFields {
         if (!value.isObject()) {
             throw new InvalidInputException(
                     field, "The value of %s must be a JSON object.".formatted(field));
+        }
+        return value;
+    }
+
+    /**
+     * @return the JSON list of the field, or {@code null} if the field was left out or sent as
+     *     {@code null}
+     * @throws InvalidInputException if the field has a value that is no JSON list
+     */
+    public JsonNode list(String field) {
+        JsonNode value = valueOf(field);
+        if (value == null) {
+            return null;
+        }
+        if (!value.isArray()) {
+            throw new InvalidInputException(
+                    field, "The value of %s must be a list.".formatted(field));
         }
         return value;
     }

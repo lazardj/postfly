@@ -33,4 +33,15 @@ public final class Names {
         }
         return stripped;
     }
+
+    /**
+     * For something that can be without a name, such as a connection.
+     *
+     * @param name the name as it was entered. It may be {@code null}.
+     * @return the name without the spaces around it, or {@code null} if nothing was entered
+     * @throws InvalidInputException if the name cannot be used
+     */
+    public static String optional(String field, String name) {
+        return name == null || name.isBlank() ? null : checked(field, name, "");
+    }
 }

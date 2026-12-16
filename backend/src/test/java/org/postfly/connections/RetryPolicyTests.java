@@ -201,7 +201,80 @@ class RetryPolicyTests {
                 .isInstanceOfSatisfying(
                         InvalidInputException.class,
                         e -> assertThat(e.field()).isEqualTo("retryPolicy"))
-                .hasMessageStartingWith(message);
+                .hasMessageStartingWith(message)
+                .satisfies(e -> assertThat(e.getMessage()).endsWith(".").doesNotEndWith(".."));
+    }
+
+    /** As every number of the API: 3.0 is the whole number three, and "3" is text. */
+    @ParameterizedTest
+    @CsvSource({"3.0, 3", "3e0, 3", "1E2, 100", "1.0, 1", "100.0, 100"})
+    void takesAWholeNumberOfAttemptsHoweverItIsWritten(String written, int maxAttempts) {
+        assertThat(parse("{\"maxAttempts\": " + written + "}").maxAttempts())
+                .isEqualTo(maxAttempts);
+    }
+
+    @Test
+    void scheduleCanHaveAsManyWaitsAsThereCanBeAttemptsAndNotOneMore() {
+        String most = "[" + "\"10s\", ".repeat(RetryPolicy.MAX_WAITS - 1) + "\"1h\"]";
+        String oneMore = "[" + "\"10s\", ".repeat(RetryPolicy.MAX_WAITS) + "\"1h\"]";
+
+        assertThat(parse("{\"schedule\": " + most + "}").schedule())
+                .hasSize(100)
+                .endsWith(Duration.ofHours(1));
+        assertThatThrownBy(() -> parse("{\"schedule\": " + oneMore + "}"))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessage("\"schedule\" can have up to 100 waits.");
+    }
+
+    /** The waits are counted before one is read: a wrong wait among too many is not named. */
+    @Test
+    void waitsAreCountedBeforeTheyAreRead() {
+        String tooMany = "[" + "\"soon\", ".repeat(RetryPolicy.MAX_WAITS) + "\"1h\"]";
+
+        assertThatThrownBy(() -> parse("{\"schedule\": " + tooMany + "}"))
+                .hasMessage("\"schedule\" can have up to 100 waits.");
+    }
+
+    @Test
+    void messagesAreWholeSentences() {
+        assertThatThrownBy(() -> parse("[]")).hasMessage("The retry policy must be a JSON object.");
+        assertThatThrownBy(() -> parse("{\"maxAttempts\": 0}"))
+                .hasMessage("\"maxAttempts\" must be a whole number from 1 to 100.");
+        assertThatThrownBy(() -> parse("{\"schedule\": []}"))
+                .hasMessage(
+                        "\"schedule\" must be a list with at least one wait, such as"
+                                + " [\"10s\", \"2m\", \"1h\"].");
+        assertThatThrownBy(() -> parse("{\"schedule\": [\"soon\"]}"))
+                .hasMessage(
+                        "Every wait in \"schedule\" must be a whole number and a unit, in quotes:"
+                                + " s, m, h or d, for example \"30s\".");
+        assertThatThrownBy(() -> parse("{\"schedule\": [\"31d\"]}"))
+                .hasMessage("Every wait in \"schedule\" must be from 1 second to 30 days.");
+        assertThatThrownBy(() -> parse("{\"jitter\": 2}"))
+                .hasMessage("\"jitter\" must be a number from 0 to 1.");
+        assertThatThrownBy(() -> parse("{\"retryOn4xx\": 1}"))
+                .hasMessage("\"retryOn4xx\" must be true or false.");
+    }
+
+    /** A request can call a field anything, and as long as it likes. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"max attempts\": 3}",
+                "{\"<script>\": 3}",
+                "{\"max\\nAttempts\": 3}",
+                "{\"\": 3}",
+                "{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\": 3}",
+            })
+    void nameOfAnUnknownFieldIsRepeatedOnlyIfItIsPlain(String policy) {
+        assertThatThrownBy(() -> parse(policy))
+                .hasMessage(
+                        "Unknown field. A retry policy has \"maxAttempts\", \"schedule\","
+                                + " \"jitter\" and \"retryOn4xx\".");
+        assertThatThrownBy(() -> parse("{\"max_attempts\": 3}"))
+                .hasMessage(
+                        "Unknown field \"max_attempts\". A retry policy has \"maxAttempts\","
+                                + " \"schedule\", \"jitter\" and \"retryOn4xx\".");
     }
 
     static Stream<Arguments> policiesThatAreRefused() {
@@ -221,7 +294,10 @@ class RetryPolicyTests {
                 Arguments.of("{\"maxAttempts\": -1}", attempts),
                 Arguments.of("{\"maxAttempts\": 101}", attempts),
                 Arguments.of("{\"maxAttempts\": 3.5}", attempts),
-                Arguments.of("{\"maxAttempts\": 3.0}", attempts),
+                Arguments.of("{\"maxAttempts\": 0.0}", attempts),
+                Arguments.of("{\"maxAttempts\": 100.5}", attempts),
+                Arguments.of("{\"maxAttempts\": 1e3}", attempts),
+                Arguments.of("{\"maxAttempts\": [3]}", attempts),
                 Arguments.of("{\"maxAttempts\": \"3\"}", attempts),
                 Arguments.of("{\"maxAttempts\": true}", attempts),
                 Arguments.of("{\"maxAttempts\": 99999999999999999999}", attempts),

@@ -47,7 +47,7 @@ public final class FilterRules {
             return MATCH_ALL;
         }
         if (!json.isArray()) {
-            throw new InvalidFilterRulesException("Filter rules must be a JSON list of rules");
+            throw new InvalidFilterRulesException("Filter rules must be a JSON list of rules.");
         }
         List<FilterRule> rules = new ArrayList<>();
         int number = 0;
@@ -56,7 +56,8 @@ public final class FilterRules {
             try {
                 rules.add(FilterRule.parse(rule));
             } catch (IllegalArgumentException e) {
-                throw new InvalidFilterRulesException("Rule " + number + ": " + e.getMessage());
+                throw new InvalidFilterRulesException(
+                        "Rule " + number + ": " + e.getMessage() + ".");
             }
         }
         return rules.isEmpty() ? MATCH_ALL : new FilterRules(List.copyOf(rules));

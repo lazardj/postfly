@@ -218,6 +218,49 @@ class JsonFieldsTests {
         assertThat(refused.field()).isEqualTo("options");
     }
 
+    @Test
+    void listIsReadAsItWasSent() {
+        JsonFields fields = fields("{\"options\": [1, {\"b\": null}, [\"c\"]]}");
+
+        assertThat(fields.list("options")).isEqualTo(json.readTree("[1, {\"b\": null}, [\"c\"]]"));
+        assertThat(fields("{\"options\": []}").list("options").isEmpty()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"0\": 1}", "\"[]\"", "5", "true"})
+    void valueThatIsNoListIsRefusedWhereAListIsWanted(String value) {
+        JsonFields fields = fields("{\"options\": %s}".formatted(value));
+
+        InvalidInputException refused =
+                catchThrowableOfType(InvalidInputException.class, () -> fields.list("options"));
+
+        assertThat(refused).hasMessage("The value of options must be a list.");
+        assertThat(refused.field()).isEqualTo("options");
+    }
+
+    @Test
+    void listOfAFieldThatWasLeftOutOrSentAsNullIsNull() {
+        assertThat(fields("{}").list("options")).isNull();
+        assertThat(fields("{\"options\": null}").list("options")).isNull();
+    }
+
+    // Names that a request made up
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name", "maxAttempts", "a", "X-Shop_Topic.v2", "0"})
+    void plainNameIsOneToRepeat(String name) {
+        assertThat(JsonFields.plainName(name)).isEqualTo(name);
+        assertThat(JsonFields.plainName("x".repeat(64))).hasSize(64);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "two words", "line\nbreak", "quote\"", "<b>", "näme", "a/b"})
+    void nameThatIsNotPlainIsNotOneToRepeat(String name) {
+        assertThat(JsonFields.plainName(name)).isNull();
+        assertThat(JsonFields.plainName("x".repeat(65))).isNull();
+        assertThat(JsonFields.plainName(null)).isNull();
+    }
+
     @ParameterizedTest
     @CsvSource({
         "5, 5",

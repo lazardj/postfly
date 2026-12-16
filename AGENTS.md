@@ -89,11 +89,11 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
   repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
   (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the lock reads
-  (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source or a destination is changed), the
-  lock for creating the first user (`LOCK TABLE`), the note that a session was used (it must
-  not fail when the session is gone), the count of failed sign-ins for an email address (a sum
-  over groups) and the two changes of an API key (written back as an entity, the note of its
-  use could undo its revocation). Don't turn one into changes of an entity.
+  (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source, a destination or a connection is
+  changed), the lock for creating the first user (`LOCK TABLE`), the note that a session was
+  used (it must not fail when the session is gone), the count of failed sign-ins for an email
+  address (a sum over groups) and the two changes of an API key (written back as an entity,
+  the note of its use could undo its revocation). Don't turn one into changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
   `DeliveryAttempt`, `Session`, `SignInAttempt` and `ApiKey`. A delivery changes only through
   the statements in `DeliveryRepository`, a session only through those in `SessionRepository`,
@@ -149,10 +149,21 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   leaves the others. `null` takes away what a thing can be without, and is refused for the
   rest. A URL that takes no fields, such as `/pause`, refuses a body that has some
   (`JsonFields.takesNone`).
-- A change reads its row under a lock first (`lockById` of `SourceRepository` and of
-  `DestinationRepository`), in one transaction with the write. Two changes at the same moment
-  then happen one after the other, and the second one is checked against what the first one
-  left.
+- A change reads its row under a lock first (`lockById` of `SourceRepository`, of
+  `DestinationRepository` and of `ConnectionRepository`), in one transaction with the write.
+  Two changes at the same moment then happen one after the other, and the second one is
+  checked against what the first one left.
+- A setting that is a JSON object or a list, such as the retry policy or the filter rules of a
+  connection, is replaced as a whole. What the new one leaves out gets its default, not what
+  was there before. The headers of a destination are the one exception, see below.
+- A connection keeps its source and its destination. A change that names another one is
+  refused and told to create another connection.
+- A list is narrowed by query parameters that are named for what they narrow it by
+  (`/api/connections?source=<id>`). A value that cannot be one is refused. A value that fits
+  nothing gives an empty list.
+- A message for the caller is one or more whole sentences, with a full stop. It repeats a
+  name that the request made up, such as that of an unknown field, only if the name is plain
+  (`JsonFields.plainName`).
 - No answer has a secret, but the one answer to the request that made it. Every other answer
   says whether there is one (`secretSet`) and shows its last characters (`secretHint`). What
   holds a secret on its way out hides it in `toString`. The log names a source or a

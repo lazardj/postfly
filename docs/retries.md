@@ -41,7 +41,7 @@ A retry policy is a JSON object. This is the policy of a connection that does no
 | Field | Meaning | Allowed values |
 |---|---|---|
 | `maxAttempts` | How often a delivery is tried at most, the first try included. | A whole number from 1 to 100. |
-| `schedule` | The wait before the second try, before the third, and so on. | A list of at least one wait. Each wait is from 1 second to 30 days. |
+| `schedule` | The wait before the second try, before the third, and so on. | A list of 1 to 100 waits. Each wait is from 1 second to 30 days. |
 | `jitter` | How far a wait may be off, as a part of the wait. | A number from 0 to 1. |
 | `retryOn4xx` | Whether an answer with a `4xx` status is tried again. | `true` or `false`. |
 
@@ -129,5 +129,5 @@ A policy is checked when a connection is saved. A policy that cannot be used is 
 the message names the problem:
 
 ```text
-"maxAttempts" must be a whole number from 1 to 100
+"maxAttempts" must be a whole number from 1 to 100.
 ```

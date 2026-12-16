@@ -8,6 +8,7 @@ import com.jayway.jsonpath.spi.mapper.Jackson3MappingProvider;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.postfly.common.JsonFields;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.StringNode;
@@ -22,7 +23,8 @@ record FilterRule(Target target, Operator operator, JsonNode value) {
     private static final Set<String> FIELDS = Set.of("path", "header", "op", "value");
 
     /**
-     * @throws IllegalArgumentException if the node is not a usable rule. The message says why.
+     * @throws IllegalArgumentException if the node is not a usable rule. The message says why,
+     *     without a full stop at its end.
      */
     static FilterRule parse(JsonNode node) {
         if (!node.isObject()) {
@@ -30,10 +32,10 @@ record FilterRule(Target target, Operator operator, JsonNode value) {
         }
         for (String field : node.propertyNames()) {
             if (!FIELDS.contains(field)) {
+                String shown = JsonFields.plainName(field);
                 throw new IllegalArgumentException(
-                        "unknown field \""
-                                + field
-                                + "\". A rule has \"path\" or \"header\", \"op\" and \"value\"");
+                        (shown == null ? "unknown field" : "unknown field \"" + shown + "\"")
+                                + ". A rule has \"path\" or \"header\", \"op\" and \"value\"");
             }
         }
         JsonNode path = node.get("path");

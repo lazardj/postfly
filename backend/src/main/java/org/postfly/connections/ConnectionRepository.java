@@ -1,6 +1,7 @@
 package org.postfly.connections;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -19,6 +20,23 @@ public interface ConnectionRepository extends JpaRepository<Connection, UUID> {
 
     /** The connections of one source, enabled or not, oldest first. */
     List<Connection> findBySourceIdOrderById(UUID sourceId);
+
+    /** The connections to one destination, enabled or not, oldest first. */
+    List<Connection> findByDestinationIdOrderById(UUID destinationId);
+
+    /** The connections from one source to one destination, enabled or not, oldest first. */
+    List<Connection> findBySourceIdAndDestinationIdOrderById(UUID sourceId, UUID destinationId);
+
+    /**
+     * The connection, to change it in the calling transaction. Until that transaction ends, nobody
+     * else changes or deletes the connection: they wait. So of two changes at the same moment the
+     * second one sees what the first one did, and what the two leave behind fits together.
+     *
+     * <p>Events are not held up. Routing an event needs the connection to stay ({@link
+     * #lockEnabledBySourceId}), and this lock lets it stay.
+     */
+    @Query(value = "SELECT * FROM connections WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<Connection> lockById(UUID id);
 
     /**
      * The enabled connections of a source, oldest first, for creating deliveries through them.
