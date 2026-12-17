@@ -16,7 +16,7 @@ Deployment is one app container plus PostgreSQL. Protect that in every decision.
   the web app.
 - `packages/ui/`: shared shadcn/ui components and the theme CSS, imported as `@workspace/ui/...`.
 - `packages/eslint-config/`, `packages/typescript-config/`: shared tooling config.
-- `brand/`: the source logo files. `deploy/`: the Docker Compose file, and the load test in
+- `brand/`: the source logo files. `deploy/`: the Docker Compose files, and the load test in
   `deploy/loadtest/`. The root `Dockerfile` builds the web app, embeds it in the backend jar
   and produces one image.
 
@@ -48,7 +48,8 @@ Web, run at the repository root. The pnpm version is pinned in `package.json`.
 - `pnpm --filter web generate:api`: generate the types of the API client again, after the
   copy of the OpenAPI document changed.
 
-Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
+Whole stack, built from the checkout:
+`docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build`.
 
 ## Conventions
 
@@ -133,6 +134,20 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   writes a key file into the repository. A test of the key file works in a temporary folder,
   and a test that needs a database without a check creates a database
   (`EncryptionKeyStartTests`) or puts the check back (`EncryptionKeysTests`).
+
+### Image and Compose files
+
+- `deploy/compose.yml` starts Postfly with no editing and no `.env` file: no variable without
+  a default, no `build`, and no file of the repository that it needs. People download this one
+  file by itself. Its settings are ones that Postfly reads, and it does not set the encryption
+  key.
+- `deploy/compose.build.yml` goes on top of it and builds the image from the checkout, under a
+  name of its own (`postfly:local`), so that a local build is never taken for the released
+  image. CI and the load test build that way.
+- The image has Postfly's data folder at `/data`, owned by the user that it runs as, and
+  declares no `VOLUME`. The Compose file mounts the volume `postfly-data` there.
+- `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
+  each other. CI starts the Compose files in a checkout that has no `.env` file.
 
 ### API
 

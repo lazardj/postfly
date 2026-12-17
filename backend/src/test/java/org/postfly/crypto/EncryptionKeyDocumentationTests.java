@@ -41,7 +41,8 @@ class EncryptionKeyDocumentationTests {
         assertThat(nothingSet.getProperty("postfly.encryption-key")).isEmpty();
         assertThat(guide).contains("\n| `" + EncryptionKey.VARIABLE + "` | none | ");
         assertThat(nothingSet.getProperty("postfly.data-dir")).isEqualTo("./data");
-        assertThat(guide).contains("\n| `POSTFLY_DATA_DIR` | `./data` | ");
+        assertThat(guide)
+                .contains("\n| `POSTFLY_DATA_DIR` | `./data`, and `/data` in the image | ");
     }
 
     @Test
@@ -79,6 +80,18 @@ class EncryptionKeyDocumentationTests {
         assertThat(section())
                 .contains("the HMAC-SHA256 of a fixed text with the key")
                 .contains("DELETE FROM instance_settings WHERE name = '" + KeyCheck.NAME + "'");
+    }
+
+    /** {@code DeployFilesTests} holds the folder and the name of the service to the image. */
+    @Test
+    void guideCopiesTheKeyFileOutOfTheVolumeOfTheComposeFile() {
+        assertThat(section())
+                .contains(
+                        "\n  docker compose -f deploy/compose.yml cp postfly:/data/"
+                                + KeyFile.NAME
+                                + " "
+                                + KeyFile.NAME
+                                + "\n");
     }
 
     @Test

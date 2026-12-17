@@ -49,7 +49,7 @@ postfly:
   # file encryption.key of the data folder.
   encryption-key: ${POSTFLY_ENCRYPTION_KEY:}
   # The folder for what Postfly keeps outside the database and needs again after a restart: the
-  # file encryption.key, unless the key is set above.
+  # file encryption.key, unless the key is set above. The Docker image sets it to /data.
   data-dir: ${POSTFLY_DATA_DIR:./data}
   # The reverse proxies in front of Postfly: IP addresses and blocks of addresses, with commas
   # between them. On a request to the API that comes from one of them, Postfly believes

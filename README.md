@@ -37,15 +37,19 @@ You need Docker.
 ```sh
 git clone https://github.com/lazardj/postfly.git
 cd postfly
-echo "POSTFLY_ENCRYPTION_KEY=$(openssl rand -base64 32)" > deploy/.env
-docker compose -f deploy/docker-compose.yml up --build
+docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build
 ```
 
 Then open <http://localhost:8080>. The health check is at `/actuator/health`.
 
-The third command creates the key that Postfly encrypts stored secrets with. Keep `deploy/.env`:
-without the key those secrets cannot be read. All settings are in
-[docs/configuration.md](docs/configuration.md).
+There is no released image yet, so the second file builds Postfly from the source.
+[deploy/compose.yml](deploy/compose.yml) alone is all it takes once there is one: it needs no
+settings and no other file.
+
+On its first start Postfly makes the key that it encrypts stored secrets with, and keeps it in
+the volume `postfly-data`. Back it up as well as the database: without the key those secrets
+cannot be read (see [Encryption key](docs/configuration.md#encryption-key)). All settings are
+in [docs/configuration.md](docs/configuration.md).
 
 Until the web UI is there, Postfly is set up through its API. Give it an admin account with
 `POSTFLY_ADMIN_EMAIL` and `POSTFLY_ADMIN_PASSWORD` in `deploy/.env`

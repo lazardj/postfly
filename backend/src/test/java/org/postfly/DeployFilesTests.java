@@ -1,0 +1,408 @@
+package org.postfly;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+
+/**
+ * The files that start Postfly with Docker: the Compose files, the Dockerfile, and what the guides
+ * and CI say about them.
+ *
+ * <p>People download {@code deploy/compose.yml} by itself and start it. So it needs nothing: no
+ * setting, no other file and no build. What Postfly keeps outside the database, its encryption key,
+ * is in a volume that the image and the Compose file agree about.
+ */
+class DeployFilesTests {
+
+    private static final Path ROOT = Path.of("..");
+    private static final Path COMPOSE = ROOT.resolve("deploy/compose.yml");
+    private static final Path BUILD = ROOT.resolve("deploy/compose.build.yml");
+    private static final Path LOAD_TEST = ROOT.resolve("deploy/loadtest/compose.yml");
+    private static final Path LOAD_TEST_SCRIPT = ROOT.resolve("deploy/loadtest/run.sh");
+    private static final Path DOCKERFILE = ROOT.resolve("Dockerfile");
+    private static final Path CI = ROOT.resolve(".github/workflows/ci.yml");
+    private static final Path GUIDE = ROOT.resolve("docs/configuration.md");
+
+    /** A file that a command gives to Compose: {@code -f deploy/compose.yml}. */
+    private static final Pattern FILE_OPTION =
+            Pattern.compile("(?:\\s-f|\\s--file)[ =]([\\w./-]+\\.ya?ml)");
+
+    private static String composeText;
+    private static Map<String, Object> compose;
+    private static Map<String, Object> postgres;
+    private static Map<String, Object> postfly;
+    private static String dockerfile;
+
+    @BeforeAll
+    static void readTheFiles() throws IOException {
+        // The tests run in a checkout of the repository, and there the files have to be there.
+        assumeTrue(Files.exists(ROOT.resolve("README.md")), "the backend is not in a checkout");
+        composeText = Files.readString(COMPOSE);
+        compose = yaml(composeText);
+        postgres = map(map(compose.get("services")).get("postgres"));
+        postfly = map(map(compose.get("services")).get("postfly"));
+        dockerfile = Files.readString(DOCKERFILE);
+    }
+
+    /** Compose stops at a variable that has to be set, and puts nothing where one is not set. */
+    @Test
+    void composeFileAsksForNoSetting() {
+        List<String> seen = new ArrayList<>();
+        List<String> withoutADefault = new ArrayList<>();
+        Matcher variable =
+                Pattern.compile("\\$(?:\\$|\\{[^}\\n]*}?|\\w*)")
+                        .matcher(withoutComments(composeText));
+        while (variable.find()) {
+            String found = variable.group();
+            seen.add(found);
+            if (!found.equals("$$") && !found.matches("\\$\\{[A-Z][A-Z0-9_]*:?-[^}]*}")) {
+                withoutADefault.add(found);
+            }
+        }
+
+        assertThat(withoutADefault).isEmpty();
+        assertThat(seen)
+                .as("the variables that were looked at")
+                .contains("${POSTFLY_DATABASE_PASSWORD:-postfly}");
+    }
+
+    @Test
+    void composeFileNeedsNoFileBesideItself() {
+        assertThat(compose).containsOnlyKeys("name", "services", "volumes");
+        assertThat(map(compose.get("services"))).containsOnlyKeys("postgres", "postfly");
+        Map<String, Object> volumes = map(compose.get("volumes"));
+
+        for (Map<String, Object> service : List.of(postgres, postfly)) {
+            assertThat(service)
+                    .as("an image to pull, nothing to build and nothing of another file")
+                    .containsKey("image")
+                    .doesNotContainKeys("build", "extends", "configs", "secrets");
+            for (Object mounted : list(service.get("volumes"))) {
+                String source = ((String) mounted).substring(0, ((String) mounted).indexOf(':'));
+                assertThat(volumes).as("a volume, not a folder of the host").containsKey(source);
+            }
+        }
+        assertThat(volumes.values()).as("volumes that Compose makes").containsOnlyNulls();
+        assertThat(postgres).doesNotContainKey("env_file");
+        assertThat(list(postfly.get("env_file")))
+                .as("the file with the settings is next to the Compose file, and may be missing")
+                .containsExactly(Map.of("path", ".env", "required", false));
+    }
+
+    @Test
+    void composeFileStartsTheReleasedImage() throws IOException {
+        Matcher repository =
+                Pattern.compile("git clone https://github\\.com/([\\w-]+)/postfly\\.git")
+                        .matcher(Files.readString(ROOT.resolve("README.md")));
+        assertThat(repository.find()).as("the README says where the repository is").isTrue();
+
+        assertThat(postfly.get("image"))
+                .isEqualTo("ghcr.io/" + repository.group(1) + "/postfly:latest");
+        assertThat(postgres.get("image")).isEqualTo("postgres:18");
+        assertThat(Files.readString(GUIDE)).contains("Postfly needs PostgreSQL 18 or newer.");
+    }
+
+    /**
+     * A name that Postfly does not read would look like a setting and do nothing. The key is not
+     * set here: Postfly makes one, and a key in this file would be the same for everybody.
+     */
+    @Test
+    void settingsOfTheComposeFileAreOnesThatPostflyReads() throws IOException {
+        String settings = new ClassPathResource("application.yml").getContentAsString(UTF_8);
+        String guide = Files.readString(GUIDE);
+        Map<String, Object> given = map(postfly.get("environment"));
+
+        assertThat(given).isNotEmpty();
+        for (String name : given.keySet()) {
+            assertThat(settings).as("application.yml reads " + name).contains("${" + name + ":");
+            assertThat(guide).as("the guide lists " + name).contains("\n| `" + name + "` | ");
+        }
+        assertThat(given).doesNotContainKeys("POSTFLY_ENCRYPTION_KEY", "POSTFLY_DATA_DIR");
+        assertThat(withoutComments(composeText)).doesNotContain("ENCRYPTION_KEY");
+    }
+
+    @Test
+    void postflyIsGivenTheDatabaseThatTheComposeFileStarts() {
+        Map<String, Object> database = map(postgres.get("environment"));
+        Map<String, Object> given = map(postfly.get("environment"));
+
+        assertThat(given.get("POSTFLY_DATABASE_URL"))
+                .isEqualTo("jdbc:postgresql://postgres:5432/" + database.get("POSTGRES_DB"));
+        assertThat(given.get("POSTFLY_DATABASE_USERNAME")).isEqualTo(database.get("POSTGRES_USER"));
+        assertThat(given.get("POSTFLY_DATABASE_PASSWORD"))
+                .as("one password, set in one place")
+                .isEqualTo(database.get("POSTGRES_PASSWORD"))
+                .isEqualTo("${POSTFLY_DATABASE_PASSWORD:-postfly}");
+        assertThat(map(map(postfly.get("depends_on")).get("postgres")))
+                .as("Postfly starts when the database answers")
+                .containsEntry("condition", "service_healthy");
+        assertThat(postgres).containsKey("healthcheck");
+    }
+
+    /** The password of the database is one that everybody knows, unless it is set. */
+    @Test
+    void databaseIsReachableFromThePostflyContainerOnly() {
+        assertThat(postgres).doesNotContainKeys("ports", "network_mode");
+        assertThat(list(postfly.get("ports"))).containsExactly("8080:8080");
+        assertThat(runtimeStage()).contains("\nEXPOSE 8080\n");
+    }
+
+    @Test
+    void imageHasItsDataFolderWhereTheComposeFileMountsAVolume() {
+        String runtime = runtimeStage();
+        Matcher folder = Pattern.compile("\nENV POSTFLY_DATA_DIR=(\\S+)\n").matcher(runtime);
+        assertThat(folder.find()).as("the image says where its data folder is").isTrue();
+        String dataDir = folder.group(1);
+
+        assertThat(dataDir).isEqualTo("/data");
+        assertThat(list(postfly.get("volumes")))
+                .as("a volume with a name, so that the next containers find the key again")
+                .containsExactly("postfly-data:" + dataDir);
+        assertThat(list(postgres.get("volumes"))).containsExactly("pgdata:/var/lib/postgresql");
+    }
+
+    /** A volume that is mounted for the first time gets the owner and the mode of the folder. */
+    @Test
+    void dataFolderOfTheImageBelongsToTheUserThatPostflyRunsAs() {
+        String runtime = runtimeStage();
+        int user = runtime.indexOf("\nRUN addgroup -S -g 10001 postfly && adduser -S -u 10001 ");
+        int folder =
+                runtime.indexOf(
+                        "\nRUN mkdir /data && chown postfly:postfly /data && chmod 700 /data\n");
+        int runsAs = runtime.indexOf("\nUSER 10001:10001\n");
+
+        assertThat(user).as("the user is made").isPositive();
+        assertThat(folder).as("the folder is made for that user").isGreaterThan(user);
+        assertThat(runsAs).as("and only then the image gives up root").isGreaterThan(folder);
+    }
+
+    /**
+     * With {@code VOLUME}, a container that mounts nothing gets a volume without a name. The key in
+     * it is as good as lost, and nothing says so.
+     */
+    @Test
+    void imageDeclaresNoVolume() {
+        assertThat(dockerfile.lines().map(line -> line.strip().toUpperCase(Locale.ROOT)))
+                .isNotEmpty()
+                .noneMatch(line -> line.startsWith("VOLUME"));
+    }
+
+    @Test
+    void guidesNameTheVolumeTheFolderAndTheUserOfTheImage() throws IOException {
+        String guide = inOneLine(Files.readString(GUIDE));
+        String readme = inOneLine(Files.readString(ROOT.resolve("README.md")));
+
+        assertThat(guide)
+                .contains("| `POSTFLY_DATA_DIR` | `./data`, and `/data` in the image | ")
+                .contains("The image has its data folder at `/data`, and the Compose file in")
+                .contains("mounts the volume `postfly-data` there.")
+                .contains("it runs as the user with the id `10001`.")
+                .contains("has a volume at `/data`");
+        assertThat(readme).contains("keeps it in the volume `postfly-data`.");
+        assertThat(composeText).contains("keeps it in\n# the volume postfly-data.");
+    }
+
+    /** What is built here must never be taken for the image that was released. */
+    @Test
+    void buildFileOnlySaysWhereTheImageComesFrom() throws IOException {
+        Map<String, Object> build = yaml(Files.readString(BUILD));
+
+        assertThat(build)
+                .isEqualTo(
+                        Map.of(
+                                "services",
+                                Map.of(
+                                        "postfly",
+                                        Map.of(
+                                                "image",
+                                                "postfly:local",
+                                                "build",
+                                                Map.of("context", "..")))));
+        assertThat(postfly.get("image")).isNotEqualTo("postfly:local");
+        assertThat(BUILD.resolveSibling("..").resolve("Dockerfile")).isRegularFile();
+    }
+
+    /**
+     * The load test takes its two services from the Compose file. Compose takes no volume from
+     * there, so the load test names each one again.
+     */
+    @Test
+    void loadTestRunsWhatTheComposeFileStartsBuiltFromTheCheckout() throws IOException {
+        // "!reset" is Compose's own: it empties what the other file has.
+        Map<String, Object> loadTest = yaml(Files.readString(LOAD_TEST).replace("!reset ", ""));
+        Map<String, Object> services = map(loadTest.get("services"));
+        Map<String, Object> itsPostfly = map(services.get("postfly"));
+
+        for (String service : List.of("postgres", "postfly")) {
+            assertThat(map(services.get(service)).get("extends"))
+                    .isEqualTo(Map.of("file", "../compose.yml", "service", service));
+        }
+        assertThat(LOAD_TEST.resolveSibling("../compose.yml").normalize())
+                .isEqualTo(COMPOSE.normalize());
+        assertThat(itsPostfly.get("image")).isEqualTo("postfly:local");
+        Path context = Path.of((String) map(itsPostfly.get("build")).get("context"));
+        assertThat(LOAD_TEST.resolveSibling(context).normalize().resolve("Dockerfile"))
+                .isEqualTo(DOCKERFILE.normalize());
+        assertThat(map(loadTest.get("volumes")).keySet())
+                .as("the volumes of the services that it takes over")
+                .containsAll(map(compose.get("volumes")).keySet());
+        assertThat(loadTest.get("name"))
+                .as("a project of its own, away from the data of a Postfly that runs")
+                .isEqualTo("postfly-loadtest")
+                .isNotEqualTo(compose.get("name"));
+        assertThat(list(itsPostfly.get("ports"))).as("it publishes no port").isEmpty();
+    }
+
+    @Test
+    void commandsNameComposeFilesThatAreThere() throws IOException {
+        List<String> missing = new ArrayList<>();
+        List<String> named = new ArrayList<>();
+        for (Path file : filesWithCommands()) {
+            // The script of the load test goes to its own folder first.
+            Path from = file.equals(LOAD_TEST_SCRIPT) ? file.getParent() : ROOT;
+            Matcher option = FILE_OPTION.matcher(Files.readString(file));
+            while (option.find()) {
+                named.add(ROOT.relativize(file) + ": " + option.group(1));
+                if (!Files.isRegularFile(from.resolve(option.group(1)))) {
+                    missing.add("%s: %s is not there".formatted(file, option.group(1)));
+                }
+            }
+        }
+
+        assertThat(missing).isEmpty();
+        assertThat(named)
+                .as("the files that were looked for")
+                .contains(
+                        "README.md: deploy/compose.yml",
+                        "README.md: deploy/compose.build.yml",
+                        "AGENTS.md: deploy/compose.build.yml",
+                        "docs/configuration.md: deploy/compose.yml",
+                        "deploy/compose.build.yml: deploy/compose.build.yml",
+                        "deploy/loadtest/README.md: deploy/loadtest/compose.yml",
+                        "deploy/loadtest/run.sh: compose.yml");
+    }
+
+    /** The name that the Compose file had before. */
+    @Test
+    void nothingNamesTheComposeFileByItsOldName() throws IOException {
+        List<Path> files = new ArrayList<>(filesWithCommands());
+        files.addAll(List.of(COMPOSE, LOAD_TEST, DOCKERFILE, ROOT.resolve(".dockerignore")));
+
+        for (Path file : files) {
+            assertThat(Files.readString(file)).as(file.toString()).doesNotContain("docker-compose");
+        }
+    }
+
+    /** As someone starts it who has just downloaded the file: with no settings at all. */
+    @Test
+    void ciStartsTheComposeFilesWithNoSettings() throws IOException {
+        Map<String, Object> job = map(map(yaml(Files.readString(CI)).get("jobs")).get("docker"));
+
+        assertThat(map(job.get("env")).get("COMPOSE_FILE"))
+                .isEqualTo("deploy/compose.yml:deploy/compose.build.yml");
+        List<String> commands = new ArrayList<>();
+        for (Object step : list(job.get("steps"))) {
+            Object run = map(step).get("run");
+            if (run != null) {
+                commands.add((String) run);
+            }
+        }
+        assertThat(commands)
+                .anyMatch(run -> run.startsWith("docker compose up --build --detach --wait"))
+                .anyMatch(run -> run.contains("/data/encryption.key"))
+                .noneMatch(run -> run.contains(".env"))
+                .noneMatch(run -> run.contains("ENCRYPTION_KEY"))
+                .noneMatch(run -> FILE_OPTION.matcher(run).find());
+        assertThat(Files.readString(ROOT.resolve(".gitignore")))
+                .as("the checkout has no file with settings")
+                .contains("\n.env*\n");
+        assertThat(Files.readString(LOAD_TEST_SCRIPT)).doesNotContain("ENCRYPTION_KEY");
+    }
+
+    @Test
+    void readmeStartsPostflyWithoutAStepThatSetsItUp() throws IOException {
+        String readme = Files.readString(ROOT.resolve("README.md"));
+        int start = readme.indexOf("\n## Run it\n");
+        assertThat(start).as("the README says how to run it").isPositive();
+        String run = readme.substring(start, readme.indexOf("\n## ", start + 1));
+        String commands = run.substring(run.indexOf("```sh\n") + 6, run.indexOf("\n```\n"));
+
+        assertThat(commands.lines())
+                .containsExactly(
+                        "git clone https://github.com/lazardj/postfly.git",
+                        "cd postfly",
+                        "docker compose -f deploy/compose.yml -f deploy/compose.build.yml up"
+                                + " --build");
+        assertThat(inOneLine(Files.readString(ROOT.resolve("AGENTS.md"))))
+                .contains(
+                        "`docker compose -f deploy/compose.yml -f deploy/compose.build.yml up"
+                                + " --build`");
+    }
+
+    /** The last stage of the Dockerfile: what the image is. */
+    private static String runtimeStage() {
+        return dockerfile.substring(dockerfile.lastIndexOf("\nFROM "));
+    }
+
+    /** The guides, the workflow and the scripts: what has commands for Compose. */
+    private static List<Path> filesWithCommands() throws IOException {
+        List<Path> files = new ArrayList<>();
+        files.add(ROOT.resolve("README.md"));
+        files.add(ROOT.resolve("AGENTS.md"));
+        files.add(ROOT.resolve("deploy/loadtest/README.md"));
+        files.add(LOAD_TEST_SCRIPT);
+        files.add(BUILD);
+        files.add(CI);
+        try (Stream<Path> docs = Files.list(ROOT.resolve("docs"))) {
+            docs.filter(page -> page.toString().endsWith(".md")).sorted().forEach(files::add);
+        }
+        return files;
+    }
+
+    /** Compose puts nothing into a comment, so a {@code $} there is only a character. */
+    private static String withoutComments(String yaml) {
+        StringBuilder kept = new StringBuilder();
+        yaml.lines()
+                .filter(line -> !line.strip().startsWith("#"))
+                .forEach(line -> kept.append(line).append('\n'));
+        return kept.toString();
+    }
+
+    /** A text without its line breaks, so that a sentence is found wherever its lines end. */
+    private static String inOneLine(String text) {
+        return text.replaceAll("\\s+", " ");
+    }
+
+    private static Map<String, Object> yaml(String text) {
+        return map(new Yaml(new SafeConstructor(new LoaderOptions())).load(text));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object node) {
+        assertThat(node).as("a part of the file that has fields").isInstanceOf(Map.class);
+        return (Map<String, Object>) node;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> list(Object node) {
+        assertThat(node).as("a part of the file that is a list").isInstanceOf(List.class);
+        return (List<Object>) node;
+    }
+}

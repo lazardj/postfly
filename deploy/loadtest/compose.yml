@@ -1,22 +1,26 @@
-# The load test: Postfly and its database as ../docker-compose.yml starts them, a sink that
-# takes the deliveries, and k6, which sends the webhooks. run.sh starts all of it; README.md
-# says what it measures.
+# The load test: Postfly and its database as ../compose.yml starts them, a sink that takes the
+# deliveries, and k6, which sends the webhooks. run.sh starts all of it; README.md says what it
+# measures.
 #
 # This is a Compose project of its own, with a database of its own. It does not touch the data
-# of a Postfly that was started from ../docker-compose.yml, and it publishes no port.
+# of a Postfly that was started from ../compose.yml, and it publishes no port.
 name: postfly-loadtest
 
 services:
   postgres:
     extends:
-      file: ../docker-compose.yml
+      file: ../compose.yml
       service: postgres
     restart: "no"
 
   postfly:
     extends:
-      file: ../docker-compose.yml
+      file: ../compose.yml
       service: postfly
+    # The load test measures this checkout, not the released image. As ../compose.build.yml.
+    image: postfly:local
+    build:
+      context: ../..
     restart: "no"
     # Nothing outside the project sends to it: k6 runs next to it.
     ports: !reset []
@@ -40,4 +44,5 @@ services:
       - ./ingest.js:/loadtest/ingest.js:ro
 
 volumes:
-  postgres-data:
+  pgdata:
+  postfly-data:

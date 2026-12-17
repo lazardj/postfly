@@ -69,6 +69,10 @@ jobs:
     name: Docker image
     needs: [backend, web]
     runs-on: ubuntu-latest
+    env:
+      # What "docker compose" reads below: the file that people download, and on top of it the
+      # one that builds the image from this checkout instead of pulling the released one.
+      COMPOSE_FILE: deploy/compose.yml:deploy/compose.build.yml
     steps:
       - uses: actions/checkout@v7
         with:
@@ -93,11 +97,10 @@ jobs:
           RUN --mount=type=cache,target=/root/.m2 --mount=type=bind,target=/downloads \
               cp -R /downloads/repository /downloads/wrapper /root/.m2/
           EOF
-      # Builds the image and starts it with its database, the way the quickstart does.
-      - name: Create an encryption key
-        run: echo "POSTFLY_ENCRYPTION_KEY=$(openssl rand -base64 32)" > deploy/.env
+      # Builds the image and starts it with its database, the way the quickstart does: with no
+      # settings. The checkout has no .env file, so Postfly has to make its encryption key.
       - name: Build and start
-        run: docker compose -f deploy/docker-compose.yml up --detach --wait --wait-timeout 180
+        run: docker compose up --build --detach --wait --wait-timeout 180
       - name: Smoke test
         run: |
           base=http://localhost:8080
@@ -105,6 +108,20 @@ jobs:
           curl --fail --silent --show-error "$base/" | grep --quiet '<title>Postfly</title>'
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/nope")
           test "$status" = 404
+      # The key is in the volume, for the user that Postfly runs as and nobody else. New
+      # containers on the same volumes find it again: without it, Postfly would not start on
+      # its database.
+      - name: Start again with the key that was made
+        run: |
+          made='Postfly made a new encryption key'
+          test "$(docker compose logs postfly | grep --count "$made")" = 1
+          docker compose exec --no-TTY postfly stat -c '%a %U' /data/encryption.key \
+            | grep --line-regexp '600 postfly'
+          docker compose down
+          docker compose up --detach --wait --wait-timeout 180
+          curl --fail --silent --show-error http://localhost:8080/actuator/health \
+            | grep '"status":"UP"'
+          test "$(docker compose logs postfly | grep --count "$made")" = 0
       - name: Show container logs
         if: failure()
-        run: docker compose -f deploy/docker-compose.yml logs
+        run: docker compose logs

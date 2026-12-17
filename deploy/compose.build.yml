@@ -1,0 +1,12 @@
+# Builds Postfly from this checkout instead of pulling the released image. Use it on top of
+# compose.yml, from the repository root:
+#
+#   docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build
+#
+# Everything else is as compose.yml has it.
+services:
+  postfly:
+    # A name of its own, so that what is built here is never taken for the released image.
+    image: postfly:local
+    build:
+      context: ..

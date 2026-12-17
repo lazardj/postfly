@@ -15,11 +15,8 @@ AT_ONCE="${AT_ONCE:-5}"
 DRAIN_SECONDS="${DRAIN_SECONDS:-300}"
 KEEP="${KEEP:-false}"
 
-# Postfly does not start without a key. This one goes away with the database.
-export POSTFLY_ENCRYPTION_KEY="${POSTFLY_ENCRYPTION_KEY:-$(openssl rand -base64 32)}"
-
 compose() {
-  docker compose --file docker-compose.yml "$@"
+  docker compose --file compose.yml "$@"
 }
 
 sql() {

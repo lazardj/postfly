@@ -4,9 +4,9 @@ This test sends webhooks to Postfly and measures two things: how many webhooks P
 a second, and how long it takes to answer one. It also shows how fast Postfly delivers what it
 received.
 
-It runs Postfly as [../docker-compose.yml](../docker-compose.yml) starts it, in a Compose
-project of its own with a new, empty database. It does not touch the data of a Postfly that you
-started from that file, and it removes everything when it ends.
+It runs Postfly as [../compose.yml](../compose.yml) starts it, built from this checkout, in a
+Compose project of its own with a new, empty database. It does not touch the data of a Postfly
+that you started from that file, and it removes everything when it ends.
 
 ## Running it
 
@@ -51,7 +51,7 @@ RATE=1000 DURATION=5m deploy/loadtest/run.sh
 After a run with `KEEP=true`, remove everything with:
 
 ```sh
-docker compose -f deploy/loadtest/docker-compose.yml down --volumes
+docker compose -f deploy/loadtest/compose.yml down --volumes
 ```
 
 ## Reading the result

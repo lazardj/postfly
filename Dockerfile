@@ -45,6 +45,17 @@ RUN cp target/postfly-*.jar postfly.jar \
 # 3. Runtime: a slim JRE and a non-root user.
 FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S -g 10001 postfly && adduser -S -u 10001 -G postfly postfly
+
+# The data folder: what Postfly keeps outside the database, which is its encryption key unless
+# POSTFLY_ENCRYPTION_KEY is set. A volume that is mounted here for the first time gets the
+# owner and the mode of this folder.
+#
+# There is no VOLUME instruction on purpose. It would give every container that mounts nothing
+# a volume without a name, and the key in it would be as good as lost. Without one, a container
+# that is started again on its database with no key says so and does not start.
+RUN mkdir /data && chown postfly:postfly /data && chmod 700 /data
+ENV POSTFLY_DATA_DIR=/data
+
 WORKDIR /app
 
 COPY --from=backend /repo/backend/extracted/dependencies/ ./

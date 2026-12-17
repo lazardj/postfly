@@ -1,12 +1,13 @@
 # Configuration
 
-Postfly is configured with environment variables. With Docker Compose, put them in `deploy/.env`,
-one `NAME=value` per line.
+Postfly is configured with environment variables, and starts without any of them. With Docker
+Compose, put them in a file named `.env` next to the Compose file, one `NAME=value` per line.
+In a checkout of the repository that is `deploy/.env`.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `POSTFLY_ENCRYPTION_KEY` | none | Key for encrypting stored secrets. Without it, Postfly makes one and keeps it in a file. See below. |
-| `POSTFLY_DATA_DIR` | `./data` | Folder in which Postfly keeps that file. See below. |
+| `POSTFLY_DATA_DIR` | `./data`, and `/data` in the image | Folder in which Postfly keeps that file. See below. |
 | `POSTFLY_DATABASE_URL` | `jdbc:postgresql://localhost:5432/postfly` | JDBC URL of the PostgreSQL database. |
 | `POSTFLY_DATABASE_USERNAME` | `postfly` | Database user. |
 | `POSTFLY_DATABASE_PASSWORD` | `postfly` | Database password. |
@@ -27,9 +28,10 @@ Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself o
 Sources, destinations and connections are no settings. They are created through
 [the API](api.md).
 
-The Compose file in `deploy/` sets the database URL and user for you. There,
+The Compose file, `deploy/compose.yml`, sets the database URL and user for you. There,
 `POSTFLY_DATABASE_PASSWORD` is also the password the database container is created with, so
-choose it before the first start.
+choose it before the first start. Left out, it is `postfly`: the database of the Compose file
+is reachable from the Postfly container only.
 
 ## The admin account
 
@@ -45,7 +47,7 @@ POSTFLY_ADMIN_PASSWORD='a long password of your own'
   lower case make no difference.
 - The password has 12 to 128 characters. Every character that can be typed is allowed, spaces
   too.
-- In `deploy/.env`, put the password in single quotes, as above. Without them, Docker Compose
+- In the `.env` file, put the password in single quotes, as above. Without them, Docker Compose
   replaces a `$` and what follows it, and ends the value at a ` #`.
 - The account exists before Postfly answers its first request.
 
@@ -108,7 +110,7 @@ the URLs for webhooks (`/in/...`) have to be open to the internet. To let the ad
 once, delete what Postfly has counted. With the Compose file in `deploy/`:
 
 ```sh
-docker compose -f deploy/docker-compose.yml exec postgres \
+docker compose -f deploy/compose.yml exec postgres \
   psql -U postfly -c "DELETE FROM sign_in_attempts"
 ```
 
@@ -128,7 +130,7 @@ If no user has that email address, Postfly does not start and says so. To see th
 the admin signs in with, ask the database. With the Compose file in `deploy/`:
 
 ```sh
-docker compose -f deploy/docker-compose.yml exec postgres \
+docker compose -f deploy/compose.yml exec postgres \
   psql -U postfly -c "SELECT email FROM users"
 ```
 
@@ -406,17 +408,29 @@ When it starts, Postfly takes its key from the first of these that there is:
 3. **A new key**, for a database that was never set up with one. Postfly writes it to the file
    above, which only the user that Postfly runs as can read, and says so in its log.
 
-The Compose file in `deploy/` sets the variable from `deploy/.env` and does not start without
-it.
+The image has its data folder at `/data`, and the Compose file in `deploy/` mounts the volume
+`postfly-data` there. So with the Compose file the key is in that volume, and Postfly starts
+with no settings at all.
 
 - **Back the key up.** Secrets encrypted with one key cannot be read with another. Copy
   `encryption.key` to a safe place, or keep the value of `POSTFLY_ENCRYPTION_KEY` in your
   secret store. The file has the key as one line of text, in the form that the variable takes,
-  so a key can move from the one to the other.
+  so a key can move from the one to the other. With the Compose file in `deploy/`, this copies
+  the file out of the volume:
+
+  ```sh
+  docker compose -f deploy/compose.yml cp postfly:/data/encryption.key encryption.key
+  ```
+
 - **Back it up separately from the database.** A database backup is only useful together with
   the key, and keeping them apart means a leaked backup does not expose the secrets.
-- **The data folder must still be there after a restart.** In a container, mount a volume at
-  it.
+- **The data folder must still be there after a restart.** A container keeps its key only as
+  long as it has a volume at `/data`: one that is started without, as with a plain
+  `docker run`, loses the key when it is removed. The container that comes after it finds a
+  database that was set up with a key, has none, and does not start.
+- **Postfly must be able to write to the data folder.** In the image it runs as the user with
+  the id `10001`. A new volume belongs to that user by itself. A folder of the host that is
+  mounted at `/data` has to be writable for it.
 - **Changing the key is not supported yet.**
 
 Secrets are encrypted with AES-256-GCM. Each stored value is one version byte (`1`), a random
@@ -456,7 +470,7 @@ database is as it was. To go on with a new key, stop Postfly and take the check 
 Compose file in `deploy/`:
 
 ```sh
-docker compose -f deploy/docker-compose.yml exec postgres \
+docker compose -f deploy/compose.yml exec postgres \
   psql -U postfly -c "DELETE FROM instance_settings WHERE name = 'encryption_key_check'"
 ```
 
