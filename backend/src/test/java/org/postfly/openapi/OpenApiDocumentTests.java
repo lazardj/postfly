@@ -16,9 +16,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.postfly.ApiGuide;
 import org.postfly.IntegrationTest;
 import org.postfly.TestAdmin;
 import org.postfly.TestData;
@@ -558,6 +561,37 @@ class OpenApiDocumentTests {
                 .hasMessageContaining(
                         "GET /api/sources (200): The request has a body, and the document says"
                                 + " that it takes none.");
+    }
+
+    /** The same check holds every error against the table of errors in the guide to the API. */
+    @Test
+    void testFailsWhenItGetsAnErrorThatTheGuideDoesNotList() {
+        ApiGuide withOneError =
+                ApiGuide.of(
+                        """
+
+                        ## Errors
+
+                        | `401` | `unauthenticated` | The request has no sign-in and no API key. |
+                        """);
+        Optional<ApiGuide> guide = checker.holdErrorsAgainst(Optional.of(withOneError));
+        try {
+            // The one that this guide lists.
+            assertThat(mvc.get().uri("/api/sources").exchange()).hasStatus(401);
+            assertThatThrownBy(() ->
+                            signedIn(mvc.get().uri("/api/sources/" + UUID.randomUUID()), session)
+                                    .exchange())
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessageContaining("GET /api/sources/")
+                    .hasMessageContaining(
+                            "was answered with an error that the guide to the API lacks.")
+                    .hasMessageContaining("docs/api.md does not list the error not_found (404).");
+        } finally {
+            checker.holdErrorsAgainst(guide);
+        }
+        // With the guide that there is, the same request is fine again.
+        assertThat(signedIn(mvc.get().uri("/api/sources/" + UUID.randomUUID()), session).exchange())
+                .hasStatus(404);
     }
 
     private Set<String> declaredNames() {

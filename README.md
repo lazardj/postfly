@@ -11,18 +11,19 @@ Postfly sits between webhook senders (Stripe, GitHub, Shopify or any other servi
 services. It is built for receiving webhooks reliably, and it runs as one container plus
 PostgreSQL: no Redis, no Kafka, no other services.
 
-> **Status: early development.** The repository currently holds the project skeleton. The app
-> starts, connects to PostgreSQL and serves a placeholder page. The features below are being
-> built and are not available yet.
+> **Status: early development.** Postfly receives, verifies, stores, routes and delivers
+> webhooks, and everything is set up and inspected through [its API](docs/api.md). The web UI
+> is being built: for now Postfly serves a placeholder page in its place.
 
-## What it will do
+## What it does
 
 1. **Receive** webhooks on stable URLs.
 2. **Verify** provider signatures against the raw request bytes.
 3. **Store** every request durably before acknowledging it.
 4. **Route** each event to one or more destinations, with optional filter rules.
 5. **Deliver** with retries, exponential backoff and jitter.
-6. Let you **inspect** every event and delivery attempt, and **replay** them from a web UI.
+6. Let you **inspect** every event and delivery attempt, and **replay** them: through the API
+   today, and from a web UI when that is built.
 
 ## Run it
 
@@ -40,6 +41,12 @@ Then open <http://localhost:8080>. The health check is at `/actuator/health`.
 The third command creates the key that Postfly encrypts stored secrets with. Keep `deploy/.env`:
 without the key those secrets cannot be read. All settings are in
 [docs/configuration.md](docs/configuration.md).
+
+Until the web UI is there, Postfly is set up through its API. Give it an admin account with
+`POSTFLY_ADMIN_EMAIL` and `POSTFLY_ADMIN_PASSWORD` in `deploy/.env`
+(see [The admin account](docs/configuration.md#the-admin-account)), and create an API key as
+[docs/api.md](docs/api.md#the-first-key) shows. The same guide has the requests that create a
+source, a destination and the connection between them.
 
 ## Development
 

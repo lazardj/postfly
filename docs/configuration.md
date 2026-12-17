@@ -23,6 +23,9 @@ one `NAME=value` per line.
 
 Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself on startup.
 
+Sources, destinations and connections are no settings. They are created through
+[the API](api.md).
+
 The Compose file in `deploy/` sets the database URL and user for you. There,
 `POSTFLY_DATABASE_PASSWORD` is also the password the database container is created with, so
 choose it before the first start.
@@ -409,3 +412,24 @@ Postfly does not start without a valid key.
 Secrets are encrypted with AES-256-GCM. Each stored value is one version byte (`1`), a random
 12-byte nonce, and then the ciphertext with its 16-byte authentication tag. The version byte is
 authenticated as well, as additional authenticated data.
+
+## The log
+
+Postfly writes its log to the standard output of its container. As Postfly comes, the log has
+no secret, no body of a webhook and no token or signature that a webhook came with. It names a
+source and a destination by their ids: a slug is the address that the webhooks of a source go
+to, and a URL can have a token in it.
+
+That holds for what Postfly writes itself. The libraries that it is built with can write much
+more, and they do when their log level is turned up with the settings that Spring Boot has for
+that, such as `LOGGING_LEVEL_ORG_APACHE_HC=DEBUG`. At the level `DEBUG`:
+
+- The HTTP client (`org.apache.hc`) writes every request to a destination as it is sent: its
+  headers, with the tokens of the destination and the signatures, and the body of the event.
+- Spring's web layer (`org.springframework.web`) writes the URL of every request, and with it
+  the slug of a source. It also writes the first 100 characters of every body that the API
+  reads or answers with.
+
+Leave these levels as they are on an instance that gets real webhooks. If you turn one up to
+find a fault, treat the log as a secret for as long as it is kept, and turn the level down
+again.

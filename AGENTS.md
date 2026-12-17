@@ -75,7 +75,9 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - Use `java.time` and UTC everywhere. Store timestamps as `timestamptz`.
 - Public API names and JSON fields are `camelCase`. Database columns are `snake_case`.
 - Update the docs in the same pull request as the behavior change. Every setting is listed in
-  `docs/configuration.md`.
+  `docs/configuration.md`. A link between the guides names a heading as GitHub does
+  (`deliveries.md#sending-again`). `DocsLinksTests` follows every one, so reword a heading
+  together with the links to it.
 - When unsure about a provider's signature format, a library version or an API, check the
   current official documentation instead of guessing. Use the latest stable versions.
 - A new provider verifier follows `docs/adding-a-verifier.md`. Keep that guide accurate when
@@ -291,6 +293,12 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   no test of its own for who gets in.
 - The errors are described once, as the `default` answer of every operation (`ApiError`), and
   the document has no texts that explain: the guides in `docs/` do that.
+- `docs/api.md` is the guide to the API: how to get in, the rules of every request, the table
+  of errors, and the fields with what they are by themselves. `ApiGuideTests` holds its
+  requests, its fields, its numbers and its examples to the API, and `VerifierGuideTests` what
+  it says about the verifiers. An error that any test gets and the table of errors does not
+  list fails that test (`DocumentCheckConfiguration`), so a new error code goes into the table,
+  and a new operation or field into its section.
 - The document is held to the API by tests, not by review. Every request that an integration
   test sends is checked against it (`DocumentCheckConfiguration`, a part of
   `@IntegrationTest`): an answer that the document does not describe fails the test that got

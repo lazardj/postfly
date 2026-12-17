@@ -1,10 +1,12 @@
 package org.postfly.sources.verify;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.postfly.ApiGuide;
 import org.postfly.IntegrationTest;
 import org.postfly.common.Header;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +26,20 @@ class VerifierRegistryIntegrationTests {
     @Test
     void applicationRegistersTheBuiltInVerifiers() {
         assertThat(registry.names()).contains("none", "hmac", "github", "stripe");
+    }
+
+    /** A new verifier is one more value that a field of the API takes, so the guide names it. */
+    @Test
+    void guideOfTheApiHasEveryVerifier() {
+        assumeTrue(ApiGuide.read().isPresent(), "docs/api.md is not next to the backend folder");
+        ApiGuide guide = ApiGuide.read().orElseThrow();
+
+        assertThat(guide.table("### Verifiers").keySet())
+                .containsExactlyInAnyOrderElementsOf(registry.names());
+        String field = guide.meanings("### The fields of a source").get("verifier");
+        for (String name : registry.names()) {
+            assertThat(field).contains("`" + name + "`");
+        }
     }
 
     /**
