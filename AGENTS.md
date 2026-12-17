@@ -362,6 +362,10 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 ### Brand
 
 - Use the logo files in `brand/` as they are. Don't redraw, recolor or re-typeset the logo.
+- `.github/assets/postfly-flow.svg` is the animated diagram at the top of the README. Use it as
+  it is, as an image (`<img>`): GitHub plays the CSS animations of an SVG in an image, and
+  strips an `<svg>` or a `<style>` that is pasted into Markdown. Don't edit it by hand. An
+  image in a guide is a file in the repository, and `DocsLinksTests` looks for each one.
 - No hard-coded hex colors in components. Use the theme tokens from
   `packages/ui/src/styles/globals.css` or Tailwind's `orange` and `stone` classes.
 - Orange fills use the `primary` token with dark text on top. Orange text and links use

@@ -25,23 +25,16 @@ class DocsLinksTests {
 
     private static final Path ROOT = Path.of("..");
     private static final Pattern LINK = Pattern.compile("\\]\\(([^)\\s]+)\\)");
+    private static final Pattern IMAGE = Pattern.compile("\\b(?:src|srcset)=\"([^\"\\s]+)\"");
+    private static final String DIAGRAM = ".github/assets/postfly-flow.svg";
     private static final Pattern HEADING = Pattern.compile("^#{1,6} +(.+?) *$");
     private static final Pattern FENCE = Pattern.compile("^ *```");
 
     @Test
     void linksOfTheGuidesLeadToFilesAndHeadingsThatAreThere() throws IOException {
-        assumeTrue(Files.exists(ROOT.resolve("docs")), "the docs are not next to the backend");
-        List<Path> pages = new ArrayList<>();
-        pages.add(ROOT.resolve("README.md"));
-        pages.add(ROOT.resolve("AGENTS.md"));
-        pages.add(ROOT.resolve("deploy/loadtest/README.md"));
-        try (Stream<Path> docs = Files.list(ROOT.resolve("docs"))) {
-            docs.filter(page -> page.toString().endsWith(".md")).sorted().forEach(pages::add);
-        }
-
         List<String> broken = new ArrayList<>();
         int checked = 0;
-        for (Path page : pages) {
+        for (Path page : pages()) {
             for (String target : linksOf(page)) {
                 if (target.matches("^[a-z][a-z0-9+.-]*:.*")) {
                     // To another site. Nothing that a test should ask for.
@@ -63,6 +56,62 @@ class DocsLinksTests {
         assertThat(checked).as("the links that were followed").isGreaterThan(40);
     }
 
+    /** An image that a page shows with HTML, such as the logo at the top of the README. */
+    @Test
+    void imagesOfTheGuidesAreFilesThatAreThere() throws IOException {
+        List<String> missing = new ArrayList<>();
+        List<String> shown = new ArrayList<>();
+        for (Path page : pages()) {
+            for (String line : proseOf(page)) {
+                Matcher image = IMAGE.matcher(line);
+                while (image.find()) {
+                    String file = image.group(1);
+                    shown.add(ROOT.relativize(page) + ": " + file);
+                    if (!Files.isRegularFile(page.resolveSibling(file).normalize())) {
+                        missing.add("%s: %s is not there".formatted(page, file));
+                    }
+                }
+            }
+        }
+
+        assertThat(missing).isEmpty();
+        assertThat(shown)
+                .as("the images that were looked for")
+                .contains(
+                        "README.md: brand/postfly-logo-dark.svg",
+                        "README.md: brand/postfly-logo-light.svg",
+                        "README.md: " + DIAGRAM);
+    }
+
+    /**
+     * GitHub shows the diagram as an image, and an image is alone: it plays its own animations, and
+     * it runs no script and loads no font, style sheet or picture from anywhere else. A diagram
+     * that needs one of those would show up broken, or not move.
+     */
+    @Test
+    void diagramOfTheReadmeMovesByItselfAndNeedsNothingFromOutside() throws IOException {
+        assumeTrue(
+                Files.exists(ROOT.resolve("README.md")), "the README is not next to the backend");
+        String readme = Files.readString(ROOT.resolve("README.md"));
+        assertThat(readme)
+                .as("as an image, with a text for whoever cannot see it")
+                .containsPattern(
+                        "<img src=\""
+                                + Pattern.quote(DIAGRAM)
+                                + "\" width=\"880\"\\s+alt=\"[^\"]{40,}\">");
+        assertThat(readme).as("not pasted in: GitHub strips it").doesNotContain("<svg");
+
+        String diagram = Files.readString(ROOT.resolve(DIAGRAM));
+
+        assertThat(diagram).startsWith("<svg ").contains("@keyframes");
+        assertThat(diagram)
+                .doesNotContain("<script")
+                .doesNotContain("<foreignObject")
+                .doesNotContain("@import")
+                .doesNotContainPattern("(?:href|src)=\"(?!#)")
+                .doesNotContainPattern("url\\((?!#)");
+    }
+
     /** What GitHub makes of a heading, for a link to it. */
     @Test
     void anchorOfAHeadingIsWhatGitHubMakesOfIt() {
@@ -73,6 +122,19 @@ class DocsLinksTests {
         assertThat(anchorOf("Looking at the body: `path`")).isEqualTo("looking-at-the-body-path");
         assertThat(anchorOf("Retrying 4xx answers")).isEqualTo("retrying-4xx-answers");
         assertThat(anchorOf("What waits and what failed")).isEqualTo("what-waits-and-what-failed");
+    }
+
+    /** The pages that people read on GitHub: the README files and the guides. */
+    private static List<Path> pages() throws IOException {
+        assumeTrue(Files.exists(ROOT.resolve("docs")), "the docs are not next to the backend");
+        List<Path> pages = new ArrayList<>();
+        pages.add(ROOT.resolve("README.md"));
+        pages.add(ROOT.resolve("AGENTS.md"));
+        pages.add(ROOT.resolve("deploy/loadtest/README.md"));
+        try (Stream<Path> docs = Files.list(ROOT.resolve("docs"))) {
+            docs.filter(page -> page.toString().endsWith(".md")).sorted().forEach(pages::add);
+        }
+        return pages;
     }
 
     private static List<String> linksOf(Path page) throws IOException {

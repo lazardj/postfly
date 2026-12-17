@@ -7,6 +7,11 @@
 
 <p align="center">Open source, self-hosted webhook gateway.</p>
 
+<p align="center">
+  <img src=".github/assets/postfly-flow.svg" width="880"
+       alt="Webhooks from Stripe, GitHub and other senders flow into Postfly, which verifies, stores, routes and retries them on the way to your services">
+</p>
+
 Postfly sits between webhook senders (Stripe, GitHub, Shopify or any other service) and your own
 services. It is built for receiving webhooks reliably, and it runs as one container plus
 PostgreSQL: no Redis, no Kafka, no other services.

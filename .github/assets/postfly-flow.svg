@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-labelledby="t d">
+<title id="t">Postfly: webhooks in flight</title>
+<desc id="d">Webhooks from Stripe, GitHub and any HMAC sender fly into Postfly, which verifies the signature, stores the event in Postgres, routes it and delivers it to your services, retrying on failure. A forged request from an unknown sender is rejected.</desc>
+<defs><style>.s{font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace}.pk{fill:none;stroke-width:4;stroke-linecap:round;stroke-dasharray:22px 3000px}.hit{opacity:0;animation:hit 8s linear infinite both}@keyframes hit{0%{opacity:0}1%{opacity:1}8%{opacity:1}14%,100%{opacity:0}}.pop{opacity:0;animation:pop 8s linear infinite both}@keyframes pop{0%{opacity:0}1%{opacity:1}16%{opacity:1}20%,100%{opacity:0}}.live{animation:live 1.6s ease-in-out infinite}@keyframes live{50%{opacity:.35}}@keyframes f0{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-153px}}.f0{animation:f0 8s cubic-bezier(.45,0,.25,1) 0.0s infinite both}@keyframes f1{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-140px}}.f1{animation:f1 8s cubic-bezier(.45,0,.25,1) 2.0s infinite both}@keyframes f2{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-135px}}.f2{animation:f2 8s cubic-bezier(.45,0,.25,1) 5.4s infinite both}@keyframes f3{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-141px}}.f3{animation:f3 8s cubic-bezier(.45,0,.25,1) 3.6s infinite both}@keyframes f4{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-153px}}.f4{animation:f4 8s cubic-bezier(.45,0,.25,1) 2.2s infinite both}@keyframes f5{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-140px}}.f5{animation:f5 8s cubic-bezier(.45,0,.25,1) 2.2s infinite both}@keyframes f6{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-140px}}.f6{animation:f6 8s cubic-bezier(.45,0,.25,1) 4.6s infinite both}@keyframes f7{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-135px}}.f7{animation:f7 8s cubic-bezier(.45,0,.25,1) 4.2s infinite both}@keyframes f8{0%{stroke-dashoffset:22px}20%,100%{stroke-dashoffset:-141px}}.f8{animation:f8 8s cubic-bezier(.45,0,.25,1) 7.6s infinite both}@media (prefers-reduced-motion:reduce){.hit,.pop,.live,.pk{animation:none!important}}</style><pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="1.2" fill="#E7E5E4"/></pattern><filter id="go" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<rect x="0.5" y="0.5" width="959" height="419" rx="24" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect x="1" y="1" width="958" height="418" rx="24" fill="url(#dots)"/>
+<circle cx="28" cy="32" r="8" fill="rgba(249,115,22,.22)"/><circle class="live" cx="28" cy="32" r="4" fill="#F97316"/>
+<text class="s" x="44" y="37" font-size="15" font-weight="600" fill="#1C1917">Webhooks in flight</text>
+<circle cx="872" cy="32" r="4" fill="#F59E0B"/><text class="s" x="882" y="36.5" font-size="13" fill="#57534E">Retrying</text>
+<circle cx="779" cy="32" r="4" fill="#10B981"/><text class="s" x="789" y="36.5" font-size="13" fill="#57534E">Delivered</text>
+<circle cx="651" cy="32" r="4" fill="#EF4444"/><text class="s" x="661" y="36.5" font-size="13" fill="#57534E">Forged request</text>
+<circle cx="523" cy="32" r="4" fill="#F97316"/><text class="s" x="533" y="36.5" font-size="13" fill="#57534E">Verified event</text>
+<g transform="translate(20 64)">
+<path d="M 210 56 C 277.5 56, 277.5 118, 345 118" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M 575 118 C 642.5 118, 642.5 56, 710 56" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M 210 132 C 277.5 132, 277.5 162, 345 162" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M 575 162 C 642.5 162, 642.5 132, 710 132" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M 210 208 C 277.5 208, 277.5 206, 345 206" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M 575 206 C 642.5 206, 642.5 208, 710 208" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M 210 284 C 277.5 284, 277.5 250, 345 250" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path d="M 575 250 C 642.5 250, 642.5 284, 710 284" fill="none" stroke="#D6D3D1" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>
+<path class="pk f0" d="M 210 56 C 277.5 56, 277.5 118, 345 118" stroke="#F97316" filter="url(#go)"/>
+<path class="pk f1" d="M 210 132 C 277.5 132, 277.5 162, 345 162" stroke="#F97316" filter="url(#go)"/>
+<path class="pk f2" d="M 210 208 C 277.5 208, 277.5 206, 345 206" stroke="#F97316" filter="url(#go)"/>
+<path class="pk f3" d="M 210 284 C 277.5 284, 277.5 250, 345 250" stroke="#EF4444" filter="url(#go)"/>
+<path class="pk f4" d="M 575 118 C 642.5 118, 642.5 56, 710 56" stroke="#F97316" filter="url(#go)"/>
+<path class="pk f5" d="M 575 162 C 642.5 162, 642.5 132, 710 132" stroke="#F97316" filter="url(#go)"/>
+<path class="pk f6" d="M 575 162 C 642.5 162, 642.5 132, 710 132" stroke="#F97316" filter="url(#go)"/>
+<path class="pk f7" d="M 575 206 C 642.5 206, 642.5 208, 710 208" stroke="#F97316" filter="url(#go)"/>
+<path class="pk f8" d="M 575 250 C 642.5 250, 642.5 284, 710 284" stroke="#F97316" filter="url(#go)"/>
+<text class="s" x="0" y="10" font-size="11" font-weight="600" letter-spacing="1.1" fill="#57534E" text-anchor="start">SENDERS</text>
+<text class="s" x="460.0" y="10" font-size="11" font-weight="600" letter-spacing="1.1" fill="#57534E" text-anchor="middle">POSTFLY</text>
+<text class="s" x="920" y="10" font-size="11" font-weight="600" letter-spacing="1.1" fill="#57534E" text-anchor="end">YOUR SERVICES</text>
+<rect x="0.5" y="28.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="0.75" y="28.75" width="208.5" height="54.5" rx="12" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:0.0s"/>
+<text class="s" x="16" y="52.0" font-size="15" font-weight="600" fill="#1C1917">Stripe</text>
+<text class="m" x="16" y="71.0" font-size="12" fill="#57534E">invoice.paid</text>
+<rect x="0.5" y="104.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="0.75" y="104.75" width="208.5" height="54.5" rx="12" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:2.0s"/>
+<text class="s" x="16" y="128.0" font-size="15" font-weight="600" fill="#1C1917">GitHub</text>
+<text class="m" x="16" y="147.0" font-size="12" fill="#57534E">push</text>
+<rect x="0.5" y="180.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="0.75" y="180.75" width="208.5" height="54.5" rx="12" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:5.4s"/>
+<text class="s" x="16" y="204.0" font-size="15" font-weight="600" fill="#1C1917">Any HMAC sender</text>
+<text class="m" x="16" y="223.0" font-size="12" fill="#57534E">order.created</text>
+<rect x="0.5" y="256.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="0.75" y="256.75" width="208.5" height="54.5" rx="12" fill="rgba(239,68,68,.10)" stroke="#EF4444" stroke-width="1.5" style="animation-delay:3.6s"/>
+<text class="s" x="16" y="280.0" font-size="15" font-weight="600" fill="#1C1917">Unknown sender</text>
+<text class="m" x="16" y="299.0" font-size="12" fill="#DC2626">forged signature</text>
+<rect x="710.5" y="28.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="710.75" y="28.75" width="208.5" height="54.5" rx="12" fill="rgba(16,185,129,.10)" stroke="#10B981" stroke-width="1.5" style="animation-delay:3.8s"/>
+<text class="m" x="726" y="52.0" font-size="14.5" font-weight="500" fill="#1C1917">billing-api</text>
+<text class="s" x="726" y="71.0" font-size="12" fill="#57534E">200 · 84 ms</text>
+<rect x="710.5" y="104.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="710.75" y="104.75" width="208.5" height="54.5" rx="12" fill="rgba(245,158,11,.12)" stroke="#F59E0B" stroke-width="1.5" style="animation-delay:3.8s"/>
+<rect class="hit" x="710.75" y="104.75" width="208.5" height="54.5" rx="12" fill="rgba(16,185,129,.10)" stroke="#10B981" stroke-width="1.5" style="animation-delay:6.2s"/>
+<text class="m" x="726" y="128.0" font-size="14.5" font-weight="500" fill="#1C1917">ledger-worker</text>
+<text class="s" x="726" y="147.0" font-size="12" fill="#57534E">503, then 200 on retry</text>
+<g class="hit" style="animation-delay:3.8s"><rect x="722" y="135.0" width="150" height="17" rx="3" fill="#FEF4E2"/><text class="s" x="726" y="147.0" font-size="12" font-weight="600" fill="#92400E">503 · retrying</text></g>
+<rect x="710.5" y="180.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="710.75" y="180.75" width="208.5" height="54.5" rx="12" fill="rgba(16,185,129,.10)" stroke="#10B981" stroke-width="1.5" style="animation-delay:5.8s"/>
+<text class="m" x="726" y="204.0" font-size="14.5" font-weight="500" fill="#1C1917">ci-runner</text>
+<text class="s" x="726" y="223.0" font-size="12" fill="#57534E">200 · 41 ms</text>
+<rect x="710.5" y="256.5" width="209" height="55" rx="12" fill="#FFFFFF" stroke="#E7E5E4"/>
+<rect class="hit" x="710.75" y="256.75" width="208.5" height="54.5" rx="12" fill="rgba(16,185,129,.10)" stroke="#10B981" stroke-width="1.5" style="animation-delay:9.2s"/>
+<text class="m" x="726" y="280.0" font-size="14.5" font-weight="500" fill="#1C1917">slack-alerts</text>
+<text class="s" x="726" y="299.0" font-size="12" fill="#57534E">200 · 120 ms</text>
+<rect x="339" y="30" width="242" height="308" rx="26" fill="rgba(249,115,22,.10)"/>
+<rect x="345.5" y="36.5" width="229" height="295" rx="20" fill="#FFFFFF" stroke="#FDBA74"/>
+<svg x="396.0" y="58" width="128" height="28.6" viewBox="0 0 518.1 115.9"><g transform="translate(0 4.0) scale(1.36364) translate(-6 -4)">
+<path d="M40 66 C34 48 34 32 40 18 C50 30 58 44 64 56 Z" fill="#FDBA74"/>
+<path d="M112 50 L98 41 C90 39 82 43 74 49 L10 80 L58 76 C74 76 88 70 96 58 Z" fill="#F97316"/>
+<path d="M48 63 C50 40 56 22 66 8 C74 22 80 36 84 48 Z" fill="#EA580C"/>
+<circle cx="96" cy="49" r="2.4" fill="#FFFFFF"/>
+</g>
+<path d="M211.4 92.5Q206.5 92.5 202.4 90.6Q200.2 89.6 198.5 88.2V112H183.4V42.9H198.7V46.3Q200.4 44.9 202.4 43.9Q206.5 41.9 211.4 41.9Q218.3 41.9 223.65 45.2Q229 48.5 232.05 54.2Q235.1 59.9 235.1 67.2Q235.1 74.5 232.05 80.2Q229 85.9 223.65 89.2Q218.3 92.5 211.4 92.5ZM208.6 78.7Q211.9 78.7 214.35 77.2Q216.8 75.7 218.2 73.1Q219.6 70.5 219.6 67.2Q219.6 63.8 218.2 61.2Q216.8 58.6 214.35 57.15Q211.9 55.7 208.7 55.7Q205.5 55.7 203.05 57.15Q200.6 58.6 199.2 61.2Q197.8 63.8 197.8 67.2Q197.8 70.5 199.15 73.1Q200.5 75.7 203 77.2Q205.5 78.7 208.6 78.7Z M268.3 92.6Q260.8 92.6 254.75 89.25Q248.7 85.9 245.2 80.1Q241.7 74.3 241.7 67.1Q241.7 59.9 245.2 54.2Q248.7 48.5 254.7 45.15Q260.7 41.8 268.3 41.8Q275.9 41.8 281.9 45.1Q287.9 48.4 291.4 54.15Q294.9 59.9 294.9 67.1Q294.9 74.3 291.4 80.1Q287.9 85.9 281.9 89.25Q275.9 92.6 268.3 92.6ZM268.3 78.7Q271.6 78.7 274.1 77.25Q276.6 75.8 277.95 73.15Q279.3 70.5 279.3 67.1Q279.3 63.7 277.9 61.15Q276.5 58.6 274.05 57.15Q271.6 55.7 268.3 55.7Q265.1 55.7 262.6 57.15Q260.1 58.6 258.7 61.2Q257.3 63.8 257.3 67.2Q257.3 70.5 258.7 73.15Q260.1 75.8 262.6 77.25Q265.1 78.7 268.3 78.7Z M322.2 92.7Q317.9 92.7 313.75 91.6Q309.6 90.5 306.05 88.45Q302.5 86.4 300 83.7L308.7 74.9Q311.1 77.5 314.4 78.95Q317.7 80.4 321.6 80.4Q324.3 80.4 325.75 79.6Q327.2 78.8 327.2 77.4Q327.2 75.6 325.45 74.65Q323.7 73.7 321 72.95Q318.3 72.2 315.3 71.3Q312.3 70.4 309.6 68.8Q306.9 67.2 305.2 64.35Q303.5 61.5 303.5 57.1Q303.5 52.4 305.9 48.95Q308.3 45.5 312.7 43.5Q317.1 41.5 323 41.5Q329.2 41.5 334.45 43.65Q339.7 45.8 343 50L334.3 58.8Q332 56.1 329.15 55Q326.3 53.9 323.6 53.9Q321 53.9 319.7 54.65Q318.4 55.4 318.4 56.8Q318.4 58.3 320.1 59.2Q321.8 60.1 324.5 60.8Q327.2 61.5 330.2 62.5Q333.2 63.5 335.9 65.2Q338.6 66.9 340.3 69.75Q342 72.6 342 77.2Q342 84.3 336.65 88.5Q331.3 92.7 322.2 92.7Z M359.2 91.5V55.9H348.2V42.9H359.2V22.8H374.5V42.9H385.5V55.9H374.5V91.5Z M399.2 91.5V55.9H388.5V42.9H399.2V38.7Q399.2 32.8 401.85 28.05Q404.5 23.3 409.3 20.55Q414.1 17.8 420.7 17.8Q425.7 17.8 429.45 19.45Q433.2 21.1 436 24L426.4 33.6Q425.4 32.6 424.15 32.05Q422.9 31.5 421.2 31.5Q418.1 31.5 416.3 33.3Q414.5 35.1 414.5 38.2V42.9H428.5V55.9H414.5V91.5Z M441 91.5V18.9H456.3V91.5Z M471.6 112 482.6 88.2 464.1 42.9H480.6L490.3 72.4L500.2 42.9H516.7L495.9 91.7L487.3 112Z" fill="#1C1917"/></svg>
+<rect x="361.5" y="101.1" width="197" height="39" rx="9" fill="#FAFAF9" stroke="#E7E5E4"/>
+<rect class="hit" x="361.75" y="101.38385446824937" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:1.6s"/>
+<rect class="hit" x="361.75" y="101.38385446824937" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:3.6s"/>
+<rect class="hit" x="361.75" y="101.38385446824937" width="196.5" height="38.5" rx="9" fill="rgba(239,68,68,.10)" stroke="#EF4444" stroke-width="1.5" style="animation-delay:5.2s"/>
+<rect class="hit" x="361.75" y="101.38385446824937" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:7.0s"/>
+<g transform="translate(373 112.6) scale(0.6667)" fill="none" stroke="#C2410C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></g>
+<text class="s" x="399" y="125.6" font-size="13" font-weight="500" fill="#292524">Verify signature</text>
+<rect x="361.5" y="148.1" width="197" height="39" rx="9" fill="#FAFAF9" stroke="#E7E5E4"/>
+<rect class="hit" x="361.75" y="148.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:1.8s"/>
+<rect class="hit" x="361.75" y="148.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:3.8s"/>
+<rect class="hit" x="361.75" y="148.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:7.2s"/>
+<g transform="translate(373 159.6) scale(0.6667)" fill="none" stroke="#C2410C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></g>
+<text class="s" x="399" y="172.6" font-size="13" font-weight="500" fill="#292524">Store in Postgres</text>
+<rect x="361.5" y="195.1" width="197" height="39" rx="9" fill="#FAFAF9" stroke="#E7E5E4"/>
+<rect class="hit" x="361.75" y="195.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:2.0s"/>
+<rect class="hit" x="361.75" y="195.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:4.0s"/>
+<rect class="hit" x="361.75" y="195.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:7.4s"/>
+<g transform="translate(373 206.6) scale(0.6667)" fill="none" stroke="#C2410C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.2-2.9L3 3"/><path d="m15 9 6-6"/></g>
+<text class="s" x="399" y="219.6" font-size="13" font-weight="500" fill="#292524">Route and filter</text>
+<rect x="361.5" y="242.1" width="197" height="39" rx="9" fill="#FAFAF9" stroke="#E7E5E4"/>
+<rect class="hit" x="361.75" y="242.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:2.2s"/>
+<rect class="hit" x="361.75" y="242.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:4.2s"/>
+<rect class="hit" x="361.75" y="242.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(245,158,11,.12)" stroke="#F59E0B" stroke-width="1.5" style="animation-delay:4.6s"/>
+<rect class="hit" x="361.75" y="242.38385446824935" width="196.5" height="38.5" rx="9" fill="rgba(249,115,22,.10)" stroke="#F97316" stroke-width="1.5" style="animation-delay:7.6s"/>
+<g transform="translate(373 253.6) scale(0.6667)" fill="none" stroke="#C2410C" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></g>
+<text class="s" x="399" y="266.6" font-size="13" font-weight="500" fill="#292524">Deliver and retry</text>
+<text class="s pop" x="460.0" y="300.6" font-size="11.5" font-weight="600" fill="#DC2626" text-anchor="middle" style="animation-delay:5.2s">Forged request rejected · 401</text>
+</g>
+</svg>
