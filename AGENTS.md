@@ -42,7 +42,10 @@ Web, run at the repository root. The pnpm version is pinned in `package.json`.
 - `pnpm install`: install dependencies.
 - `pnpm dev`: start the web app on port 3000. It proxies `/api` to the backend on port 8080.
 - `pnpm format`: format with Prettier. `pnpm format:check` only checks.
-- `pnpm exec turbo run lint typecheck build`: what CI runs. Lint fails on warnings.
+- `pnpm exec turbo run lint typecheck test build`: what CI runs. Lint fails on warnings.
+- `pnpm --filter web test`: run the tests of the web app (Vitest).
+- `pnpm --filter web generate:api`: generate the types of the API client again, after the
+  copy of the OpenAPI document changed.
 
 Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 
@@ -267,6 +270,9 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - `apps/web/lib/api/openapi.json` is a copy of the document, in the repository so that the web
   app builds without a running backend. `OpenApiCopyTests` fails while it is stale and writes
   it again (see the commands). Never edit it by hand.
+- The types of the web app's API client (`apps/web/lib/api/schema.d.ts`) are generated from
+  that copy. CI generates them again and fails when the result is not what is committed. So a
+  change of the API is three steps: the code, the copy, the types.
 
 ### Web
 
@@ -280,6 +286,18 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   (`/events/view?id=...`) where a dynamic segment would otherwise go.
 - Declare every environment variable the web app reads in `turbo.json`. Turborepo does not pass
   undeclared variables to tasks.
+- The web app talks to the API through the client in `apps/web/lib/api/client.ts` (`api`) and
+  nothing else: no `fetch` of `/api/...` by hand. The client has the types of the OpenAPI
+  document, and it sends the CSRF token back with every request that changes something. It
+  reads the token from the cookie when the request is sent and never keeps it, because a
+  sign-in and a sign-out replace the token.
+- `schema.d.ts` is generated. Never edit it, and take a type of the API from it
+  (`components["schemas"]["SourceView"]`) instead of writing the type again.
+- The types do not catch a field that a request body does not have, such as a misspelled one.
+  The API refuses it and names it, so show the error of the API to the user.
+- A test of the web app is a `*.test.ts` file next to what it tests, run by Vitest. A test
+  sends nothing: it gives the client a `fetch` of its own (`createApi`). What must not compile
+  is marked `@ts-expect-error` in a test, and `typecheck` fails when it compiles.
 
 ### Brand
 

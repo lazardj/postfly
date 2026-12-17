@@ -101,7 +101,7 @@ These are the checks CI runs:
 ```sh
 (cd backend && ./mvnw verify)
 pnpm format:check
-pnpm exec turbo run lint typecheck build
+pnpm exec turbo run lint typecheck test build
 ```
 
 The backend tests start PostgreSQL in a container, so Docker must be running. The project's
@@ -110,11 +110,14 @@ conventions are in [AGENTS.md](AGENTS.md).
 ### After a change of the API
 
 The API describes itself in an OpenAPI document, at `/api/openapi.json`. The repository has a
-copy of it in `apps/web/lib/api/openapi.json`, and `./mvnw verify` fails while the copy is not
-the document that the API serves. Write it again after a change of the API:
+copy of it in `apps/web/lib/api/openapi.json`, and the types of the web app's API client in
+`apps/web/lib/api/schema.d.ts` are generated from that copy. `./mvnw verify` fails while the
+copy is not the document that the API serves, and CI fails while the types are not the ones of
+the copy. Write both again after a change of the API:
 
 ```sh
 (cd backend && ./mvnw test -Dtest=OpenApiCopyTests -Dpostfly.openapi.write=true)
+pnpm --filter web generate:api
 ```
 
 ### Load test
