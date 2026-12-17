@@ -1277,6 +1277,44 @@
         ]
       }
     },
+    "/api/instance": {
+      "get": {
+        "tags": [
+          "instance"
+        ],
+        "operationId": "getInstance",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. Every error of the API has this form, whatever its status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/api/sources": {
       "get": {
         "tags": [
@@ -2429,6 +2467,21 @@
           "name",
           "redacted",
           "value"
+        ]
+      },
+      "InstanceView": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "publicUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "publicUrl",
+          "version"
         ]
       },
       "KeyList": {

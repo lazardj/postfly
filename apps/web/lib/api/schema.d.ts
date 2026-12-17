@@ -308,6 +308,22 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/api/instance": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations["getInstance"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/api/sources": {
     parameters: {
       query?: never
@@ -598,6 +614,10 @@ export interface components {
       name: string
       value: string | null
       redacted: boolean
+    }
+    InstanceView: {
+      version: string
+      publicUrl: string
     }
     KeyList: {
       items: components["schemas"]["KeyView"][]
@@ -1564,6 +1584,35 @@ export interface operations {
         }
         content: {
           "application/json": components["schemas"]["Replayed"]
+        }
+      }
+      /** @description An error. Every error of the API has this form, whatever its status. */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ApiError"]
+        }
+      }
+    }
+  }
+  getInstance: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["InstanceView"]
         }
       }
       /** @description An error. Every error of the API has this form, whatever its status. */

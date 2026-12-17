@@ -14,6 +14,7 @@ In a checkout of the repository that is `deploy/.env`.
 | `POSTFLY_ADMIN_EMAIL` | none | Email address of the admin account that Postfly creates when it starts. See below. |
 | `POSTFLY_ADMIN_PASSWORD` | none | Password of that account. See below. |
 | `POSTFLY_ADMIN_PASSWORD_RESET` | `false` | With `true`, the next start gives the admin the password above. See below. |
+| `POSTFLY_PUBLIC_URL` | `http://localhost:8080` | Address at which Postfly is reached from outside. See below. |
 | `POSTFLY_TRUSTED_PROXIES` | empty | Addresses of the reverse proxies in front of Postfly. See below. |
 | `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
 | `POSTFLY_REDACTED_HEADERS` | see below | Headers whose values the API and the web UI do not show. See below. |
@@ -133,6 +134,27 @@ the admin signs in with, ask the database. With the Compose file in `deploy/`:
 docker compose -f deploy/compose.yml exec postgres \
   psql -U postfly -c "SELECT email FROM users"
 ```
+
+## The public URL
+
+`POSTFLY_PUBLIC_URL` is the address at which Postfly is reached from outside, the one that the
+senders of your webhooks use:
+
+```
+POSTFLY_PUBLIC_URL=https://postfly.example.com
+```
+
+Postfly cannot know this address by itself: behind a reverse proxy, a request arrives at
+another address than the one that its sender used. The web UI shows the URL of a source with
+it, which is this address, `/in/` and the slug of the source, and the API answers it at
+`GET /api/instance` (see [The instance](api.md#the-instance)).
+
+- The address starts with `http://` or `https://`. It can have a port, and a path if your
+  proxy puts Postfly below one. A slash at its end is left out.
+- It has no user name, no password, no query string and no fragment. With an address that
+  cannot be used, Postfly does not start and says why.
+- Postfly only shows the address. It sends nothing to it and holds no request against it, so
+  a wrong one breaks nothing but the URLs that are shown.
 
 ## Behind a reverse proxy
 
