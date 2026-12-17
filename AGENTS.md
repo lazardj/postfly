@@ -377,6 +377,12 @@ Whole stack, built from the checkout:
 ### Brand
 
 - Use the logo files in `brand/` as they are. Don't redraw, recolor or re-typeset the logo.
+- The bird has the same colors on every background. The two logo files differ in the color of
+  the wordmark and in nothing else, and one mark (`postfly-mark.svg`) is for both themes.
+- The web app has copies of these files: the logos and the mark in `apps/web/public/brand/`,
+  and the mark, `favicon.ico` and `apple-icon.png` as its icons in `apps/web/app/`. A file in
+  `brand/` is replaced together with its copies. `logo.test.ts` compares them byte for byte,
+  which is why the tests of the web app are run again when `brand/` changes (`turbo.json`).
 - `.github/assets/postfly-flow.svg` is the animated diagram at the top of the README. Use it as
   it is, as an image (`<img>`): GitHub plays the CSS animations of an SVG in an image, and
   strips an `<svg>` or a `<style>` that is pasted into Markdown. Don't edit it by hand. An

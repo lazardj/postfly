@@ -16,7 +16,9 @@
     "typecheck": {
       "dependsOn": ["^typecheck", "build"]
     },
-    "test": {},
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/brand/**"]
+    },
     "dev": {
       "cache": false,
       "persistent": true,
