@@ -8,6 +8,7 @@ import com.jayway.jsonpath.spi.mapper.Jackson3MappingProvider;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.postfly.common.JsonFields;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.StringNode;
@@ -19,10 +20,16 @@ import tools.jackson.databind.node.StringNode;
  */
 record FilterRule(Target target, Operator operator, JsonNode value) {
 
-    private static final Set<String> FIELDS = Set.of("path", "header", "op", "value");
+    static final String PATH = "path";
+    static final String HEADER = "header";
+    static final String OP = "op";
+    static final String VALUE = "value";
+
+    static final Set<String> FIELDS = Set.of(PATH, HEADER, OP, VALUE);
 
     /**
-     * @throws IllegalArgumentException if the node is not a usable rule. The message says why.
+     * @throws IllegalArgumentException if the node is not a usable rule. The message says why,
+     *     without a full stop at its end.
      */
     static FilterRule parse(JsonNode node) {
         if (!node.isObject()) {
@@ -30,14 +37,14 @@ record FilterRule(Target target, Operator operator, JsonNode value) {
         }
         for (String field : node.propertyNames()) {
             if (!FIELDS.contains(field)) {
+                String shown = JsonFields.plainName(field);
                 throw new IllegalArgumentException(
-                        "unknown field \""
-                                + field
-                                + "\". A rule has \"path\" or \"header\", \"op\" and \"value\"");
+                        (shown == null ? "unknown field" : "unknown field \"" + shown + "\"")
+                                + ". A rule has \"path\" or \"header\", \"op\" and \"value\"");
             }
         }
-        JsonNode path = node.get("path");
-        JsonNode header = node.get("header");
+        JsonNode path = node.get(PATH);
+        JsonNode header = node.get(HEADER);
         if (path == null && header == null) {
             throw new IllegalArgumentException("needs either \"path\" or \"header\"");
         }
@@ -46,10 +53,10 @@ record FilterRule(Target target, Operator operator, JsonNode value) {
         }
         Target target =
                 path != null
-                        ? BodyPath.parse(text(path, "path"))
-                        : HeaderName.parse(text(header, "header"));
-        Operator operator = Operator.parse(node.get("op"));
-        JsonNode value = node.get("value");
+                        ? BodyPath.parse(text(path, PATH))
+                        : HeaderName.parse(text(header, HEADER));
+        Operator operator = Operator.parse(node.get(OP));
+        JsonNode value = node.get(VALUE);
         operator.checkValue(value, target instanceof HeaderName);
         return new FilterRule(target, operator, value);
     }

@@ -1,8 +1,11 @@
 package org.postfly.sources.verify;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import org.postfly.common.Header;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -22,9 +25,45 @@ import tools.jackson.databind.JsonNode;
 @Component
 class HmacVerifier implements SignatureVerifier {
 
+    static final int PREFIX_MAX = 100;
+
+    private static final String HEADER = "header";
+    private static final String ALGORITHM = "algorithm";
+    private static final String ENCODING = "encoding";
+    private static final String PREFIX = "prefix";
+
     @Override
     public String name() {
         return "hmac";
+    }
+
+    /**
+     * Stricter than {@link #verify}, which makes do with what it finds: the header must be a name
+     * that a header can have, as it is, and the prefix must be short and on one line.
+     */
+    @Override
+    public void checkConfig(JsonNode config) {
+        VerifierOptions.allowOnly(this, config, HEADER, ALGORITHM, ENCODING, PREFIX);
+        Options options;
+        try {
+            options = Options.from(config);
+        } catch (IllegalArgumentException e) {
+            throw VerifierOptions.cannotUse(this, e.getMessage());
+        }
+        if (!Header.isName(config.get(HEADER).stringValue())) {
+            throw VerifierOptions.cannotUse(
+                    this, "\"header\" must be the name of an HTTP header, such as X-Signature");
+        }
+        String prefix = options.prefix();
+        if (prefix != null
+                && (prefix.length() > PREFIX_MAX
+                        || prefix.chars().anyMatch(Character::isISOControl))) {
+            throw VerifierOptions.cannotUse(
+                    this,
+                    "\"prefix\" can have up to %d characters, and no line breaks or other control"
+                                    .formatted(PREFIX_MAX)
+                            + " characters");
+        }
     }
 
     @Override
@@ -54,6 +93,17 @@ class HmacVerifier implements SignatureVerifier {
                 "The signature in the " + options.header() + " header does not match");
     }
 
+    /** The header that the source's options name. */
+    @Override
+    public List<String> signatureHeaders(JsonNode config) {
+        try {
+            return List.of(Options.from(config).header());
+        } catch (IllegalArgumentException e) {
+            // Options that cannot be read name no header, and no webhook is verified by them.
+            return List.of();
+        }
+    }
+
     private enum Encoding {
         HEX,
         BASE64
@@ -63,15 +113,15 @@ class HmacVerifier implements SignatureVerifier {
             String header, Hmac.Algorithm algorithm, Encoding encoding, String prefix) {
 
         static Options from(JsonNode config) {
-            String header = text(config, "header");
+            String header = text(config, HEADER);
             if (header == null || header.isBlank()) {
                 throw new IllegalArgumentException("\"header\" is required");
             }
             return new Options(
                     header.strip(),
-                    choice(config, "algorithm", Hmac.Algorithm.class, Hmac.Algorithm.SHA256),
-                    choice(config, "encoding", Encoding.class, Encoding.HEX),
-                    text(config, "prefix"));
+                    choice(config, ALGORITHM, Hmac.Algorithm.class, Hmac.Algorithm.SHA256),
+                    choice(config, ENCODING, Encoding.class, Encoding.HEX),
+                    text(config, PREFIX));
         }
 
         /** The signature bytes in a header value, or empty if the value is not well formed. */
@@ -110,7 +160,15 @@ class HmacVerifier implements SignatureVerifier {
                     return constant;
                 }
             }
-            throw new IllegalArgumentException("\"" + field + "\" has an unknown value: " + value);
+            // Without the value: this text is shown to whoever sets the options.
+            throw new IllegalArgumentException(
+                    "\"%s\" must be one of: %s"
+                            .formatted(
+                                    field,
+                                    Arrays.stream(type.getEnumConstants())
+                                            .map(constant ->
+                                                    constant.name().toLowerCase(Locale.ROOT))
+                                            .collect(Collectors.joining(", "))));
         }
     }
 }

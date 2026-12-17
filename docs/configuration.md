@@ -9,7 +9,12 @@ one `NAME=value` per line.
 | `POSTFLY_DATABASE_URL` | `jdbc:postgresql://localhost:5432/postfly` | JDBC URL of the PostgreSQL database. |
 | `POSTFLY_DATABASE_USERNAME` | `postfly` | Database user. |
 | `POSTFLY_DATABASE_PASSWORD` | `postfly` | Database password. |
+| `POSTFLY_ADMIN_EMAIL` | none | Email address of the admin account that Postfly creates when it starts. See below. |
+| `POSTFLY_ADMIN_PASSWORD` | none | Password of that account. See below. |
+| `POSTFLY_ADMIN_PASSWORD_RESET` | `false` | With `true`, the next start gives the admin the password above. See below. |
+| `POSTFLY_TRUSTED_PROXIES` | empty | Addresses of the reverse proxies in front of Postfly. See below. |
 | `POSTFLY_INGEST_MAX_BODY_BYTES` | `1048576` (1 MiB) | Largest webhook body that is accepted, in bytes. See below. |
+| `POSTFLY_REDACTED_HEADERS` | see below | Headers whose values the API and the web UI do not show. See below. |
 | `POSTFLY_WORKER_CONCURRENCY` | `64` | How many deliveries one instance sends at once, at most. See below. |
 | `POSTFLY_WORKER_POLL_INTERVAL_MS` | `500` | How often the delivery worker looks for deliveries that are due, in milliseconds. See below. |
 | `POSTFLY_WORKER_ENABLED` | `true` | Whether this instance sends deliveries. See below. |
@@ -18,9 +23,179 @@ one `NAME=value` per line.
 
 Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself on startup.
 
+Sources, destinations and connections are no settings. They are created through
+[the API](api.md).
+
 The Compose file in `deploy/` sets the database URL and user for you. There,
 `POSTFLY_DATABASE_PASSWORD` is also the password the database container is created with, so
 choose it before the first start.
+
+## The admin account
+
+Postfly has one user, the admin. To have the account created when Postfly starts, set its
+email address and its password:
+
+```
+POSTFLY_ADMIN_EMAIL=admin@example.com
+POSTFLY_ADMIN_PASSWORD='a long password of your own'
+```
+
+- The email address is what the admin signs in with. Postfly sends no email to it. Upper and
+  lower case make no difference.
+- The password has 12 to 128 characters. Every character that can be typed is allowed, spaces
+  too.
+- In `deploy/.env`, put the password in single quotes, as above. Without them, Docker Compose
+  replaces a `$` and what follows it, and ends the value at a ` #`.
+- The account exists before Postfly answers its first request.
+
+Postfly creates the account only if no user exists yet. After that the two variables do
+nothing, and you can remove them. Changing `POSTFLY_ADMIN_PASSWORD` later does not change the
+password. Postfly does not store the password itself, only an Argon2id hash of it.
+
+Set both variables or neither. With only one of them, or with a value that cannot be used,
+Postfly does not start and says why.
+
+### Without the two variables
+
+A new instance then has no admin. Whoever reaches it first creates the account, on the setup
+page of the web UI, and is the admin from then on.
+
+**Anyone who can reach a new instance can do that.** For an instance on your own machine that is
+fine. For one that others can reach, above all one on the internet, set the two variables
+instead: the account is then yours before Postfly answers anyone.
+
+While an instance has no admin, its log says so at every start. Once the account exists, the
+setup is over and cannot be repeated.
+
+### Signing in
+
+The admin signs in on the web UI, with the email address and the password. A sign-in lasts 30
+days. It ends earlier if nobody uses it for 7 days, and when the admin signs out. After that
+the web UI asks for the password again.
+
+Every browser has a sign-in of its own. Signing out in one browser leaves the others signed
+in. A new password ends all of them (see [A forgotten password](#a-forgotten-password)).
+
+Postfly keeps sign-ins in its database, not in memory. A restart or an update signs nobody
+out, and if several instances share one database, a sign-in counts at each of them.
+
+### Too many failed sign-ins
+
+Postfly stops someone who tries one password after another. It counts the sign-ins that
+failed in the last 15 minutes:
+
+- After 10 from one address, it refuses further sign-ins from that address.
+- After 20 for one email address, from wherever they came, it refuses further sign-ins for
+  that email address.
+
+A sign-in that is refused is refused whatever its password, the right one too. The answer
+says how long to wait. A failed sign-in counts for 15 minutes and then no more, so waiting is
+all it takes. A sign-in that succeeds does not count, and whoever is signed in stays signed in.
+
+- "One address" is one IPv4 address. With IPv6 it is one network of the size that an internet
+  provider gives to one customer (a `/64`).
+- Behind a reverse proxy, set `POSTFLY_TRUSTED_PROXIES`
+  (see [Behind a reverse proxy](#behind-a-reverse-proxy)). Without it, every sign-in comes
+  from the address of the proxy, and everyone shares the 10 sign-ins of that one address.
+- Postfly's log says when an address or an email address has used up its sign-ins. It names
+  the address, and never the email address.
+- The count is in the database. It holds at every instance and after a restart.
+
+Someone who fails on purpose, from several addresses, can keep the admin's email address
+closed in this way. The lasting answer is to let only those reach the web UI who should: only
+the URLs for webhooks (`/in/...`) have to be open to the internet. To let the admin in at
+once, delete what Postfly has counted. With the Compose file in `deploy/`:
+
+```sh
+docker compose -f deploy/docker-compose.yml exec postgres \
+  psql -U postfly -c "DELETE FROM sign_in_attempts"
+```
+
+### A forgotten password
+
+Postfly sends no email, so it cannot send a link to reset a password. Whoever can change
+Postfly's settings can set a new password instead:
+
+1. Set `POSTFLY_ADMIN_EMAIL` to the admin's email address, `POSTFLY_ADMIN_PASSWORD` to the new
+   password and `POSTFLY_ADMIN_PASSWORD_RESET` to `true`.
+2. Restart Postfly. Its log says that the admin has the new password. Every browser that was
+   signed in is signed out.
+3. Remove `POSTFLY_ADMIN_PASSWORD_RESET` again. It is meant for one start. While it stays,
+   every start sets this password again.
+
+If no user has that email address, Postfly does not start and says so. To see the address that
+the admin signs in with, ask the database. With the Compose file in `deploy/`:
+
+```sh
+docker compose -f deploy/docker-compose.yml exec postgres \
+  psql -U postfly -c "SELECT email FROM users"
+```
+
+## Behind a reverse proxy
+
+Postfly speaks HTTP. To reach it over HTTPS, put a reverse proxy such as Caddy or nginx in
+front of it. Postfly then gets every request from the proxy, and cannot see by itself who sent
+it or that it came over HTTPS. The proxy says so in two headers: `X-Forwarded-For` and
+`X-Forwarded-Proto`.
+
+Anyone can send these headers, so Postfly believes them only from the proxies that you name.
+`POSTFLY_TRUSTED_PROXIES` is the list of their addresses, with commas between the entries.
+While it is empty, Postfly believes these headers from nobody.
+
+| Entry | What it names |
+|---|---|
+| `127.0.0.1` | That IP address |
+| `172.16.0.0/12` | Every address in the block |
+| `fd00::/8` | The same, for IPv6 |
+
+```sh
+POSTFLY_TRUSTED_PROXIES=127.0.0.1,::1
+```
+
+- For a proxy on the same machine as Postfly, name `127.0.0.1` and `::1`, as above.
+- For a proxy in another container, name the address block of the Docker network that the two
+  share. `docker network inspect` shows it as `Subnet`.
+- An entry is an address, not a host name such as `caddy`: Postfly goes by the address that a
+  request comes from.
+- Name your proxies and nothing else. Whoever can send a request from a listed address can
+  make Postfly believe that it came from any address, and over HTTPS.
+
+Postfly does not start with an entry that it cannot use, and says which one it is:
+
+```text
+POSTFLY_TRUSTED_PROXIES has an entry that cannot be used: "caddy".
+```
+
+### What Postfly believes
+
+The setting counts for requests to the API (`/api/...`), which is what the web UI talks to,
+and only for those that come from a listed proxy.
+
+- **`X-Forwarded-Proto`.** If it says `https`, the request counts as one that came over HTTPS.
+  The cookies that Postfly sets are then marked `Secure`, and the browser sends them over
+  HTTPS only. Without the setting, signing in works as well, but the cookies of a Postfly
+  behind an HTTPS proxy are not `Secure`.
+- **`X-Forwarded-For`.** The address in it counts as the address that the request came from.
+  Every proxy adds the address it got the request from at the end of this header. Postfly
+  reads it from the end and takes the first address that is not one of your proxies. What
+  stands before that address is what the sender wrote itself, and is not believed. With
+  several proxies in a row, name all of them.
+
+The proxy has to send both headers. Caddy does so without being told. nginx needs two lines:
+
+```nginx
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+Postfly does not send the `Strict-Transport-Security` header, which binds a browser to HTTPS
+for a long time. Set it in the proxy if you want it.
+
+### Webhooks keep their headers
+
+None of this touches a webhook. Postfly stores it with the headers that it came with,
+`X-Forwarded-For` and the others included, whatever the setting says, and passes them on to
+the destinations ([Deliveries](deliveries.md#the-headers)).
 
 ## The database
 
@@ -43,6 +218,58 @@ the headers or the URL.
 Postfly stores every body in the database, so raise the limit only as far as your providers
 need. Most webhooks are far below the default of 1 MiB, but a provider may send more: GitHub,
 for example, sends payloads of up to 25 MB.
+
+The setting is for webhooks only. A request to the API (`/api/...`), which is what the web UI
+talks to, can have a body of up to 1 MiB, and that limit is fixed.
+
+## Headers that are not shown
+
+Postfly stores a webhook with all of its headers and sends them on to the destinations as they
+came. Some headers carry a token, a cookie or a signature. The API, and with it the web UI,
+shows such a header by its name and leaves its value out, so that the value is not on a
+screen, in a screenshot or in the log of a program that reads the API. The same goes for the
+headers of the answer that a destination gave to a delivery.
+
+`POSTFLY_REDACTED_HEADERS` is the list of these headers: their names, with commas between
+them. Upper and lower case make no difference. Without the variable, these are the headers:
+
+| Header | What it carries |
+|---|---|
+| `Authorization` | A password or a token |
+| `Proxy-Authorization` | The same, for a proxy |
+| `Cookie` | The cookies of a session |
+| `Set-Cookie` | The same, in the answer of a destination |
+| `X-Hub-Signature` | The signature of a GitHub webhook, as GitHub signed before |
+| `X-Hub-Signature-256` | The signature of a GitHub webhook |
+| `Stripe-Signature` | The signature of a Stripe webhook |
+| `Postfly-Signature` | The signature that Postfly adds to a delivery |
+
+```sh
+POSTFLY_REDACTED_HEADERS=Authorization,Cookie,X-Api-Key
+```
+
+- The variable replaces the list. It does not add to it: with the line above, the value of
+  `Set-Cookie` is shown. Name every header whose value is to stay out.
+- The header in which a source checks its signature needs no entry. Its value is left out for
+  the events of that source, whatever the list has: `X-Hub-Signature-256` and
+  `X-Hub-Signature` for a `github` source, `Stripe-Signature` for a `stripe` source, and for an
+  `hmac` source the header that its options name, such as `X-My-Signature`. On an event of
+  another source, a header of that name is shown unless the list has it.
+- This goes by the options that a source has now. After the header of an `hmac` source was
+  changed, the events that came before are shown with the value of the old header. Put the
+  old header on the list if those values are to stay out.
+- Set to nothing (`POSTFLY_REDACTED_HEADERS=`), the variable has every value shown, the
+  signatures too. Postfly says so in its log when it starts.
+- A search for the value of a header finds its event, whether the value is shown or not.
+
+Postfly does not start with an entry that cannot be the name of a header:
+
+```text
+POSTFLY_REDACTED_HEADERS has an entry that cannot be the name of a header.
+```
+
+This keeps the values out of sight. It does not keep them from the admin: whoever can create a
+destination can have an event sent to it, with every header.
 
 ## The delivery worker
 
@@ -185,3 +412,24 @@ Postfly does not start without a valid key.
 Secrets are encrypted with AES-256-GCM. Each stored value is one version byte (`1`), a random
 12-byte nonce, and then the ciphertext with its 16-byte authentication tag. The version byte is
 authenticated as well, as additional authenticated data.
+
+## The log
+
+Postfly writes its log to the standard output of its container. As Postfly comes, the log has
+no secret, no body of a webhook and no token or signature that a webhook came with. It names a
+source and a destination by their ids: a slug is the address that the webhooks of a source go
+to, and a URL can have a token in it.
+
+That holds for what Postfly writes itself. The libraries that it is built with can write much
+more, and they do when their log level is turned up with the settings that Spring Boot has for
+that, such as `LOGGING_LEVEL_ORG_APACHE_HC=DEBUG`. At the level `DEBUG`:
+
+- The HTTP client (`org.apache.hc`) writes every request to a destination as it is sent: its
+  headers, with the tokens of the destination and the signatures, and the body of the event.
+- Spring's web layer (`org.springframework.web`) writes the URL of every request, and with it
+  the slug of a source. It also writes the first 100 characters of every body that the API
+  reads or answers with.
+
+Leave these levels as they are on an instance that gets real webhooks. If you turn one up to
+find a fault, treat the log as a secret for as long as it is kept, and turn the level down
+again.

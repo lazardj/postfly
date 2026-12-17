@@ -187,6 +187,42 @@ class FilterRulesTests {
         assertRefused(rules, message);
     }
 
+    @Test
+    void messagesAreWholeSentences() {
+        assertThatThrownBy(() -> parse("{}"))
+                .hasMessage("Filter rules must be a JSON list of rules.");
+        assertThatThrownBy(() -> parse("[5]")).hasMessage("Rule 1: must be a JSON object.");
+        assertThatThrownBy(() -> parse("[{\"path\": \"$.a\", \"op\": \"like\"}]"))
+                .hasMessage(
+                        "Rule 1: \"op\" must be one of eq, neq, in, contains, exists, gt, gte, lt,"
+                                + " lte.");
+        assertThatThrownBy(() ->
+                        parse(
+                                "[{\"path\": \"$.a\", \"op\": \"exists\"},"
+                                        + " {\"path\": \"b\", \"op\": \"exists\"}]"))
+                .hasMessage("Rule 2: \"path\" must start with $.");
+    }
+
+    /** A request can call a field anything, and as long as it likes. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "[{\"path\": \"$.a\", \"op\": \"exists\", \"my note\": 1}]",
+                "[{\"path\": \"$.a\", \"op\": \"exists\", \"<b>\": 1}]",
+                "[{\"path\": \"$.a\", \"op\": \"exists\", \"a\\nb\": 1}]",
+                "[{\"path\": \"$.a\", \"op\": \"exists\", \"\": 1}]",
+            })
+    void nameOfAnUnknownFieldIsRepeatedOnlyIfItIsPlain(String rules) {
+        assertThatThrownBy(() -> parse(rules))
+                .hasMessage(
+                        "Rule 1: unknown field. A rule has \"path\" or \"header\", \"op\" and"
+                                + " \"value\".");
+        assertThatThrownBy(() -> parse("[{\"path\": \"$.a\", \"op\": \"exists\", \"my_note\": 1}]"))
+                .hasMessage(
+                        "Rule 1: unknown field \"my_note\". A rule has \"path\" or \"header\","
+                                + " \"op\" and \"value\".");
+    }
+
     static Stream<Arguments> rulesThatAreRefused() {
         String oneOf = "\"op\" must be one of eq, neq, in, contains, exists, gt, gte, lt, lte";
         String simple = "must be a string, a number, true, false or null";
@@ -342,7 +378,8 @@ class FilterRulesTests {
                 .isInstanceOfSatisfying(
                         InvalidFilterRulesException.class,
                         e -> assertThat(e.field()).isEqualTo("filterRules"))
-                .hasMessageStartingWith(message);
+                .hasMessageStartingWith(message)
+                .satisfies(e -> assertThat(e.getMessage()).endsWith(".").doesNotEndWith(".."));
     }
 
     private static FilterRules parse(String rules) {

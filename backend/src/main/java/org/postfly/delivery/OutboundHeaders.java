@@ -34,6 +34,11 @@ final class OutboundHeaders {
     static final String IDEMPOTENCY_KEY = "Idempotency-Key";
     static final String SIGNATURE = "Postfly-Signature";
 
+    /** On a test request, which carries no event. Its value is {@link #TEST_VALUE}. */
+    static final String TEST = "Postfly-Test";
+
+    static final String TEST_VALUE = "true";
+
     /**
      * Postfly's own headers. What a source or a destination's settings say under these names never
      * reaches the destination, so that it can rely on them.
@@ -44,7 +49,8 @@ final class OutboundHeaders {
                     "postfly-delivery-id",
                     "postfly-attempt",
                     "idempotency-key",
-                    "postfly-signature");
+                    "postfly-signature",
+                    "postfly-test");
 
     /** These describe one connection and not the message (RFC 9110, section 7.6.1). */
     static final Set<String> OF_THE_CONNECTION =

@@ -333,18 +333,32 @@ class IngestServiceTests {
 
     @Test
     void rejectionIsLoggedWithItsReasonButWithoutTheSignature(CapturedOutput output) {
-        hmacSource("orders", DedupeMode.NONE);
+        Source source = hmacSource("slug-that-stays-out", DedupeMode.NONE);
         String forged = "f".repeat(64);
 
-        send("orders", request(BODY, new Header("X-Signature", forged)));
+        send("slug-that-stays-out", request(BODY, new Header("X-Signature", forged)));
 
         assertThat(output.getOut())
                 .contains(
-                        "Rejected a webhook for source orders: The signature in the X-Signature"
+                        "A webhook was rejected (source id %s): The signature in the X-Signature"
+                                        .formatted(source.getId())
                                 + " header does not match")
                 .doesNotContain(forged)
                 .doesNotContain(SECRET)
                 .doesNotContain("order.paid");
+    }
+
+    /** The slug is the address of the source's webhooks: whoever has it can send some. */
+    @Test
+    void rejectionIsLoggedWithTheIdOfTheSourceAndNotWithItsSlug(CapturedOutput output) {
+        Source source = hmacSource("slug-that-stays-out", DedupeMode.NONE);
+
+        send("slug-that-stays-out", request(BODY));
+        send("slug-that-stays-out", request(BODY, new Header("X-Signature", "f".repeat(64))));
+
+        assertThat(output.getOut())
+                .contains("A webhook was rejected (source id %s): ".formatted(source.getId()))
+                .doesNotContain("slug-that-stays-out");
     }
 
     /** Sends a request to the source with this slug, the way the HTTP endpoint does. */

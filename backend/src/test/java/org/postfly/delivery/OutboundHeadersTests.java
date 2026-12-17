@@ -47,7 +47,8 @@ class OutboundHeadersTests {
                 "Postfly-Delivery-Id",
                 "Postfly-Attempt",
                 "Idempotency-Key",
-                "Postfly-Signature"
+                "Postfly-Signature",
+                "Postfly-Test"
             })
     void headerThatIsNotForTheDestinationIsLeftOut(String name) {
         Header kept = new Header("X-Kept", "yes");
@@ -234,7 +235,9 @@ class OutboundHeadersTests {
                 "Postfly-Delivery-Id",
                 "Postfly-Attempt",
                 "idempotency-key",
-                "Postfly-Signature"
+                "Postfly-Signature",
+                "Postfly-Test",
+                "postfly-test"
             })
     void destinationCannotSetWhatPostflyDecides(String name) {
         assertThatThrownBy(

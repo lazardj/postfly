@@ -214,6 +214,102 @@ class ConnectionRepositoryTests {
     }
 
     @Test
+    void listsTheConnectionsToOneDestinationOldestFirstAndAlsoTheDisabledOnes() {
+        Source source = data.source("orders");
+        Destination billing = data.destination();
+        Destination shipping = data.destination();
+        List<UUID> toBilling = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            toBilling.add(data.connection(source, billing, null, i % 2 == 0).getId());
+            data.connection(source, shipping);
+        }
+        storeAgainNewestFirst(toBilling);
+        entityManager.clear();
+
+        assertThat(connections.findByDestinationIdOrderById(billing.getId()))
+                .extracting(Connection::getId)
+                .containsExactlyElementsOf(toBilling);
+        assertThat(connections.findByDestinationIdOrderById(source.getId()))
+                .as("the id of a source is not that of a destination")
+                .isEmpty();
+        assertThat(connections.findByDestinationIdOrderById(UUID.randomUUID())).isEmpty();
+    }
+
+    @Test
+    void listsTheConnectionsFromOneSourceToOneDestinationOldestFirst() {
+        Source orders = data.source("orders");
+        Source invoices = data.source("invoices");
+        Destination billing = data.destination();
+        Destination shipping = data.destination();
+        List<UUID> fromOrdersToBilling = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            fromOrdersToBilling.add(data.connection(orders, billing, null, i % 2 == 0).getId());
+            data.connection(orders, shipping);
+            data.connection(invoices, billing);
+        }
+        storeAgainNewestFirst(fromOrdersToBilling);
+        entityManager.clear();
+
+        assertThat(
+                        connections.findBySourceIdAndDestinationIdOrderById(
+                                orders.getId(), billing.getId()))
+                .extracting(Connection::getId)
+                .containsExactlyElementsOf(fromOrdersToBilling);
+        assertThat(
+                        connections.findBySourceIdAndDestinationIdOrderById(
+                                invoices.getId(), shipping.getId()))
+                .as("both have connections, but none to each other")
+                .isEmpty();
+        assertThat(
+                        connections.findBySourceIdAndDestinationIdOrderById(
+                                billing.getId(), orders.getId()))
+                .as("the other way round")
+                .isEmpty();
+    }
+
+    @Test
+    void lockByIdReadsTheConnectionAsItIsStored() {
+        Source source = data.source("orders");
+        Destination destination = data.destination();
+        Connection connection = new Connection(source, destination);
+        connection.rename("Orders to billing");
+        connection.setFilterRules(data.json(FILTER_RULES));
+        connection.setRetryPolicy(data.json(RETRY_POLICY));
+        connection.setEnabled(false);
+        UUID id = connections.saveAndFlush(connection).getId();
+        UUID other = data.connection(source, destination).getId();
+        entityManager.clear();
+
+        Connection locked = connections.lockById(id).orElseThrow();
+
+        assertThat(locked.getId()).isEqualTo(id).isNotEqualTo(other);
+        assertThat(locked.getSource().getId()).isEqualTo(source.getId());
+        assertThat(locked.getDestination().getId()).isEqualTo(destination.getId());
+        assertThat(locked.getName()).isEqualTo("Orders to billing");
+        assertThat(locked.getFilterRules()).isEqualTo(data.json(FILTER_RULES));
+        assertThat(locked.getRetryPolicy()).isEqualTo(data.json(RETRY_POLICY));
+        assertThat(locked.isEnabled()).as("a disabled connection can be changed").isFalse();
+        assertThat(locked.getCreatedAt()).isEqualTo(connection.getCreatedAt());
+        assertThat(locked.getUpdatedAt()).isEqualTo(connection.getUpdatedAt());
+        assertThat(connections.lockById(UUID.randomUUID())).isEmpty();
+    }
+
+    /** What is read under the lock is the connection that Hibernate saves changes of. */
+    @Test
+    void changeOfALockedConnectionIsSaved() {
+        UUID id = data.connection(data.source("orders"), data.destination()).getId();
+        entityManager.clear();
+
+        Connection locked = connections.lockById(id).orElseThrow();
+        locked.rename("Renamed");
+        locked.setEnabled(false);
+
+        Connection found = reload(id);
+        assertThat(found.getName()).isEqualTo("Renamed");
+        assertThat(found.isEnabled()).isFalse();
+    }
+
+    @Test
     void lockEnabledBySourceIdReturnsTheEnabledConnectionsOfTheSourceOldestFirst() {
         Source orders = data.source("orders");
         Source invoices = data.source("invoices");

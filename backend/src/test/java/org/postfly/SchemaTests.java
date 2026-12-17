@@ -54,6 +54,8 @@ class SchemaTests {
         assertThat(tables)
                 .containsExactlyInAnyOrder(
                         "users",
+                        "sessions",
+                        "sign_in_attempts",
                         "api_keys",
                         "sources",
                         "destinations",
@@ -81,6 +83,118 @@ class SchemaTests {
     }
 
     @Test
+    void roundTripsSessions() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        UUID id =
+                jdbc.sql(
+                                """
+                                INSERT INTO sessions
+                                  (user_id, token_hash, created_at, last_seen_at, expires_at)
+                                VALUES (?, ?, now(), now(), now() + interval '30 days')
+                                RETURNING id
+                                """)
+                        .params(user, "hash-of-a-token")
+                        .query(UUID.class)
+                        .single();
+
+        Map<String, Object> row = row("sessions", id);
+        assertThat(id.version()).isEqualTo(7);
+        assertThat(row)
+                .containsEntry("user_id", user)
+                .containsEntry("token_hash", "hash-of-a-token");
+        assertThat(timestamp(row, "created_at")).isCloseTo(Instant.now(), within(1, MINUTES));
+        assertThat(timestamp(row, "last_seen_at")).isCloseTo(Instant.now(), within(1, MINUTES));
+        assertThat(timestamp(row, "expires_at"))
+                .isCloseTo(Instant.now().plus(30, ChronoUnit.DAYS), within(1, MINUTES));
+    }
+
+    /** A token is looked up by its hash, so two sessions must never share one. */
+    @Test
+    void twoSessionsCannotHaveTheSameToken() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        String insert =
+                """
+                INSERT INTO sessions (user_id, token_hash, created_at, last_seen_at, expires_at)
+                VALUES (?, 'the-same-hash', now(), now(), now())
+                """;
+        jdbc.sql(insert).params(user).update();
+
+        assertThatThrownBy(() -> jdbc.sql(insert).params(user).update())
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    /** Nobody stays signed in as a user who is gone. */
+    @Test
+    void sessionsOfAUserGoWithTheUser() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        INSERT INTO sessions
+                          (user_id, token_hash, created_at, last_seen_at, expires_at)
+                        VALUES (?, 'hash', now(), now(), now())
+                        """)
+                .params(user)
+                .update();
+
+        jdbc.sql("DELETE FROM users WHERE id = ?").params(user).update();
+
+        assertThat(jdbc.sql("SELECT count(*) FROM sessions").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void roundTripsSignInAttempts() {
+        Instant at = Instant.parse("2026-03-01T10:00:00.123456Z");
+        UUID id =
+                jdbc.sql(
+                                """
+                                INSERT INTO sign_in_attempts (address, email_hash, attempted_at)
+                                VALUES (?, ?, ?)
+                                RETURNING id
+                                """)
+                        .params("2001:db8:1:2:0:0:0:0/64", "hash-of-an-address", Timestamp.from(at))
+                        .query(UUID.class)
+                        .single();
+
+        Map<String, Object> row = row("sign_in_attempts", id);
+        assertThat(id.version()).isEqualTo(7);
+        assertThat(row)
+                .containsOnlyKeys("id", "address", "email_hash", "attempted_at")
+                .containsEntry("address", "2001:db8:1:2:0:0:0:0/64")
+                .containsEntry("email_hash", "hash-of-an-address");
+        assertThat(timestamp(row, "attempted_at")).isEqualTo(at);
+    }
+
+    /** The counts look attempts up by their sender, and the clean-up by their time. */
+    @Test
+    void signInAttemptsAreIndexedByWhatTheyAreLookedUpBy() {
+        List<String> indexes =
+                jdbc.sql(
+                                """
+                                SELECT indexdef FROM pg_indexes
+                                WHERE schemaname = 'public' AND tablename = 'sign_in_attempts'
+                                """)
+                        .query(String.class)
+                        .list();
+
+        assertThat(indexes)
+                .anyMatch(index -> index.endsWith("(address, attempted_at)"))
+                .anyMatch(index -> index.endsWith("(email_hash, attempted_at)"))
+                .anyMatch(index -> index.endsWith("(attempted_at)"));
+    }
+
+    @Test
     void roundTripsApiKeys() {
         UUID user =
                 jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
@@ -93,7 +207,7 @@ class SchemaTests {
                                 INSERT INTO api_keys (name, prefix, key_hash, created_by)
                                 VALUES (?, ?, ?, ?) RETURNING id
                                 """)
-                        .params("ci", "pf_live_ab12", "hashed", user)
+                        .params("ci", "pf_ab12cd34", "hashed", user)
                         .query(UUID.class)
                         .single();
 
@@ -101,12 +215,48 @@ class SchemaTests {
         assertThat(id.version()).isEqualTo(7);
         assertThat(row)
                 .containsEntry("name", "ci")
-                .containsEntry("prefix", "pf_live_ab12")
+                .containsEntry("prefix", "pf_ab12cd34")
                 .containsEntry("key_hash", "hashed")
                 .containsEntry("created_by", user)
                 .containsEntry("last_used_at", null)
                 .containsEntry("revoked_at", null);
         assertThat(timestamp(row, "created_at")).isCloseTo(Instant.now(), within(1, MINUTES));
+    }
+
+    /** A request with a key looks its key up by the hash, and no two keys have the same one. */
+    @Test
+    void twoApiKeysCannotHaveTheSameHash() {
+        jdbc.sql("INSERT INTO api_keys (name, prefix, key_hash) VALUES ('a', 'pf_a', 'same')")
+                .update();
+
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "INSERT INTO api_keys (name, prefix, key_hash)"
+                                                + " VALUES ('b', 'pf_b', 'same')")
+                                .update())
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void apiKeyOutlivesTheUserWhoCreatedIt() {
+        UUID user =
+                jdbc.sql("INSERT INTO users (email, password_hash) VALUES (?, ?) RETURNING id")
+                        .params("admin@example.com", "hashed")
+                        .query(UUID.class)
+                        .single();
+        UUID id =
+                jdbc.sql(
+                                """
+                                INSERT INTO api_keys (name, prefix, key_hash, created_by)
+                                VALUES ('ci', 'pf_ab12cd34', 'hashed', ?) RETURNING id
+                                """)
+                        .param(user)
+                        .query(UUID.class)
+                        .single();
+
+        jdbc.sql("DELETE FROM users WHERE id = ?").param(user).update();
+
+        assertThat(row("api_keys", id)).containsEntry("created_by", null);
     }
 
     @Test
@@ -393,6 +543,58 @@ class SchemaTests {
     }
 
     @Test
+    void deliveryIsRetriedByHandOnce() {
+        Fixture f = fixture();
+        UUID failed = insertDelivery(f, null);
+        UUID another = insertDelivery(f, null);
+        insertRepeat(f, failed, "manual_retry");
+        insertRepeat(f, another, "manual_retry");
+
+        assertThatThrownBy(() -> insertRepeat(f, failed, "manual_retry"))
+                .isInstanceOf(DuplicateKeyException.class)
+                .hasMessageContaining("deliveries_retry_of");
+    }
+
+    /** Only a retry is held to once. An event can be replayed as often as someone asks. */
+    @Test
+    void deliveryCanBeReplayedMoreThanOnceAndRetriedBesides() {
+        Fixture f = fixture();
+        UUID original = insertDelivery(f, null);
+
+        insertRepeat(f, original, "replay");
+        insertRepeat(f, original, "replay");
+        insertRepeat(f, original, "manual_retry");
+        insertRepeat(f, original, "ingest");
+        insertRepeat(f, null, "manual_retry");
+        insertRepeat(f, null, "manual_retry");
+
+        assertThat(jdbc.sql("SELECT count(*) FROM deliveries").query(Long.class).single())
+                .isEqualTo(7);
+    }
+
+    /** What the statement that retries goes by, to leave out what is retried already. */
+    @Test
+    void retryThatThereIsAlreadyCanBeSkippedWithOnConflict() {
+        Fixture f = fixture();
+        UUID failed = insertDelivery(f, null);
+        insertRepeat(f, failed, "manual_retry");
+
+        int stored =
+                jdbc.sql(
+                                """
+                                INSERT INTO deliveries
+                                  (event_id, connection_id, destination_id, state, origin,
+                                   replay_of)
+                                VALUES (?, ?, ?, 'PENDING', 'manual_retry', ?)
+                                ON CONFLICT (replay_of) WHERE origin = 'manual_retry' DO NOTHING
+                                """)
+                        .params(f.event(), f.connection(), f.destination(), failed)
+                        .update();
+
+        assertThat(stored).isZero();
+    }
+
+    @Test
     void deletingASourceDeletesItsConnectionsEventsAndDeliveries() {
         Fixture f = fixture();
         UUID delivery = insertDelivery(f, null);
@@ -489,6 +691,18 @@ class SchemaTests {
                         VALUES (?, ?, ?, 'PENDING', ?) RETURNING id
                         """)
                 .params(f.event(), f.connection(), f.destination(), replayOf)
+                .query(UUID.class)
+                .single();
+    }
+
+    private UUID insertRepeat(Fixture f, UUID replayOf, String origin) {
+        return jdbc.sql(
+                        """
+                        INSERT INTO deliveries
+                          (event_id, connection_id, destination_id, state, origin, replay_of)
+                        VALUES (?, ?, ?, 'PENDING', ?, ?) RETURNING id
+                        """)
+                .params(f.event(), f.connection(), f.destination(), origin, replayOf)
                 .query(UUID.class)
                 .single();
     }

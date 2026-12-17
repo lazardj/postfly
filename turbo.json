@@ -16,6 +16,7 @@
     "typecheck": {
       "dependsOn": ["^typecheck", "build"]
     },
+    "test": {},
     "dev": {
       "cache": false,
       "persistent": true,

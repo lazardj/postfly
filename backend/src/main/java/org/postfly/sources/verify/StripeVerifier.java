@@ -64,6 +64,16 @@ class StripeVerifier implements SignatureVerifier {
     }
 
     @Override
+    public void checkConfig(JsonNode config) {
+        VerifierOptions.allowOnly(this, config, TOLERANCE_OPTION);
+        try {
+            toleranceSeconds(config);
+        } catch (IllegalArgumentException e) {
+            throw VerifierOptions.cannotUse(this, e.getMessage());
+        }
+    }
+
+    @Override
     public VerificationResult verify(WebhookRequest request, byte[] secret, JsonNode config) {
         long tolerance;
         try {
@@ -90,6 +100,11 @@ class StripeVerifier implements SignatureVerifier {
             }
         }
         return firstRejection;
+    }
+
+    @Override
+    public List<String> signatureHeaders(JsonNode config) {
+        return List.of(SIGNATURE_HEADER);
     }
 
     /** The {@code id} of the event: the top-level {@code id} of the JSON body. */

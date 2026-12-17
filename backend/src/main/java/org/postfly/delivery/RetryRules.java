@@ -70,7 +70,8 @@ public final class RetryRules {
         };
     }
 
-    private static boolean is2xx(int status) {
+    /** Whether the status says that the destination took the request. */
+    static boolean is2xx(int status) {
         return status >= 200 && status <= 299;
     }
 

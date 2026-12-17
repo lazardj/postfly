@@ -4,6 +4,7 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
+import org.postfly.common.Cidr;
 
 /** Sorts IP addresses into the ones Postfly sends to, and the ones it may not. */
 final class AddressRules {

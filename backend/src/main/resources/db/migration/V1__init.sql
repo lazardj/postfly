@@ -8,15 +8,53 @@ CREATE TABLE users (
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- A sign-in in a browser. It ends when the user signs out, when it runs out, or when the
+-- password of the user is reset.
+CREATE TABLE sessions (
+  id           uuid PRIMARY KEY DEFAULT uuidv7(),
+  user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- The SHA-256 hash of the token in the session cookie, in hex. The token itself is only in
+  -- the browser, so a copy of this table signs nobody in.
+  token_hash   text UNIQUE NOT NULL,
+  created_at   timestamptz NOT NULL,
+  -- Moved forward while the session is in use, about once a minute.
+  last_seen_at timestamptz NOT NULL,
+  -- The session ends at this time even when it is in use.
+  expires_at   timestamptz NOT NULL
+);
+
+-- A sign-in that failed, or one whose password is being checked right now. Postfly counts
+-- them to stop someone who tries one password after another. A row goes when its sign-in
+-- succeeds, and when it is older than the time that Postfly counts over.
+CREATE TABLE sign_in_attempts (
+  id           uuid PRIMARY KEY DEFAULT uuidv7(),
+  -- Where the request came from: an IPv4 address, or the /64 network of an IPv6 address.
+  address      text NOT NULL,
+  -- The SHA-256 hash of the email address that was tried, in hex. People type other things
+  -- into that field by mistake, a password for one, so the text itself is not kept.
+  email_hash   text NOT NULL,
+  attempted_at timestamptz NOT NULL
+);
+
+CREATE INDEX sign_in_attempts_address ON sign_in_attempts (address, attempted_at);
+CREATE INDEX sign_in_attempts_email ON sign_in_attempts (email_hash, attempted_at);
+CREATE INDEX sign_in_attempts_time ON sign_in_attempts (attempted_at);
+
+-- A key that a program sends to use the API (Authorization: Bearer pf_...).
 CREATE TABLE api_keys (
   id           uuid PRIMARY KEY DEFAULT uuidv7(),
   name         text NOT NULL,
-  -- The first characters of the key, shown in the UI, for example "pf_live_ab12".
+  -- The first characters of the key, shown in the UI to tell keys apart, for example
+  -- "pf_ab12cd34".
   prefix       text NOT NULL,
-  -- A hash of the full key. The full key is shown once, when it is created.
-  key_hash     text NOT NULL,
-  created_by   uuid REFERENCES users(id),
+  -- The SHA-256 hash of the full key, in hex. The full key is shown once, when it is created,
+  -- so a copy of this table lets nobody in.
+  key_hash     text UNIQUE NOT NULL,
+  -- Who created the key. Empty once that user is gone: the key goes on working.
+  created_by   uuid REFERENCES users(id) ON DELETE SET NULL,
+  -- Moved forward while the key is in use, about once a minute.
   last_used_at timestamptz,
+  -- Set when the key is revoked. It lets nobody in from then on, and it stays in the list.
   revoked_at   timestamptz,
   created_at   timestamptz NOT NULL DEFAULT now()
 );
@@ -121,6 +159,11 @@ CREATE INDEX deliveries_failed ON deliveries (destination_id, updated_at DESC)
 -- their replay_of. Without this index that is a full table scan for every deleted row, which
 -- would make the retention purge slower as the table grows.
 CREATE INDEX deliveries_replay_of ON deliveries (replay_of) WHERE replay_of IS NOT NULL;
+-- A failed delivery is retried by hand once. If the retry fails too, the retry is what is
+-- retried next. The database holds this, so that two requests at the same moment cannot both
+-- send a delivery again.
+CREATE UNIQUE INDEX deliveries_retry_of ON deliveries (replay_of)
+  WHERE origin = 'manual_retry';
 
 CREATE TABLE delivery_attempts (
   id               uuid PRIMARY KEY DEFAULT uuidv7(),

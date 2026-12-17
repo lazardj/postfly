@@ -1,6 +1,8 @@
 package org.postfly.delivery;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +32,64 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
 
     /** The deliveries of one event, oldest first. */
     List<Delivery> findByEventIdOrderById(UUID eventId);
+
+    /**
+     * How many deliveries each of the events has in each state. A state that an event has no
+     * delivery in has no row, and neither has an event without a delivery.
+     *
+     * @param eventIds at least one id
+     */
+    @Query(
+            """
+            select new org.postfly.delivery.StateCount(d.event.id, d.state, count(d))
+            from Delivery d
+            where d.event.id in :eventIds
+            group by d.event.id, d.state
+            """)
+    List<StateCount> countByEventAndState(Collection<UUID> eventIds);
+
+    /**
+     * How many deliveries wait for an attempt: for their first one ({@code PENDING}), or for
+     * another one after one that failed ({@code RETRYING}). A state that no delivery is in has no
+     * row.
+     *
+     * <p>This and the two counts below read the deliveries that are in those states and no others:
+     * each asks for the states of one of the indexes {@code deliveries_due}, {@code
+     * deliveries_inflight} and {@code deliveries_failed}. So they cost by what waits or failed, and
+     * not by how many deliveries there are.
+     */
+    @Query(
+            """
+            select new org.postfly.delivery.WaitingCount(d.state, count(d))
+            from Delivery d
+            where d.state in (PENDING, RETRYING)
+            group by d.state
+            """)
+    List<WaitingCount> countWaitingByState();
+
+    /** How many deliveries a worker is sending right now. */
+    @Query("select count(d) from Delivery d where d.state = IN_FLIGHT")
+    long countInFlight();
+
+    /**
+     * How many deliveries to each destination failed and were not sent again, with the moments at
+     * which the first and the last of them failed. These are the deliveries that {@link
+     * #retryFailed} retries: a failed one counts until a delivery repeats it. A destination without
+     * one has no row.
+     *
+     * @return the destination with the most first, and of two with as many the older one
+     */
+    @Query(
+            """
+            select new org.postfly.delivery.FailedCount(
+                d.destination.id, count(d), min(d.updatedAt), max(d.updatedAt))
+            from Delivery d
+            where d.state = FAILED
+              and not exists (select 1 from Delivery r where r.replayOf = d)
+            group by d.destination.id
+            order by count(d) desc, d.destination.id
+            """)
+    List<FailedCount> countFailedByDestination();
 
     /**
      * Stores a new delivery. A pending delivery is due at once, by the database's clock, which is
@@ -69,6 +129,79 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
             String origin,
             UUID replayOf,
             boolean dueNow);
+
+    /**
+     * The latest delivery that repeats this one: a retry of it, or a replay of its event through
+     * its connection that came after it.
+     */
+    Optional<Delivery> findFirstByReplayOfIdOrderByIdDesc(UUID replayOfId);
+
+    /**
+     * Sends a failed delivery again, as a new delivery of the same event through the same
+     * connection. The new one is due at once and starts with no attempts. The failed one stays as
+     * it is.
+     *
+     * <p>A delivery is retried while it is the last word on its event and its connection: it
+     * failed, and no delivery repeats it yet. Of two calls at the same moment one stores the retry.
+     * The database sees to that, with the index {@code deliveries_retry_of}.
+     *
+     * @return the id of the new delivery, or empty if nothing was stored: there is no delivery with
+     *     this id, it did not fail, or a delivery repeats it already
+     */
+    @Query(
+            value =
+                    """
+                    INSERT INTO deliveries
+                      (event_id, connection_id, destination_id, state, origin, replay_of,
+                       next_attempt_at)
+                    SELECT d.event_id, d.connection_id, d.destination_id, 'PENDING',
+                           'manual_retry', d.id, now()
+                    FROM deliveries d
+                    WHERE d.id = :id
+                      AND d.state = 'FAILED'
+                      AND NOT EXISTS (SELECT 1 FROM deliveries r WHERE r.replay_of = d.id)
+                    ON CONFLICT (replay_of) WHERE origin = 'manual_retry' DO NOTHING
+                    RETURNING id
+                    """,
+            nativeQuery = true)
+    Optional<UUID> retry(UUID id);
+
+    /**
+     * Sends the failed deliveries to a destination again, each as {@link #retry} does it: those
+     * that no delivery repeats yet. Calling this twice retries nothing twice.
+     *
+     * <p>The limits by time go by when a delivery failed. Each can be {@code null}, and then it
+     * does not limit.
+     *
+     * <p>The retries are stored in the order of the deliveries that they repeat, the oldest first.
+     * So two calls at the same moment come to the same delivery in the same order: the second one
+     * waits there for the first, and neither waits for the other in a circle.
+     *
+     * @param since for the deliveries that failed at this moment or later
+     * @param until for the deliveries that failed before this moment
+     * @return how many deliveries were retried
+     */
+    @Transactional
+    @Modifying
+    @Query(
+            value =
+                    """
+                    INSERT INTO deliveries
+                      (event_id, connection_id, destination_id, state, origin, replay_of,
+                       next_attempt_at)
+                    SELECT d.event_id, d.connection_id, d.destination_id, 'PENDING',
+                           'manual_retry', d.id, now()
+                    FROM deliveries d
+                    WHERE d.destination_id = :destinationId
+                      AND d.state = 'FAILED'
+                      AND (CAST(:since AS timestamptz) IS NULL OR d.updated_at >= :since)
+                      AND (CAST(:until AS timestamptz) IS NULL OR d.updated_at < :until)
+                      AND NOT EXISTS (SELECT 1 FROM deliveries r WHERE r.replay_of = d.id)
+                    ORDER BY d.id
+                    ON CONFLICT (replay_of) WHERE origin = 'manual_retry' DO NOTHING
+                    """,
+            nativeQuery = true)
+    int retryFailed(UUID destinationId, Instant since, Instant until);
 
     /**
      * Takes deliveries that are due off the queue for sending: the longest due first, at most

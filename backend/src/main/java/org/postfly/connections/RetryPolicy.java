@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.postfly.common.InvalidInputException;
+import org.postfly.common.JsonFields;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -33,6 +34,10 @@ public record RetryPolicy(
         int maxAttempts, List<Duration> schedule, double jitter, boolean retryOn4xx) {
 
     public static final int MAX_ATTEMPTS_LIMIT = 100;
+
+    /** A schedule has no use for more waits than there can be attempts. */
+    public static final int MAX_WAITS = MAX_ATTEMPTS_LIMIT;
+
     public static final Duration SHORTEST_WAIT = Duration.ofSeconds(1);
     public static final Duration LONGEST_WAIT = Duration.ofDays(30);
 
@@ -51,9 +56,14 @@ public record RetryPolicy(
                     0.2,
                     false);
 
+    static final String MAX_ATTEMPTS = "maxAttempts";
+    static final String SCHEDULE = "schedule";
+    static final String JITTER = "jitter";
+    static final String RETRY_ON_4XX = "retryOn4xx";
+
+    static final Set<String> FIELDS = Set.of(MAX_ATTEMPTS, SCHEDULE, JITTER, RETRY_ON_4XX);
+
     private static final String FIELD = "retryPolicy";
-    private static final Set<String> FIELDS =
-            Set.of("maxAttempts", "schedule", "jitter", "retryOn4xx");
     private static final Pattern WAIT = Pattern.compile("(\\d{1,9})([smhd])");
 
     public RetryPolicy {
@@ -76,18 +86,18 @@ public record RetryPolicy(
         }
         for (String field : json.propertyNames()) {
             if (!FIELDS.contains(field)) {
+                String shown = JsonFields.plainName(field);
                 throw invalid(
-                        "Unknown field \""
-                                + field
-                                + "\". A retry policy has \"maxAttempts\", \"schedule\","
+                        (shown == null ? "Unknown field" : "Unknown field \"" + shown + "\"")
+                                + ". A retry policy has \"maxAttempts\", \"schedule\","
                                 + " \"jitter\" and \"retryOn4xx\"");
             }
         }
         return new RetryPolicy(
-                maxAttempts(json.get("maxAttempts")),
-                schedule(json.get("schedule")),
-                jitter(json.get("jitter")),
-                retryOn4xx(json.get("retryOn4xx")));
+                maxAttempts(json.get(MAX_ATTEMPTS)),
+                schedule(json.get(SCHEDULE)),
+                jitter(json.get(JITTER)),
+                retryOn4xx(json.get(RETRY_ON_4XX)));
     }
 
     /**
@@ -105,13 +115,13 @@ public record RetryPolicy(
     /** The JSON form, with every field written out. */
     public JsonNode toJson() {
         ObjectNode json = JsonMapper.shared().createObjectNode();
-        json.put("maxAttempts", maxAttempts);
-        ArrayNode waits = json.putArray("schedule");
+        json.put(MAX_ATTEMPTS, maxAttempts);
+        ArrayNode waits = json.putArray(SCHEDULE);
         for (Duration wait : schedule) {
             waits.add(format(wait));
         }
-        json.put("jitter", jitter);
-        json.put("retryOn4xx", retryOn4xx);
+        json.put(JITTER, jitter);
+        json.put(RETRY_ON_4XX, retryOn4xx);
         return json;
     }
 
@@ -119,13 +129,11 @@ public record RetryPolicy(
         if (isNotSet(node)) {
             return DEFAULT.maxAttempts;
         }
-        if (!node.isIntegralNumber()
-                || !node.canConvertToInt()
-                || node.intValue() < 1
-                || node.intValue() > MAX_ATTEMPTS_LIMIT) {
+        // Not for text, and not for a number with a part after the point: 3.0 is three, 3.5 is not.
+        if (!node.canConvertToInt() || node.asInt() < 1 || node.asInt() > MAX_ATTEMPTS_LIMIT) {
             throw invalid("\"maxAttempts\" must be a whole number from 1 to " + MAX_ATTEMPTS_LIMIT);
         }
-        return node.intValue();
+        return node.asInt();
     }
 
     private static List<Duration> schedule(JsonNode node) {
@@ -136,6 +144,9 @@ public record RetryPolicy(
             throw invalid(
                     "\"schedule\" must be a list with at least one wait, such as"
                             + " [\"10s\", \"2m\", \"1h\"]");
+        }
+        if (node.size() > MAX_WAITS) {
+            throw invalid("\"schedule\" can have up to " + MAX_WAITS + " waits");
         }
         List<Duration> waits = new ArrayList<>();
         for (JsonNode entry : node) {
@@ -204,7 +215,10 @@ public record RetryPolicy(
         return seconds + "s";
     }
 
+    /**
+     * @param message what is wrong, without the full stop at its end
+     */
     private static InvalidInputException invalid(String message) {
-        return new InvalidInputException(FIELD, message);
+        return new InvalidInputException(FIELD, message + ".");
     }
 }

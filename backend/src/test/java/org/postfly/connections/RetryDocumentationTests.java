@@ -72,6 +72,7 @@ class RetryDocumentationTests {
     void limitsInTheDocumentationAreTheOnesOfTheCode() {
         assertThat(guide)
                 .contains("A whole number from 1 to " + RetryPolicy.MAX_ATTEMPTS_LIMIT + ".")
+                .contains("A list of 1 to " + RetryPolicy.MAX_WAITS + " waits.")
                 .contains(
                         "from "
                                 + RetryPolicy.SHORTEST_WAIT.toSeconds()

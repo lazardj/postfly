@@ -25,6 +25,10 @@ connection without rules, or with an empty list, matches every event.
 
 A rule has either `path` or `header`, never both. It has no other fields.
 
+A connection can have up to 100 rules. Written as JSON, the list can have up to 65536 bytes.
+The rules cannot have a NUL character, which JSON writes as `\u0000`: PostgreSQL does not store
+it.
+
 ## Looking at the body: `path`
 
 A path starts with `$`, which stands for the whole body, and names the way to one value.
@@ -120,7 +124,7 @@ Rules are checked when a connection is saved. A list that cannot be used is refu
 message names the rule and the problem:
 
 ```text
-Rule 2: "op" must be one of eq, neq, in, contains, exists, gt, gte, lt, lte
+Rule 2: "op" must be one of eq, neq, in, contains, exists, gt, gte, lt, lte.
 ```
 
 ## Examples

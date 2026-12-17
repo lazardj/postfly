@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +35,8 @@ import org.postfly.crypto.SecretCipher;
 import org.postfly.delivery.AttemptResult.Failure;
 import org.postfly.delivery.AttemptResult.Response;
 import org.postfly.destinations.Destination;
+import org.postfly.destinations.DestinationSender;
+import org.postfly.destinations.TestResult;
 import org.postfly.destinations.guard.DestinationGuard;
 import org.postfly.events.Event;
 import org.slf4j.Logger;
@@ -60,12 +63,25 @@ import org.springframework.stereotype.Component;
  * </ul>
  *
  * <p>Neither headers nor bodies are logged, and no error text contains them.
+ *
+ * <p>It is also what the settings of a destination ask ({@link DestinationSender}): whether a URL
+ * and headers can be sent with, by the rules that an attempt goes by, and for a test request.
  */
 @Component
-public class DeliverySender implements AutoCloseable {
+public class DeliverySender implements DestinationSender, AutoCloseable {
 
     /** What Postfly calls itself in a request whose event came without a {@code User-Agent}. */
     static final String USER_AGENT = "Postfly";
+
+    /** The method of a test request. */
+    static final String TEST_METHOD = "POST";
+
+    /** The body of a test request, which is JSON. */
+    static final String TEST_BODY =
+            "{\"type\":\"postfly.test\",\"message\":\"A test request from Postfly. It carries no"
+                    + " event.\"}";
+
+    private static final Header TEST_CONTENT_TYPE = new Header("Content-Type", "application/json");
 
     /** An answer may have this many headers. One with more is not read. */
     static final int MAX_ANSWER_HEADERS = 200;
@@ -157,8 +173,88 @@ public class DeliverySender implements AutoCloseable {
      *     Postfly itself, so that the retry rules always get to decide.
      */
     public AttemptResult send(Delivery claimed, Event event, Destination destination) {
+        List<Header> ofPostfly = new ArrayList<>();
+        ofPostfly.add(new Header(OutboundHeaders.EVENT_ID, event.getId().toString()));
+        ofPostfly.add(new Header(OutboundHeaders.DELIVERY_ID, claimed.getId().toString()));
+        ofPostfly.add(
+                new Header(OutboundHeaders.ATTEMPT, Integer.toString(claimed.getAttemptCount())));
+        ofPostfly.add(
+                new Header(
+                        OutboundHeaders.IDEMPOTENCY_KEY,
+                        event.getId() + ":" + claimed.getConnection().getId()));
+        return send(
+                "Delivery " + claimed.getId(),
+                event.getMethod(),
+                event.getHeaders(),
+                event.getBody(),
+                destination,
+                ofPostfly);
+    }
+
+    /**
+     * Sends a request that carries no event: {@value #TEST_METHOD}, with {@link #TEST_BODY} as its
+     * body and the header {@code Postfly-Test: true}. Everything else is as in a delivery: the
+     * destination's own headers, the signature if the destination has a signing secret, its
+     * timeout, and the guard. The headers that say which event and which delivery a request is are
+     * left out, because there is none.
+     */
+    @Override
+    public TestResult sendTest(Destination destination) {
+        AttemptResult result =
+                send(
+                        "The test request to destination " + destination.getId(),
+                        TEST_METHOD,
+                        List.of(TEST_CONTENT_TYPE),
+                        TEST_BODY.getBytes(StandardCharsets.UTF_8),
+                        destination,
+                        List.of(new Header(OutboundHeaders.TEST, OutboundHeaders.TEST_VALUE)));
+        return switch (result) {
+            case Response response ->
+                    new TestResult(
+                            RetryRules.is2xx(response.status()),
+                            response.status(),
+                            response.durationMs(),
+                            response.bodySnippet(),
+                            null);
+            case Failure failure ->
+                    new TestResult(false, null, failure.durationMs(), null, failure.error());
+        };
+    }
+
+    @Override
+    public Optional<String> problemWithUrl(String url) {
         try {
-            HttpUriRequestBase request = request(claimed, event, destination);
+            url(url);
+            return Optional.empty();
+        } catch (UnusableDestinationException e) {
+            return Optional.of(e.getMessage());
+        }
+    }
+
+    @Override
+    public Optional<String> problemWithHeaders(byte[] json) {
+        try {
+            OutboundHeaders.ofDestination(json);
+            return Optional.empty();
+        } catch (UnusableDestinationException e) {
+            return Optional.of(e.getMessage());
+        }
+    }
+
+    /**
+     * @param what the request, as the log calls it when Postfly itself fails to send it
+     * @param received the headers to pass on
+     * @param ofPostfly the headers that say what the request is
+     */
+    private AttemptResult send(
+            String what,
+            String method,
+            List<Header> received,
+            byte[] body,
+            Destination destination,
+            List<Header> ofPostfly) {
+        try {
+            HttpUriRequestBase request = request(method, received, body, destination, ofPostfly);
             return exchange(request, destination.getTimeoutMs());
         } catch (UnusableDestinationException e) {
             return new Failure(e.getMessage(), false, null);
@@ -170,7 +266,7 @@ public class DeliverySender implements AutoCloseable {
                     true,
                     null);
         } catch (RuntimeException e) {
-            log.error("Delivery {} could not be sent, by a fault in Postfly", claimed.getId(), e);
+            log.error("{} could not be sent, by a fault in Postfly", what, e);
             return new Failure(
                     "Postfly could not send the request ("
                             + e.getClass().getSimpleName()
@@ -180,23 +276,19 @@ public class DeliverySender implements AutoCloseable {
         }
     }
 
-    private HttpUriRequestBase request(Delivery claimed, Event event, Destination destination)
+    private HttpUriRequestBase request(
+            String method,
+            List<Header> received,
+            byte[] body,
+            Destination destination,
+            List<Header> ofWhatItIs)
             throws UnusableDestinationException {
         URI url = url(destination.getUrl());
-        byte[] body = event.getBody();
         List<Header> ofDestination =
                 destination.getHeaders() == null
                         ? List.of()
                         : OutboundHeaders.ofDestination(cipher.decrypt(destination.getHeaders()));
-        List<Header> ofPostfly = new ArrayList<>();
-        ofPostfly.add(new Header(OutboundHeaders.EVENT_ID, event.getId().toString()));
-        ofPostfly.add(new Header(OutboundHeaders.DELIVERY_ID, claimed.getId().toString()));
-        ofPostfly.add(
-                new Header(OutboundHeaders.ATTEMPT, Integer.toString(claimed.getAttemptCount())));
-        ofPostfly.add(
-                new Header(
-                        OutboundHeaders.IDEMPOTENCY_KEY,
-                        event.getId() + ":" + claimed.getConnection().getId()));
+        List<Header> ofPostfly = new ArrayList<>(ofWhatItIs);
         if (destination.getSigningSecret() != null) {
             byte[] secret = cipher.decrypt(destination.getSigningSecret());
             if (secret.length == 0) {
@@ -209,8 +301,8 @@ public class DeliverySender implements AutoCloseable {
                             DeliverySignature.of(secret, clock.instant(), body)));
         }
 
-        HttpUriRequestBase request = new HttpUriRequestBase(event.getMethod(), url);
-        for (Header header : OutboundHeaders.build(event.getHeaders(), ofDestination, ofPostfly)) {
+        HttpUriRequestBase request = new HttpUriRequestBase(method, url);
+        for (Header header : OutboundHeaders.build(received, ofDestination, ofPostfly)) {
             request.addHeader(header.name(), header.value());
         }
         request.addHeader("Connection", "close");

@@ -55,8 +55,15 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check formatting
         run: pnpm format:check
-      - name: Lint, typecheck and build
-        run: pnpm exec turbo run lint typecheck build
+      # The types of the API client are generated from the copy of the OpenAPI document in the
+      # repository. This fails when the copy was changed and the types were not generated again.
+      # The backend job fails when the copy is not the document that the API serves.
+      - name: Check that the API client is generated from the committed document
+        run: |
+          pnpm --filter web generate:api
+          git diff --exit-code -- apps/web/lib/api
+      - name: Lint, typecheck, test and build
+        run: pnpm exec turbo run lint typecheck test build
 
   docker:
     name: Docker image

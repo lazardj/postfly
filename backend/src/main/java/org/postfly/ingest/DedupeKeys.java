@@ -17,6 +17,13 @@ final class DedupeKeys {
      */
     static final int MAX_LENGTH = 200;
 
+    /**
+     * A key with this character is replaced by its hash too. It can come from the id in a JSON
+     * body, which has a way to write the character, and PostgreSQL keeps no text that has it. The
+     * webhook is stored all the same.
+     */
+    private static final char NUL = '\u0000';
+
     private DedupeKeys() {}
 
     /**
@@ -38,7 +45,7 @@ final class DedupeKeys {
             return null;
         }
         key = key.strip();
-        return key.length() <= MAX_LENGTH
+        return key.length() <= MAX_LENGTH && key.indexOf(NUL) < 0
                 ? key
                 : "sha256:" + sha256(key.getBytes(StandardCharsets.UTF_8));
     }

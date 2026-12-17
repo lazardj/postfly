@@ -54,6 +54,7 @@ package org.postfly.sources.verify;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -136,6 +137,11 @@ class AcmeVerifier implements SignatureVerifier {
     public Optional<String> providerEventId(WebhookRequest request) {
         return request.header(EVENT_ID_HEADER);
     }
+
+    @Override
+    public List<String> signatureHeaders(JsonNode config) {
+        return List.of(SIGNATURE_HEADER);
+    }
 }
 ```
 
@@ -149,6 +155,12 @@ What the parts do:
 - **`providerEventId`** returns the provider's id for the webhook. A source whose dedupe mode
   is `provider_id` stores a webhook with a known id only once. Leave the method out if the
   provider has no such id.
+- **`signatureHeaders`** names the headers that carry a signature. The API shows such a header
+  of an event by its name and leaves its value out, for the events of a source with this
+  verifier. Name every header with a signature in it, also one of an older scheme that
+  `verify` does not go by. A verifier without this method has its signatures shown.
+- **`checkConfig`** is not in the example, because Acme has no options. See
+  [Options](#options) for a verifier that has some.
 
 What you can use:
 
@@ -190,9 +202,26 @@ back, for example to put a header value into the signed text, call
 
 A verifier can have options, which a source keeps in its verifier config. `verify` gets them
 as the `config` parameter, a JSON object that may be empty or `null`. Name options in
-camelCase. When an option has a value that makes no sense, reject the request with a reason
-that starts with `The acme verifier is not configured correctly:`. `StripeVerifier` shows this
-with its `toleranceSeconds` option.
+camelCase.
+
+The Acme verifier has none, and needs nothing for that: a source with a verifier that does not
+override `checkConfig` is saved with empty options only.
+
+A verifier with options checks them in two places. `StripeVerifier` shows both with its
+`toleranceSeconds` option.
+
+- **`checkConfig`** runs when someone saves a source through the API, so that a mistake shows
+  at once and not as webhooks that are rejected later. Check every option in it:
+  - Start with `VerifierOptions.allowOnly(this, config, "toleranceSeconds")`, which names the
+    options that the verifier has. It refuses any other option, which is most often a
+    misspelled one.
+  - For an option with a value that cannot be used, throw
+    `VerifierOptions.cannotUse(this, "\"toleranceSeconds\" must be a whole number of at least 1")`.
+  - The message is shown to the person who saves the source. Say what is wrong in fixed text,
+    and never repeat a value in it.
+- **`verify`** still has to cope with options that are wrong, because a row can reach the
+  database in other ways. Reject the request then, with a reason that starts with
+  `The acme verifier is not configured correctly:`.
 
 ### The provider's id
 
@@ -327,6 +356,11 @@ class AcmeVerifierTests {
         assertThat(verifier.providerEventId(new WebhookRequest(List.of(), BODY))).isEmpty();
     }
 
+    @Test
+    void namesTheHeaderThatCarriesTheSignature() {
+        assertThat(verifierAt(TIMESTAMP).signatureHeaders(null)).containsExactly("Acme-Signature");
+    }
+
     private static VerificationResult verify(
             long now, byte[] body, byte[] secret, String signature) {
         return verifierAt(now).verify(request(body, signature), secret, null);
@@ -358,11 +392,17 @@ The tests of every verifier cover at least these cases:
 - If there is a timestamp: a request just inside the tolerance is accepted, and one just
   outside is rejected.
 - The provider's id is found, and a request without one has none.
+- The headers that carry a signature are named.
+- If there are options: `checkConfig` takes the options that can be used, and refuses the
+  others with a message that does not repeat a value. Add these cases to
+  `VerifierConfigCheckTests`, next to those of the other verifiers.
 
 Then extend two tests that already exist:
 
 - **`VerifierRegistryIntegrationTests`:** add the new name to the list. This shows that the
-  application picks the verifier up.
+  application picks the verifier up. The class also asks every verifier for the headers that
+  carry its signature, and fails for one that names none. A verifier that needs options to
+  name one gets some there (`OPTIONS`).
 - **`ProviderWebhookTests`** (in the `ingest` package): add cases that send the webhook to the
   real HTTP endpoint. Copy the GitHub cases: a signed request is stored as verified under the
   provider's id, the same request again is a duplicate, and a changed body gets `401`. The

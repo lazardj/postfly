@@ -34,13 +34,18 @@ container.
   `localhost:5432` and `POSTFLY_ENCRYPTION_KEY` in the environment (see the README).
 - `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container and a
   fixed test key.
+- `./mvnw test -Dtest=OpenApiCopyTests -Dpostfly.openapi.write=true`: write the copy of the
+  OpenAPI document that the web app's client is generated from, after a change of the API.
 
 Web, run at the repository root. The pnpm version is pinned in `package.json`.
 
 - `pnpm install`: install dependencies.
 - `pnpm dev`: start the web app on port 3000. It proxies `/api` to the backend on port 8080.
 - `pnpm format`: format with Prettier. `pnpm format:check` only checks.
-- `pnpm exec turbo run lint typecheck build`: what CI runs. Lint fails on warnings.
+- `pnpm exec turbo run lint typecheck test build`: what CI runs. Lint fails on warnings.
+- `pnpm --filter web test`: run the tests of the web app (Vitest).
+- `pnpm --filter web generate:api`: generate the types of the API client again, after the
+  copy of the OpenAPI document changed.
 
 Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 
@@ -70,7 +75,9 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - Use `java.time` and UTC everywhere. Store timestamps as `timestamptz`.
 - Public API names and JSON fields are `camelCase`. Database columns are `snake_case`.
 - Update the docs in the same pull request as the behavior change. Every setting is listed in
-  `docs/configuration.md`.
+  `docs/configuration.md`. A link between the guides names a heading as GitHub does
+  (`deliveries.md#sending-again`). `DocsLinksTests` follows every one, so reword a heading
+  together with the links to it.
 - When unsure about a provider's signature format, a library version or an API, check the
   current official documentation instead of guessing. Use the latest stable versions.
 - A new provider verifier follows `docs/adding-a-verifier.md`. Keep that guide accurate when
@@ -87,16 +94,224 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - Ids are UUIDv7: `@UuidGenerator(style = VERSION_7)` where Hibernate inserts the row, the
   column default `uuidv7()` where SQL does.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
-  repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the delivery queue
-  (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock) and the lock reads
-  (`FOR KEY SHARE`). Don't turn one into changes of an entity.
-- An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery` and
-  `DeliveryAttempt`. A delivery changes only through the statements in `DeliveryRepository`.
+  repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the page of the list of
+  events (it looks into the JSON of the headers and compares a pair of values), the delivery
+  queue (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the retries of
+  failed deliveries (`INSERT ... SELECT` with `ON CONFLICT DO NOTHING`), the lock reads
+  (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source, a destination or a connection is
+  changed), the lock for creating the first user (`LOCK TABLE`), the note that a session was
+  used (it must not fail when the session is gone), the count of failed sign-ins for an email
+  address (a sum over groups) and the two changes of an API key (written back as an entity,
+  the note of its use could undo its revocation). Don't turn one into changes of an entity.
+- An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
+  `DeliveryAttempt`, `Session`, `SignInAttempt` and `ApiKey`. A delivery changes only through
+  the statements in `DeliveryRepository`, a session only through those in `SessionRepository`,
+  an API key only through those in `ApiKeyRepository`.
 - A value inside an entity, such as JSON or an encrypted value, is replaced and never edited in
   place. Its converter says so with `@Immutable`, which spares Hibernate a copy of the value for
   every row it reads. `PersistenceMappingTests` checks this rule and the one before it.
 - A test that reads back what it stored clears the persistence context first
   (`entityManager.clear()`), so that it reads the database and not memory.
+
+### API
+
+- Everything under `/api/**` answers an error in one form:
+  `{"error": {"code", "message", "details"}}` (`ApiError`). A controller throws
+  `InvalidInputException` for a value that cannot be used and `ApiException` for anything else
+  that is the caller's to fix. `ApiErrorResolver` writes the answer. The words of any other
+  exception never go into a response.
+- A request that changes something needs the CSRF token: the value of the cookie `XSRF-TOKEN`,
+  sent back in the header `X-XSRF-TOKEN`. A test sends both, as the web app does. Don't use
+  Spring Security's `csrf()` test helper: it swaps the token store of the application that all
+  tests share for one that keeps tokens in a servlet session.
+- Nothing starts a servlet session (`HttpSession`). `SecurityConfig` has one set of rules for
+  each kind of URL: `/in/**`, `/api/**` and everything else.
+- A sign-in is a row in `sessions`. The browser has its token in the cookie `postfly_session`,
+  the row has only the SHA-256 of the token. `SessionAuthenticationFilter` signs a request in
+  by the cookie, for `/api/**` only. Nothing about a sign-in is kept in memory, so that it
+  counts at every instance and after a restart. A test that needs to be signed in signs in
+  over HTTP and sends the cookie back (`TestAdmin`).
+- A program is let in by an API key: `Authorization: Bearer pf_...`. The table `api_keys` has
+  only the SHA-256 of the key, and the key is shown once, when it is created.
+  `ApiKeyAuthenticationFilter` reads the header, for `/api/**` only and before the CSRF check.
+  A request with that header is answered by its key alone: its cookie counts for nothing, and
+  a wrong key is `401` whatever the request asks for. A request that a key let in needs no CSRF
+  token. Nothing about a key is kept in memory, so a revocation holds at every instance from
+  the next request on.
+- A controller gets who a request comes from with `@AuthenticationPrincipal`: `SignedIn` for a
+  user, `ApiKeyHolder` for a key. What takes a user and no key is named in `SecurityConfig`
+  (`FOR_USERS_ONLY`): the API keys themselves, because a key that could create keys would
+  outlive its own revocation.
+- Sign-ins that fail are counted in `sign_in_attempts`, for the address they come from and for
+  the email address they name (`SignInAttempts`). An attempt is written down before its
+  password is checked, outside any transaction, and counted after that. Don't turn this
+  around: counting first lets every request through that arrives at the same moment. Every
+  statement of `SignInAttemptRepository` has a transaction of its own, the reads too, so that a
+  sign-in holds one database connection at a time. Requests that each keep one connection and
+  wait for a second use up the pool and then wait for each other.
+- No request body of the API is larger than 1 MiB. `ApiBodyLimitFilter` answers `413` before
+  anything reads a larger one.
+- The parameters of a request to the API are those of its query string, as `ApiQueryFilter`
+  read them (`QueryString`) before anything asked for one. A query string that cannot be read,
+  such as `?q=%zz`, is `400`. Nothing asks the server for a parameter: it fails on what it
+  cannot read, with words that repeat the value, and it reads the body of a form as parameters.
+  A request that a test builds for `MockMvc` never shows that, so what is about the server goes
+  through the real one (`ApiQueryTests`, with `RawHttp`).
+- PostgreSQL keeps no text and no `jsonb` with a NUL character, and fails when it is given one
+  or asked for one. Where a text of a request is stored or searched for as it is, the character
+  is refused (`QueryParams.text`, the filter rules). A webhook is stored whatever it has, so a
+  dedupe key with the character is replaced by its hash (`DedupeKeys`).
+- A request that creates or changes something with settings, such as a source, has its body
+  read field by field (`JsonFields`), not into a record. A field that the URL does not take is
+  refused, so that a misspelled field is not answered as if it had worked. No value is turned
+  into another kind: `5` is not `"5"`. A change (`PATCH`) changes the fields that it names and
+  leaves the others. `null` takes away what a thing can be without, and is refused for the
+  rest. A URL that takes no fields, such as `/pause`, refuses a body that has some
+  (`JsonFields.takesNone`).
+- The few bodies that are read into a record (the setup, a sign-in, a new API key) get no
+  number and no `true` in the place of a text either (`JsonConfig`). Such a body is answered
+  as one that cannot be read (`invalid_body`). A field that the record does not have is
+  refused too, and answered as `JsonFields` answers it, by its name (`ApiErrorResolver`). Such
+  a record says so in the document with `@Schema(additionalProperties = FALSE)`, which makes
+  `RequestSchemaTests` try it.
+- A change reads its row under a lock first (`lockById` of `SourceRepository`, of
+  `DestinationRepository` and of `ConnectionRepository`), in one transaction with the write.
+  Two changes at the same moment then happen one after the other, and the second one is
+  checked against what the first one left.
+- A setting that is a JSON object or a list, such as the retry policy or the filter rules of a
+  connection, is replaced as a whole. What the new one leaves out gets its default, not what
+  was there before. The headers of a destination are the one exception, see below.
+- A connection keeps its source and its destination. A change that names another one is
+  refused and told to create another connection.
+- A list is narrowed by query parameters that are named for what they narrow it by
+  (`/api/connections?source=<id>`). A list that takes parameters reads them with `QueryParams`:
+  a parameter that the URL does not take is refused, so that a misspelled one is not answered
+  with a list that looks narrowed. So is one that is there twice, and a value that cannot be
+  one. A value that fits nothing gives an empty list.
+- No URL of the API takes a query parameter that its handler does not declare for the document
+  (`@Parameter(in = QUERY)` on the method). `ApiParametersInterceptor` refuses any other one
+  before the handler runs, so that nothing is done for a request whose parameter was passed
+  over: a replay with `connectionIds` in the query string went through every connection. A
+  handler that takes none needs no check of its own. `ApiParametersTests` asks every operation
+  of the document, so a new one needs no test of its own for this either.
+- A list that grows without end, such as the events, is answered a page at a time:
+  `{"items", "nextCursor"}`, with `limit` and `cursor` as parameters. A cursor is a place in
+  the order of the list and not a number of rows to skip (`EventCursor`: the time and the id of
+  the last event of the page before). Events that arrive or go while someone pages then
+  neither repeat nor hide another one.
+- A list of events reads no headers and no bodies (`EventSummary`), and one event is shown
+  without its body. The body has a URL of its own (`/api/events/{id}/body`). It is answered
+  byte for byte, as a file to save (`application/octet-stream`, `Content-Disposition:
+  attachment`, a `Content-Security-Policy` that lets nothing run) and never as what its sender
+  said it is: a body is whatever anyone sent to a source, and it is answered from the address
+  that the admin is signed in at. Nothing of the request gets into the name of the file.
+- The API shows a header with its value unless the header is one of `RedactedHeaders`
+  (`POSTFLY_REDACTED_HEADERS`): the headers of an event, and those of the answer that a
+  destination gave. Go through `RedactedHeaders.shown` wherever an answer has headers of
+  either kind. This keeps values off the screen. It is not a wall against the admin.
+- The header in which a source checks its signature is on no list: an `hmac` source names it
+  in its options. A verifier says which headers these are (`signatureHeaders`), and the
+  headers of an event are shown without them (`SourceService.signatureHeadersOf`, the
+  `shown` that takes them), by what the source is like now. A list that was set to nothing
+  still shows every value.
+- `events` does not depend on `delivery`. What the API shows of the deliveries of an event
+  comes through `EventDeliveries`, which `delivery` implements (`DeliveryHistory`).
+- A request that only reads asks the database one question after the other, with no
+  transaction around them, so that it holds one database connection at a time. What it shows
+  can be a moment apart. An event that is deleted between two questions is left out.
+- The stats (`/api/stats`) are counted when they are asked for and never kept, so that they
+  are right at every instance. Each number reads the deliveries that are in one or two states,
+  through the partial index of those states (`deliveries_due`, `deliveries_inflight`,
+  `deliveries_failed`), and costs by what waits or failed. A number that takes reading every
+  delivery, such as how many succeeded, does not go there: the web UI asks again and again.
+  What counts as failed is what a bulk retry retries, a failed delivery that nothing repeats
+  (`countFailedByDestination` and `retryFailed` of `DeliveryRepository` go by one condition).
+- Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
+  delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
+  in `replay_of`. The deliveries and the attempts that there were stay as they are.
+- A replay routes the event again, by what the connections are like now: the enabled ones,
+  held against their filter rules by `ConnectionFilter`, which is also what an arriving event
+  goes by. A retry repeats a delivery that was routed, so neither the filter rules nor
+  `enabled` count for it.
+- A failed delivery is retried once: while no delivery repeats it. The unique index
+  `deliveries_retry_of` holds that against two requests at the same moment, and it is what
+  makes a bulk retry safe to ask for twice. A retry goes through `DeliveryRepository.retry`
+  or `retryFailed` and nothing else.
+- What stores deliveries for an event that arrived earlier first keeps what they belong to
+  from being deleted, in the order in which a deletion takes it: the source
+  (`lockAgainstDeletion`), then the event, then the connections. Deleting a source takes its
+  events and its connections with it. A transaction that held one of those and waited for
+  another would wait for a deletion that waits for it.
+- A message for the caller is one or more whole sentences, with a full stop. It repeats a
+  name that the request made up, such as that of an unknown field, only if the name is plain
+  (`JsonFields.plainName`).
+- No answer has a secret, but the one answer to the request that made it. Every other answer
+  says whether there is one (`secretSet`) and shows its last characters (`secretHint`). What
+  holds a secret on its way out hides it in `toString`. The log names a source or a
+  destination by its id, never by its slug or its URL: a slug is the address that the webhooks
+  of a source are sent to, and a URL can have a token in it.
+- `SecretSweepTests` fills an instance with a secret of every kind, through the API, and looks
+  for each one in every answer, in the log, in what the database keeps and in what the
+  destinations are sent. It fails until a new operation is asked there. A new kind of secret is
+  noted there, with the places that may have it.
+- The headers of a destination are secrets as a whole. An answer has their names
+  (`headerNames`) and no part of a value. Because nobody can read them back, a change sets or
+  removes them one by one (`DestinationHeaders.with`) and never replaces the set.
+- A destination is saved with what the sender can send. `DestinationService` asks
+  `DestinationSender` about a URL and about headers, and `DeliverySender` implements it, so
+  that both go by one set of rules and `destinations` does not depend on `delivery`. A test
+  request (`/test`) goes through the same sender and the same guard as a delivery. The guard
+  is not asked when a destination is saved: what it decides depends on the addresses that a
+  host has when a request is sent.
+- What a reverse proxy says in `X-Forwarded-For` and `X-Forwarded-Proto` is read by
+  `ForwardedRequestFilter`, for `/api/**` only and only from the proxies in
+  `POSTFLY_TRUSTED_PROXIES`. Code asks the request (`getRemoteAddr()`, `isSecure()`) and never
+  reads these headers itself. The server's own handling of them stays off
+  (`server.forward-headers-strategy: none`): it rewrites the headers of every request, and a
+  webhook is stored with the headers that it came with.
+
+### OpenAPI
+
+- The API describes itself at `/api/openapi.json` (springdoc, and as YAML at
+  `/api/openapi.json.yaml`), to whoever is signed in or has a key, like the rest of `/api/**`.
+  Nothing else of springdoc is served: no Swagger UI, nothing under `/v3`.
+- What an answer looks like is read from the record that the handler returns. Every field of
+  an answer is always there (`DocumentRules` says so for all of them), and one that can be
+  `null` says so with `@Nullable` (JSpecify). A field whose value has no class of its own, such
+  as the filter rules, points at a declared schema with `@Schema(ref = ...)`.
+- What a request takes is declared, because no class stands for a body that is read field by
+  field. A feature declares its schemas in an `ApiSchemas` bean (`SourceSchemas`), builds them
+  with `ApiSchema`, and the handler names one with swagger's `@RequestBody` on the method. Not
+  with `@Schema` on the parameter: that rewrites the schema of every `JsonNode`. A body that
+  takes no fields is hidden (`@Parameter(hidden = true)`). A query parameter is declared with
+  `@Parameter` on the handler, which is also what makes the URL take it.
+- The id of an operation is the name of its handler, so every handler has a name of its own
+  (`listSources`, not `list`). The web app's client calls them by these names.
+- Who an operation lets in is written by `ApiAccessDocument`, from the rules of
+  `SecurityConfig`. `ApiAccessDocumentTests` asks every operation of the document in every way
+  that there is, also with a key and a session that count no longer, so a new operation needs
+  no test of its own for who gets in.
+- The errors are described once, as the `default` answer of every operation (`ApiError`), and
+  the document has no texts that explain: the guides in `docs/` do that.
+- `docs/api.md` is the guide to the API: how to get in, the rules of every request, the table
+  of errors, and the fields with what they are by themselves. `ApiGuideTests` holds its
+  requests, its fields, its numbers and its examples to the API, and `VerifierGuideTests` what
+  it says about the verifiers. An error that any test gets and the table of errors does not
+  list fails that test (`DocumentCheckConfiguration`), so a new error code goes into the table,
+  and a new operation or field into its section.
+- The document is held to the API by tests, not by review. Every request that an integration
+  test sends is checked against it (`DocumentCheckConfiguration`, a part of
+  `@IntegrationTest`): an answer that the document does not describe fails the test that got
+  it. `RequestSchemaTests` sends what the schema of each body takes and refuses, field by
+  field, so an operation with a body is added to its table. The `*SchemasTests` of a feature
+  keep the fields of its schemas the same as those that its service reads. `SchemaCheck` knows
+  the keywords that the document uses and fails on any other, so teach it a new one.
+- `apps/web/lib/api/openapi.json` is a copy of the document, in the repository so that the web
+  app builds without a running backend. `OpenApiCopyTests` fails while it is stale and writes
+  it again (see the commands). Never edit it by hand.
+- The types of the web app's API client (`apps/web/lib/api/schema.d.ts`) are generated from
+  that copy. CI generates them again and fails when the result is not what is committed. So a
+  change of the API is three steps: the code, the copy, the types.
 
 ### Web
 
@@ -110,6 +325,18 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   (`/events/view?id=...`) where a dynamic segment would otherwise go.
 - Declare every environment variable the web app reads in `turbo.json`. Turborepo does not pass
   undeclared variables to tasks.
+- The web app talks to the API through the client in `apps/web/lib/api/client.ts` (`api`) and
+  nothing else: no `fetch` of `/api/...` by hand. The client has the types of the OpenAPI
+  document, and it sends the CSRF token back with every request that changes something. It
+  reads the token from the cookie when the request is sent and never keeps it, because a
+  sign-in and a sign-out replace the token.
+- `schema.d.ts` is generated. Never edit it, and take a type of the API from it
+  (`components["schemas"]["SourceView"]`) instead of writing the type again.
+- The types do not catch a field that a request body does not have, such as a misspelled one.
+  The API refuses it and names it, so show the error of the API to the user.
+- A test of the web app is a `*.test.ts` file next to what it tests, run by Vitest. A test
+  sends nothing: it gives the client a `fetch` of its own (`createApi`). What must not compile
+  is marked `@ts-expect-error` in a test, and `typecheck` fails when it compiles.
 
 ### Brand
 
@@ -128,8 +355,8 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - Spotless enforces it for Java in `backend/` (google-java-format, AOSP style: 4-space indent).
   `./mvnw verify` fails on unformatted code; `./mvnw spotless:apply` fixes it.
 - Exceptions: lines that cannot be broken (URLs, long Tailwind class strings, Markdown table
-  rows) and generated or tool-managed content (lockfiles, generated API clients, the Next.js
-  block in `apps/web/AGENTS.md`).
+  rows) and generated or tool-managed content (lockfiles, the copy of the OpenAPI document
+  and the client generated from it, the Next.js block in `apps/web/AGENTS.md`).
 
 ## Out of scope for v0.1
 

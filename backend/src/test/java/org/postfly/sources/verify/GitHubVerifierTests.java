@@ -261,6 +261,18 @@ class GitHubVerifierTests {
         return verifier.verify(request, secret, null);
     }
 
+    /**
+     * Both: GitHub still sends the older header, signed with the same secret, although this
+     * verifier does not go by it.
+     */
+    @Test
+    void namesBothHeadersOfGitHubAsThoseThatCarryASignature() {
+        assertThat(verifier.signatureHeaders(JsonMapper.shared().readTree("{}")))
+                .containsExactlyInAnyOrder("X-Hub-Signature-256", "X-Hub-Signature");
+        assertThat(verifier.signatureHeaders(null))
+                .containsExactlyInAnyOrder("X-Hub-Signature-256", "X-Hub-Signature");
+    }
+
     private static WebhookRequest pingDelivery() {
         return new WebhookRequest(pingHeaders(), PING_BODY);
     }
