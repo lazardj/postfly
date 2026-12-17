@@ -18,7 +18,7 @@ PostgreSQL: no Redis, no Kafka, no other services.
 
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
 > webhooks, and everything is set up and inspected through [its API](docs/api.md). The web UI
-> is being built: for now Postfly serves a placeholder page in its place.
+> is being built: its frame is there, and its pages are still empty.
 
 ## What it does
 
@@ -123,6 +123,17 @@ pnpm exec turbo run lint typecheck test build
 
 The backend tests start PostgreSQL in a container, so Docker must be running. The project's
 conventions are in [AGENTS.md](AGENTS.md).
+
+CI also drives a browser through the web app, as the backend serves it:
+
+```sh
+pnpm --filter web exec playwright install chromium
+pnpm --filter web e2e
+```
+
+The first command downloads the browser, once. The second one builds the web app, starts the
+backend on port 18080 with a PostgreSQL container of its own, and runs the tests in
+`apps/web/e2e/`. It needs JDK 25 and Docker, and throws its data away when it is done.
 
 ### After a change of the API
 

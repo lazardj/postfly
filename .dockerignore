@@ -9,6 +9,10 @@
 # A local copy of the web export; the image gets a fresh one from the web build stage.
 backend/src/main/resources/static
 
+# What a run of the end-to-end tests leaves: traces, and the report.
+apps/web/e2e/.results
+apps/web/e2e/.report
+
 # Local settings for Docker Compose. They can have passwords and the encryption key.
 deploy/.env
 

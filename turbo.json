@@ -17,7 +17,7 @@
       "dependsOn": ["^typecheck", "build"]
     },
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/brand/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/brand/**", "$TURBO_ROOT$/README.md"]
     },
     "dev": {
       "cache": false,

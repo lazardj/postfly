@@ -47,6 +47,9 @@ Web, run at the repository root. The pnpm version is pinned in `package.json`.
 - `pnpm --filter web test`: run the tests of the web app (Vitest).
 - `pnpm --filter web generate:api`: generate the types of the API client again, after the
   copy of the OpenAPI document changed.
+- `pnpm --filter web e2e`: build the export, start a throwaway Postfly with it on port 18080
+  and run the end-to-end tests (Playwright). It needs JDK 25 and Docker, as the backend tests
+  do, and once the browser: `pnpm --filter web exec playwright install chromium`.
 
 Whole stack, built from the checkout:
 `docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build`.
@@ -373,10 +376,42 @@ Whole stack, built from the checkout:
 - `schema.d.ts` is generated. Never edit it, and take a type of the API from it
   (`components["schemas"]["SourceView"]`) instead of writing the type again.
 - The types do not catch a field that a request body does not have, such as a misspelled one.
-  The API refuses it and names it, so show the error of the API to the user.
-- A test of the web app is a `*.test.ts` file next to what it tests, run by Vitest. A test
-  sends nothing: it gives the client a `fetch` of its own (`createApi`). What must not compile
-  is marked `@ts-expect-error` in a test, and `typecheck` fails when it compiles.
+  The API refuses it and names it, so show the error of the API to the user: `messageOf` has
+  its words, or says that Postfly could not be reached. The words of any other error are
+  never shown.
+- A component asks the API through `$api` (`lib/api/query.ts`): `$api.useQuery` for what it
+  shows and `$api.useMutation` for what it changes, on top of the client. No `useEffect` that
+  fetches. A request that the API refused is not sent again, one that got no answer is, twice.
+- The pages for the signed-in admin are in `app/(app)/`, inside `AppShell`: the sidebar (the
+  shadcn block `sidebar-07`), a header with the breadcrumbs, and the page. It asks who is
+  signed in (`useSession`), shows gray bars and no page until it knows, and sends a visitor
+  away by `redirectFor`: to `/setup` while the instance has no admin, to `/login?next=...`
+  if nobody is signed in. This is for the visitor and protects nothing: the pages are files,
+  and `/api/**` lets nobody in.
+- When any request is answered with `unauthenticated`, the question who is signed in is asked
+  again (`createQueryClient`), so a sign-in that ran out leads to the sign-in page from
+  wherever it is noticed. A page needs no handling of its own for that.
+- A page of the sidebar is an item in `lib/navigation.ts`. Which item is marked, the
+  breadcrumbs and the title in the sidebar come from there. `navigation.test.ts` looks for
+  the file of every page.
+- Nothing reads a cookie when the pages are built. What depends on one, such as whether the
+  sidebar is open, is read in the browser as an outside store (`useSidebarOpen`), so that the
+  page as it was built and the page in the browser do not disagree.
+- `use-mobile.ts` in `packages/ui` is not as the CLI generated it: it reads the media query
+  as an outside store, because the lint rules refuse an effect that sets state. Keep that
+  when the CLI offers to overwrite the file.
+- Logic is a function in `lib/` with a test, a `*.test.ts` file next to it, run by Vitest. A
+  test sends nothing: it gives the client a `fetch` of its own (`createApi`). What must not
+  compile is marked `@ts-expect-error` in a test, and `typecheck` fails when it compiles.
+- What takes a browser is a test in `apps/web/e2e/`, run by Playwright against the export as
+  the backend serves it. All tests share one Postfly with one admin and run one after the
+  other, so a test leaves what it finds: it creates what it needs and counts from what was
+  there. A test signs in through the API (`signIn`), each for itself, unless it is about the
+  sign-in page. It finds what it looks at as a user would, by role and name, and the parts of
+  the frame through `shell()`.
+- `block-leftovers.test.ts` looks for the sample data of the shadcn blocks, and
+  `static-export.test.ts` for what needs a server of Next.js. CI fails on a warning of the
+  build of the export.
 
 ### Brand
 

@@ -27,3 +27,16 @@ export function Logo({ className }: { className?: string }) {
     </>
   )
 }
+
+/** The bird without the wordmark, 32px by default. One file is for both themes. */
+export function Mark({ className }: { className?: string }) {
+  return (
+    <img
+      src="/brand/postfly-mark.svg"
+      alt="Postfly"
+      width={112}
+      height={112}
+      className={cn("size-8", className)}
+    />
+  )
+}

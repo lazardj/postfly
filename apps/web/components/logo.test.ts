@@ -147,11 +147,30 @@ describe("the web app", () => {
     expect(shown.map((image) => image[1])).toEqual([
       "postfly-logo-light.svg",
       "postfly-logo-dark.svg",
+      "postfly-mark.svg",
     ])
     expect(filesOf(SERVED)).toEqual(expect.arrayContaining(shown.map((image) => image[1])))
     // Each is hidden where the other one is shown.
     expect(shown[0]?.[0]).toContain("dark:hidden")
     expect(shown[1]?.[0]).toMatch(/"hidden [^"]*dark:block/)
+  })
+
+  test("shows one mark, whatever the theme", () => {
+    const component = text(WEB, "components/logo.tsx")
+    const mark = /<img\s+src="\/brand\/postfly-mark\.svg"[^>]*>/.exec(component)?.[0]
+
+    expect(mark).toBeDefined()
+    expect(mark).not.toContain("dark:")
+  })
+
+  test("names every picture of the logo for who cannot see it", () => {
+    const component = text(WEB, "components/logo.tsx")
+    const shown = [...component.matchAll(/<img\s[^>]*>/g)].map((image) => image[0])
+
+    expect(shown).toHaveLength(3)
+    for (const image of shown) {
+      expect(image).toContain('alt="Postfly"')
+    }
   })
 })
 
