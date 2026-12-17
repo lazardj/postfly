@@ -207,6 +207,11 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   (`POSTFLY_REDACTED_HEADERS`): the headers of an event, and those of the answer that a
   destination gave. Go through `RedactedHeaders.shown` wherever an answer has headers of
   either kind. This keeps values off the screen. It is not a wall against the admin.
+- The header in which a source checks its signature is on no list: an `hmac` source names it
+  in its options. A verifier says which headers these are (`signatureHeaders`), and the
+  headers of an event are shown without them (`SourceService.signatureHeadersOf`, the
+  `shown` that takes them), by what the source is like now. A list that was set to nothing
+  still shows every value.
 - `events` does not depend on `delivery`. What the API shows of the deliveries of an event
   comes through `EventDeliveries`, which `delivery` implements (`DeliveryHistory`).
 - A request that only reads asks the database one question after the other, with no

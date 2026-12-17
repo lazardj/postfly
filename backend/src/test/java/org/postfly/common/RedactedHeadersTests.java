@@ -163,6 +163,99 @@ class RedactedHeadersTests {
                         new HeaderView("Cookie", "a=1", false));
     }
 
+    // The headers of an event, whose source checks a signature
+
+    @Test
+    void headerThatCarriesTheSignatureOfTheSourceIsShownWithoutItsValueAlthoughItIsNotNamed() {
+        RedactedHeaders redacted = RedactedHeaders.parse("Authorization");
+
+        List<HeaderView> shown =
+                redacted.shown(
+                        List.of(
+                                new Header("Content-Type", "application/json"),
+                                new Header("x-shop-signature", "c2lnbmF0dXJl"),
+                                new Header("Authorization", "Bearer tok_s3cret"),
+                                new Header("X-Shop-Signature", "b3RoZXI="),
+                                new Header("X-Shop-Signature-Info", "v1")),
+                        List.of("X-Shop-Signature"));
+
+        assertThat(shown)
+                .containsExactly(
+                        new HeaderView("Content-Type", "application/json", false),
+                        new HeaderView("x-shop-signature", null, true),
+                        new HeaderView("Authorization", null, true),
+                        new HeaderView("X-Shop-Signature", null, true),
+                        new HeaderView("X-Shop-Signature-Info", "v1", false));
+    }
+
+    @Test
+    void severalHeadersCanCarryASignatureAndTheirCaseMakesNoDifference() {
+        List<HeaderView> shown =
+                RedactedHeaders.parse("Cookie")
+                        .shown(
+                                List.of(
+                                        new Header("X-Hub-Signature", "sha1=abc"),
+                                        new Header("X-Hub-Signature-256", "sha256=abc"),
+                                        new Header("X-GitHub-Event", "ping")),
+                                List.of("x-hub-signature-256", "X-HUB-SIGNATURE"));
+
+        assertThat(shown)
+                .containsExactly(
+                        new HeaderView("X-Hub-Signature", null, true),
+                        new HeaderView("X-Hub-Signature-256", null, true),
+                        new HeaderView("X-GitHub-Event", "ping", false));
+    }
+
+    @Test
+    void sourceThatChecksNoSignatureHasItsHeadersShownByTheListAlone() {
+        RedactedHeaders redacted = RedactedHeaders.parse("Authorization");
+        List<Header> headers =
+                List.of(
+                        new Header("Authorization", "Bearer tok_s3cret"),
+                        new Header("X-Shop-Signature", "c2lnbmF0dXJl"));
+
+        assertThat(redacted.shown(headers, List.of())).isEqualTo(redacted.shown(headers));
+        assertThat(redacted.shown(headers, List.of()).get(1).value()).isEqualTo("c2lnbmF0dXJl");
+    }
+
+    /** Whoever set the list to nothing asked for every value, and gets this one too. */
+    @Test
+    void withNoNameSetTheSignatureIsShownToo() {
+        List<HeaderView> shown =
+                RedactedHeaders.parse("")
+                        .shown(
+                                List.of(
+                                        new Header("Authorization", "Bearer tok_s3cret"),
+                                        new Header("X-Shop-Signature", "c2lnbmF0dXJl")),
+                                List.of("X-Shop-Signature"));
+
+        assertThat(shown)
+                .containsExactly(
+                        new HeaderView("Authorization", "Bearer tok_s3cret", false),
+                        new HeaderView("X-Shop-Signature", "c2lnbmF0dXJl", false));
+    }
+
+    /** The header of one source is not left out for the events of the next one. */
+    @Test
+    void whatOneSourceChecksDoesNotJoinTheList() {
+        RedactedHeaders redacted = RedactedHeaders.parse("Authorization");
+        List<Header> headers = List.of(new Header("X-Shop-Signature", "c2lnbmF0dXJl"));
+
+        redacted.shown(headers, List.of("X-Shop-Signature"));
+
+        assertThat(redacted.names()).containsExactly("authorization");
+        assertThat(redacted.has("X-Shop-Signature")).isFalse();
+        assertThat(redacted.shown(headers).get(0).value()).isEqualTo("c2lnbmF0dXJl");
+    }
+
+    @Test
+    void missingHeadersOfAnEventAreShownAsMissing() {
+        RedactedHeaders redacted = RedactedHeaders.parse("Authorization");
+
+        assertThat(redacted.shown(null, List.of("X-Shop-Signature"))).isNull();
+        assertThat(redacted.shown(List.of(), List.of("X-Shop-Signature"))).isEmpty();
+    }
+
     @Test
     void noHeadersAreShownAsNoHeadersAndMissingOnesAsMissing() {
         RedactedHeaders redacted = RedactedHeaders.parse("Authorization");

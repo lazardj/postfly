@@ -93,6 +93,17 @@ class HmacVerifier implements SignatureVerifier {
                 "The signature in the " + options.header() + " header does not match");
     }
 
+    /** The header that the source's options name. */
+    @Override
+    public List<String> signatureHeaders(JsonNode config) {
+        try {
+            return List.of(Options.from(config).header());
+        } catch (IllegalArgumentException e) {
+            // Options that cannot be read name no header, and no webhook is verified by them.
+            return List.of();
+        }
+    }
+
     private enum Encoding {
         HEX,
         BASE64

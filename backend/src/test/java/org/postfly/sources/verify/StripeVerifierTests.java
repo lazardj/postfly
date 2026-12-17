@@ -374,6 +374,17 @@ class StripeVerifierTests {
         assertThat(verifierAt(TIMESTAMP).providerEventId(request(utf8(body), HEADER))).isEmpty();
     }
 
+    @Test
+    void namesTheHeaderOfStripeAsTheOneThatCarriesTheSignature() {
+        StripeVerifier verifier = verifierAt(TIMESTAMP);
+
+        assertThat(verifier.signatureHeaders(json.readTree("{}")))
+                .containsExactly("Stripe-Signature");
+        assertThat(verifier.signatureHeaders(json.readTree("{\"toleranceSeconds\": 60}")))
+                .containsExactly("Stripe-Signature");
+        assertThat(verifier.signatureHeaders(null)).containsExactly("Stripe-Signature");
+    }
+
     /** The fixture must stay as it is. This fails with a clear message if an editor changed it. */
     @Test
     void fixtureIsUnchanged() {

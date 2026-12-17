@@ -1,5 +1,6 @@
 package org.postfly.sources.verify;
 
+import java.util.List;
 import java.util.Optional;
 import tools.jackson.databind.JsonNode;
 
@@ -46,5 +47,20 @@ public interface SignatureVerifier {
      */
     default Optional<String> providerEventId(WebhookRequest request) {
         return Optional.empty();
+    }
+
+    /**
+     * The headers that carry the signature of a webhook for a source with these options. The API
+     * shows such a header of an event by its name and leaves its value out: with the body, a
+     * signature is what it takes to send the webhook again.
+     *
+     * <p>Name every header that carries a signature, also one that {@link #verify} does not go by.
+     * Without this method a verifier names none, as one that checks nothing.
+     *
+     * @param config the source's verifier options, a JSON object that may be empty
+     * @return the names, in any case. None if the options name no header.
+     */
+    default List<String> signatureHeaders(JsonNode config) {
+        return List.of();
     }
 }

@@ -236,6 +236,55 @@ class HmacVerifierTests {
         assertThat(verifier.providerEventId(request)).isEmpty();
     }
 
+    // The header that carries the signature
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "{\"header\": \"X-Signature\"} | X-Signature",
+                "{\"header\": \"X-Shop-Hmac-Sha256\", \"encoding\": \"base64\"} |"
+                        + " X-Shop-Hmac-Sha256",
+                "{\"header\": \"x-signature\", \"prefix\": \"sha256=\"} | x-signature",
+                "{\"header\": \" X-Signature \"} | X-Signature",
+            })
+    void namesTheHeaderOfItsOptionsAsTheOneThatCarriesTheSignature(String config, String header) {
+        assertThat(verifier.signatureHeaders(config(config))).containsExactly(header);
+    }
+
+    /** The header that it names is the one that it verifies by. */
+    @Test
+    void verifiesByTheHeaderThatItNames() {
+        JsonNode config = config("{\"header\": \"X-Shop-Signature\"}");
+        String named = verifier.signatureHeaders(config).get(0);
+
+        WebhookRequest request = new WebhookRequest(List.of(new Header(named, SHA256)), BODY);
+
+        assertThat(verifier.verify(request, SECRET, config).isVerified()).isTrue();
+    }
+
+    /** Options that cannot be read name no header. No webhook is verified by them either. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "null",
+                "{\"header\": \"\"}",
+                "{\"header\": \"  \"}",
+                "{\"header\": 5}",
+                "{\"header\": null}",
+                "{\"header\": \"X-Signature\", \"algorithm\": \"md5\"}",
+                "{\"header\": \"X-Signature\", \"encoding\": 1}",
+            })
+    void namesNoHeaderWhenTheOptionsAreWrong(String config) {
+        assertThat(verifier.signatureHeaders(config(config))).isEmpty();
+    }
+
+    @Test
+    void namesNoHeaderWithoutOptions() {
+        assertThat(verifier.signatureHeaders(null)).isEmpty();
+    }
+
     private VerificationResult verify(String config, String signature) {
         return verify(config, "X-Signature", signature);
     }

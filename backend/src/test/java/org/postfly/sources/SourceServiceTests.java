@@ -94,6 +94,58 @@ class SourceServiceTests {
         data.deleteEverything();
     }
 
+    // The headers that carry the signature which a source checks
+
+    @Test
+    void signatureHeadersOfASourceAreThoseOfItsVerifierWithItsOptions() {
+        Source shop = sourceWith("shop", "hmac", "{\"header\": \"X-Shop-Signature\"}");
+        Source code = sourceWith("code", "github", "{}");
+        Source payments = sourceWith("payments", "stripe", "{\"toleranceSeconds\": 60}");
+        Source open = sourceWith("open", "none", "{}");
+
+        assertThat(service.signatureHeadersOf(shop.getId())).containsExactly("X-Shop-Signature");
+        assertThat(service.signatureHeadersOf(code.getId()))
+                .containsExactlyInAnyOrder("X-Hub-Signature-256", "X-Hub-Signature");
+        assertThat(service.signatureHeadersOf(payments.getId()))
+                .containsExactly("Stripe-Signature");
+        assertThat(service.signatureHeadersOf(open.getId())).isEmpty();
+    }
+
+    @Test
+    void signatureHeadersGoByTheOptionsOfTheSourceAsTheyAreNow() {
+        Source shop = sourceWith("shop", "hmac", "{\"header\": \"X-Old-Signature\"}");
+        assertThat(service.signatureHeadersOf(shop.getId())).containsExactly("X-Old-Signature");
+
+        jdbc.sql("UPDATE sources SET verifier_config = ?::jsonb WHERE id = ?")
+                .params("{\"header\": \"X-New-Signature\"}", shop.getId())
+                .update();
+
+        assertThat(service.signatureHeadersOf(shop.getId())).containsExactly("X-New-Signature");
+    }
+
+    /** None of these is a reason for an event not to be shown. */
+    @Test
+    void sourceThatIsGoneOrCannotVerifyHasNoSignatureHeaders() {
+        Source withoutAHeader = sourceWith("broken", "hmac", "{}");
+        Source ofAVerifierThatIsNotThere = sourceWith("acme", "acme", "{}");
+
+        assertThat(service.signatureHeadersOf(UUID.randomUUID())).isEmpty();
+        assertThat(service.signatureHeadersOf(withoutAHeader.getId())).isEmpty();
+        assertThat(service.signatureHeadersOf(ofAVerifierThatIsNotThere.getId())).isEmpty();
+    }
+
+    private Source sourceWith(String slug, String verifier, String options) {
+        return data.source(
+                slug,
+                "Source " + slug,
+                verifier,
+                data.json(options),
+                null,
+                DedupeMode.NONE,
+                null,
+                true);
+    }
+
     // A random slug that another source has
 
     @Test

@@ -68,6 +68,10 @@ class SecretSweepTests {
     private static final String NEXT_SOURCE_SECRET = "sweep-next-source-secret-Wm2kS8xB4tYe";
     private static final String REFUSED_SOURCE_SECRET = "sweep-refused-source-secret-Zc5jR7nU1oIg";
     private static final String FORGERS_SECRET = "sweep-forgers-secret-Bn8vC4xZ1lKj";
+    private static final String OWN_HEADER_SOURCE_SECRET = "sweep-own-header-secret-Ub4nM7cX2zLq";
+
+    /** A name that no list of headers has. The source says that its signature is in it. */
+    private static final String OWN_SIGNATURE_HEADER = "X-Sweep-Signature";
 
     private static final String URL_TOKEN_A = "sweep-url-token-a-Hg6fD3sA9pOi";
     private static final String TOKEN_A = "sweep-token-a-Qa1wS2eD3rF4";
@@ -113,6 +117,9 @@ class SecretSweepTests {
     private String slug;
     private String sourceId;
     private String otherSourceId;
+    private String ownHeaderSourceId;
+    private String ownHeaderSlug;
+    private String ownHeaderEventId;
     private String destinationA;
     private String destinationB;
     private String connectionToA;
@@ -282,9 +289,19 @@ class SecretSweepTests {
                 admin(mvc.post().uri("/api/sources/" + otherSourceId + "/rotate-secret"));
         secret("the secret that Postfly made for a source", rotated.json().get("secret").asString())
                 .shownBy(rotated, Part.BODY);
+        // One that checks its signature in a header of a name that only its options have.
+        secret(
+                "the secret of the source with a signature header of its own",
+                OWN_HEADER_SOURCE_SECRET);
+        Exchange own =
+                admin(json(mvc.post().uri("/api/sources"), ownHeader(OWN_HEADER_SOURCE_SECRET)));
+        ownHeaderSourceId = idOf(own);
+        ownHeaderSlug = own.json().get("slug").asString();
+        secret("the slug of that source", ownHeaderSlug).forTheAdmin().stored();
         admin(mvc.get().uri("/api/sources"));
         admin(mvc.get().uri("/api/sources/" + sourceId));
         admin(mvc.get().uri("/api/sources/" + otherSourceId));
+        admin(mvc.get().uri("/api/sources/" + ownHeaderSourceId));
 
         // Destinations: A has its token and its signing secret replaced, B keeps what it got.
         secret("the token in the URL of destination A", URL_TOKEN_A)
@@ -361,6 +378,19 @@ class SecretSweepTests {
         refused(401, ask(webhook(webhook, forged)));
         eventId = ask(webhook(webhook, signature)).json().get("id").asString();
 
+        // One for the source with a header of its own. It goes to no destination.
+        String ownSignature = ApiAnswers.hmacSha256(OWN_HEADER_SOURCE_SECRET, webhook);
+        secret("the signature of a webhook in the header that its source names", ownSignature)
+                .stored();
+        Exchange ownEvent =
+                ask(
+                        mvc.post()
+                                .uri("/in/" + ownHeaderSlug)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(webhook)
+                                .header(OWN_SIGNATURE_HEADER, ownSignature));
+        ownHeaderEventId = ownEvent.json().get("id").asString();
+
         // Both deliveries fail. One is retried by itself, the other with all that failed.
         stub.answer(answered(500), answered(500));
         deliverWhatIsDue();
@@ -383,8 +413,11 @@ class SecretSweepTests {
         admin(mvc.get().uri("/api/events"));
         admin(mvc.get().uri("/api/events?source=" + sourceId + "&state=SUCCEEDED&limit=1"));
         admin(mvc.get().uri("/api/events?q={q}", "Bearer " + SENDER_TOKEN));
+        admin(mvc.get().uri("/api/events?q={q}", ownSignature));
         admin(mvc.get().uri("/api/stats"));
         answerText.shownBy(withKey(mvc.get().uri("/api/events/" + eventId), key), Part.BODY);
+        admin(mvc.get().uri("/api/events/" + ownHeaderEventId));
+        withKey(mvc.get().uri("/api/events/" + ownHeaderEventId), key);
         checkThatTheRestWasTaken();
     }
 
@@ -393,6 +426,7 @@ class SecretSweepTests {
         admin(mvc.delete().uri("/api/connections/" + connectionToA));
         admin(mvc.delete().uri("/api/destinations/" + destinationA));
         admin(mvc.delete().uri("/api/sources/" + otherSourceId));
+        admin(mvc.delete().uri("/api/sources/" + ownHeaderSourceId));
         // The events of the source and its connection to B go with it.
         admin(mvc.delete().uri("/api/sources/" + sourceId));
         admin(mvc.delete().uri("/api/destinations/" + destinationB));
@@ -494,6 +528,9 @@ class SecretSweepTests {
             }
         }
         assertThat(attempts).as("two that failed, two retries, two of the replay").isEqualTo(6);
+        JsonNode own = admin(mvc.get().uri("/api/events/" + ownHeaderEventId)).json();
+        assertThat(own.get("verified").asBoolean()).as("it was signed in that header").isTrue();
+        assertThat(hidden(own.get("headers"))).containsExactly(OWN_SIGNATURE_HEADER);
     }
 
     @Test
@@ -641,6 +678,14 @@ class SecretSweepTests {
     private static String github(String secret) {
         return "{\"name\": \"Shop\", \"verifier\": \"github\", \"secret\": \"%s\"}"
                 .formatted(secret);
+    }
+
+    private static String ownHeader(String secret) {
+        return """
+        {"name": "Orders", "verifier": "hmac", "secret": "%s",
+         "verifierConfig": {"header": "%s"}}
+        """
+                .formatted(secret, OWN_SIGNATURE_HEADER);
     }
 
     private String destination(String name, String path, String token, String signingSecret) {

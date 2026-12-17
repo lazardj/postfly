@@ -41,6 +41,7 @@ import org.postfly.TestData;
 import org.postfly.common.Header;
 import org.postfly.connections.Connection;
 import org.postfly.delivery.AttemptRunner;
+import org.postfly.sources.DedupeMode;
 import org.postfly.sources.Source;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -281,6 +282,103 @@ class EventEndpointTests {
                                 [{"name": "%s", "value": "value-of-it", "redacted": false}]
                                 """
                                         .formatted(name)));
+    }
+
+    // The signature that the source of an event checks
+
+    /** A source can check a signature in a header of any name, which no list can have. */
+    @Test
+    void headerInWhichTheSourceChecksASignatureIsShownWithoutItsValue() {
+        Source shop = sourceThatChecks("shop", "X-Shop-Signature");
+        UUID id =
+                api.stored(
+                        shop,
+                        null,
+                        List.of(
+                                new Header("X-Before", "before"),
+                                new Header("x-shop-signature", "s3cret-signature-of-the-webhook"),
+                                new Header("X-After", "after")),
+                        NOON);
+
+        MvcTestResult result = api.get(id);
+
+        assertThat(bodyOf(result).get("headers"))
+                .isEqualTo(
+                        json.readTree(
+                                """
+                                [{"name": "X-Before", "value": "before", "redacted": false},
+                                 {"name": "x-shop-signature", "value": null, "redacted": true},
+                                 {"name": "X-After", "value": "after", "redacted": false}]
+                                """));
+        assertThat(textOf(result)).doesNotContain("s3cret-signature-of-the-webhook");
+    }
+
+    /** What one source checks says nothing about the webhooks of another. */
+    @Test
+    void headerOfThatNameIsShownWithItsValueForAnEventOfAnotherSource() {
+        sourceThatChecks("shop", "X-Shop-Signature");
+        UUID id = api.stored(source, null, List.of(new Header("X-Shop-Signature", "value")), NOON);
+
+        assertThat(api.got(id).get("headers"))
+                .isEqualTo(
+                        json.readTree(
+                                """
+                                [{"name": "X-Shop-Signature", "value": "value", "redacted": false}]
+                                """));
+    }
+
+    /** What a source checked when an event came is not kept, so it goes by the source as it is. */
+    @Test
+    void headerIsTheOneThatTheSourceChecksNow() {
+        Source shop = sourceThatChecks("shop", "X-Old-Signature");
+        UUID id =
+                api.stored(
+                        shop,
+                        null,
+                        List.of(
+                                new Header("X-Old-Signature", "old"),
+                                new Header("X-New-Signature", "new")),
+                        NOON);
+        assertThat(api.got(id).get("headers").get(0).get("redacted").asBoolean()).isTrue();
+        assertThat(api.got(id).get("headers").get(1).get("redacted").asBoolean()).isFalse();
+
+        jdbc.sql("UPDATE sources SET verifier_config = ?::jsonb WHERE id = ?")
+                .params("{\"header\": \"X-New-Signature\"}", shop.getId())
+                .update();
+
+        assertThat(api.got(id).get("headers"))
+                .isEqualTo(
+                        json.readTree(
+                                """
+                                [{"name": "X-Old-Signature", "value": "old", "redacted": false},
+                                 {"name": "X-New-Signature", "value": null, "redacted": true}]
+                                """));
+    }
+
+    @Test
+    void searchFindsAnEventByTheSignatureThatIsNotShown() {
+        Source shop = sourceThatChecks("shop", "X-Shop-Signature");
+        UUID id =
+                api.stored(
+                        shop,
+                        null,
+                        List.of(new Header("X-Shop-Signature", "s3cret-signature")),
+                        NOON);
+
+        assertThat(api.ids("?q=s3cret-signature")).containsExactly(id);
+        assertThat(textOf(api.list("?q=s3cret-signature"))).doesNotContain("s3cret-signature");
+    }
+
+    private Source sourceThatChecks(String slug, String header) {
+        return data.source(
+                slug,
+                "Source " + slug,
+                "hmac",
+                data.json("{\"header\": \"%s\"}".formatted(header)),
+                null,
+                DedupeMode.NONE,
+                null,
+                true);
     }
 
     @Test

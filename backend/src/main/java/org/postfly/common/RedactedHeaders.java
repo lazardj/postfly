@@ -1,6 +1,7 @@
 package org.postfly.common;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -82,6 +83,29 @@ public final class RedactedHeaders {
             shown.add(new HeaderView(header.name(), redacted ? null : header.value(), redacted));
         }
         return List.copyOf(shown);
+    }
+
+    /**
+     * The headers of an event as the API shows them: as {@link #shown(List)}, and without the
+     * values of the headers that carry the signature which the event's source checks. Those need no
+     * entry in the list. A source can check a signature in a header of any name.
+     *
+     * <p>If the list is empty, every value is shown, these too: that is what whoever set it to
+     * nothing asked for.
+     *
+     * @param headers the headers of the request that brought the event, or {@code null}
+     * @param signatureHeaders the names of the headers that carry the signature, in any case
+     * @return what to show, or {@code null} for {@code null}
+     */
+    public List<HeaderView> shown(List<Header> headers, Collection<String> signatureHeaders) {
+        if (isEmpty() || signatureHeaders.isEmpty()) {
+            return shown(headers);
+        }
+        Set<String> both = new TreeSet<>(names);
+        for (String name : signatureHeaders) {
+            both.add(name.toLowerCase(Locale.ROOT));
+        }
+        return new RedactedHeaders(both).shown(headers);
     }
 
     /**

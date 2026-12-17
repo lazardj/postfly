@@ -122,6 +122,22 @@ public class SourceService {
     }
 
     /**
+     * The headers that carry the signature of a webhook of this source, by its verifier and its
+     * options as they are now. The API leaves their values out of what it shows of an event.
+     *
+     * @return the names, or none if the source checks no signature or is gone
+     */
+    public List<String> signatureHeadersOf(UUID sourceId) {
+        return sources.findById(sourceId)
+                .flatMap(source ->
+                        verifiers
+                                .find(source.getVerifier())
+                                .map(verifier ->
+                                        verifier.signatureHeaders(source.getVerifierConfig())))
+                .orElse(List.of());
+    }
+
+    /**
      * Creates a source. A field that is left out, or sent as {@code null}, gets what a new source
      * starts with: a random slug, no options, no secret, the dedupe mode {@code provider_id},
      * enabled. The name and the verifier have to be given.

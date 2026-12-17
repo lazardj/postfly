@@ -25,6 +25,7 @@ import tools.jackson.databind.JsonNode;
 class GitHubVerifier implements SignatureVerifier {
 
     static final String SIGNATURE_HEADER = "X-Hub-Signature-256";
+    static final String OLDER_SIGNATURE_HEADER = "X-Hub-Signature";
     static final String DELIVERY_HEADER = "X-GitHub-Delivery";
 
     private static final String SIGNATURE_PREFIX = "sha256=";
@@ -61,6 +62,12 @@ class GitHubVerifier implements SignatureVerifier {
     @Override
     public Optional<String> providerEventId(WebhookRequest request) {
         return request.header(DELIVERY_HEADER).map(String::strip).filter(id -> !id.isEmpty());
+    }
+
+    /** Also the older header: GitHub still sends it, signed with the same secret. */
+    @Override
+    public List<String> signatureHeaders(JsonNode config) {
+        return List.of(SIGNATURE_HEADER, OLDER_SIGNATURE_HEADER);
     }
 
     private static Optional<byte[]> signatureIn(String headerValue) {

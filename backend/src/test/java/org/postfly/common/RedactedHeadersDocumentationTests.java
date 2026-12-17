@@ -66,11 +66,29 @@ class RedactedHeadersDocumentationTests {
 
         assertThat(example.find()).isTrue();
         RedactedHeaders redacted = RedactedHeaders.parse(example.group(1));
-        assertThat(redacted.names()).containsExactly("authorization", "cookie", "x-my-signature");
-        assertThat(redacted.has("Stripe-Signature"))
+        assertThat(redacted.names()).containsExactly("authorization", "cookie", "x-api-key");
+        assertThat(redacted.has("Set-Cookie"))
                 .as("what the guide says about the example")
                 .isFalse();
-        assertThat(section()).contains("the value of\n  `Stripe-Signature` is shown");
+        assertThat(section()).contains("the value of\n  `Set-Cookie` is shown");
+    }
+
+    /** What the guide says of the list that was set to nothing, and of a list that has names. */
+    @Test
+    void signatureOfASourceIsLeftOutWhateverTheListHasButNotWhenItIsSetToNothing() {
+        List<Header> headers = List.of(new Header("X-My-Signature", "c2lnbmF0dXJl"));
+        List<String> ofTheSource = List.of("X-My-Signature");
+
+        assertThat(section())
+                .contains(
+                        "Its value is left out for\n"
+                                + "  the events of that source, whatever the list has")
+                .contains("the variable has every value shown, the\n  signatures too");
+        assertThat(RedactedHeaders.parse("Authorization").shown(headers, ofTheSource))
+                .containsExactly(new RedactedHeaders.HeaderView("X-My-Signature", null, true));
+        assertThat(RedactedHeaders.parse("").shown(headers, ofTheSource))
+                .containsExactly(
+                        new RedactedHeaders.HeaderView("X-My-Signature", "c2lnbmF0dXJl", false));
     }
 
     @Test

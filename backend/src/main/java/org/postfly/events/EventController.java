@@ -20,6 +20,7 @@ import org.postfly.common.RedactedHeaders;
 import org.postfly.common.RedactedHeaders.HeaderView;
 import org.postfly.events.EventDeliveries.DeliveryCounts;
 import org.postfly.events.EventDeliveries.DeliveryView;
+import org.postfly.sources.SourceService;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -68,11 +69,17 @@ class EventController {
     private final EventService events;
     private final EventDeliveries deliveries;
     private final RedactedHeaders redacted;
+    private final SourceService sources;
 
-    EventController(EventService events, EventDeliveries deliveries, RedactedHeaders redacted) {
+    EventController(
+            EventService events,
+            EventDeliveries deliveries,
+            RedactedHeaders redacted,
+            SourceService sources) {
         this.events = events;
         this.deliveries = deliveries;
         this.redacted = redacted;
+        this.sources = sources;
     }
 
     /**
@@ -199,7 +206,8 @@ class EventController {
                 event.method(),
                 event.path(),
                 event.query(),
-                redacted.shown(detail.headers()),
+                // Without the signature that the source checks, whatever its header is called.
+                redacted.shown(detail.headers(), sources.signatureHeadersOf(event.sourceId())),
                 event.contentType(),
                 event.bodySize(),
                 event.verified(),

@@ -242,15 +242,21 @@ them. Upper and lower case make no difference. Without the variable, these are t
 | `Postfly-Signature` | The signature that Postfly adds to a delivery |
 
 ```sh
-POSTFLY_REDACTED_HEADERS=Authorization,Cookie,X-My-Signature
+POSTFLY_REDACTED_HEADERS=Authorization,Cookie,X-Api-Key
 ```
 
 - The variable replaces the list. It does not add to it: with the line above, the value of
-  `Stripe-Signature` is shown. Name every header whose value is to stay out.
-- A source that checks a signature in a header of your choosing, such as `X-My-Signature`, does
-  not put that header on the list. Name it here if its value is to stay out.
-- Set to nothing (`POSTFLY_REDACTED_HEADERS=`), the variable has every value shown. Postfly
-  says so in its log when it starts.
+  `Set-Cookie` is shown. Name every header whose value is to stay out.
+- The header in which a source checks its signature needs no entry. Its value is left out for
+  the events of that source, whatever the list has: `X-Hub-Signature-256` and
+  `X-Hub-Signature` for a `github` source, `Stripe-Signature` for a `stripe` source, and for an
+  `hmac` source the header that its options name, such as `X-My-Signature`. On an event of
+  another source, a header of that name is shown unless the list has it.
+- This goes by the options that a source has now. After the header of an `hmac` source was
+  changed, the events that came before are shown with the value of the old header. Put the
+  old header on the list if those values are to stay out.
+- Set to nothing (`POSTFLY_REDACTED_HEADERS=`), the variable has every value shown, the
+  signatures too. Postfly says so in its log when it starts.
 - A search for the value of a header finds its event, whether the value is shown or not.
 
 Postfly does not start with an entry that cannot be the name of a header:

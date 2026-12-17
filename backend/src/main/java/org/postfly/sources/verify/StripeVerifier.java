@@ -102,6 +102,11 @@ class StripeVerifier implements SignatureVerifier {
         return firstRejection;
     }
 
+    @Override
+    public List<String> signatureHeaders(JsonNode config) {
+        return List.of(SIGNATURE_HEADER);
+    }
+
     /** The {@code id} of the event: the top-level {@code id} of the JSON body. */
     @Override
     public Optional<String> providerEventId(WebhookRequest request) {
