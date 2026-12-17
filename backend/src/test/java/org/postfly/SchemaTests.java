@@ -53,6 +53,7 @@ class SchemaTests {
 
         assertThat(tables)
                 .containsExactlyInAnyOrder(
+                        "instance_settings",
                         "users",
                         "sessions",
                         "sign_in_attempts",
@@ -63,6 +64,33 @@ class SchemaTests {
                         "events",
                         "deliveries",
                         "delivery_attempts");
+    }
+
+    @Test
+    void roundTripsInstanceSettings() {
+        jdbc.sql("INSERT INTO instance_settings (name, value) VALUES (?, ?)")
+                .params("a_setting", "its value")
+                .update();
+
+        assertThat(
+                        jdbc.sql("SELECT value FROM instance_settings WHERE name = ?")
+                                .param("a_setting")
+                                .query(String.class)
+                                .single())
+                .isEqualTo("its value");
+    }
+
+    @Test
+    void instanceHasOneSettingOfAName() {
+        jdbc.sql("INSERT INTO instance_settings (name, value) VALUES ('a_setting', 'first')")
+                .update();
+
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        "INSERT INTO instance_settings (name, value)"
+                                                + " VALUES ('a_setting', 'second')")
+                                .update())
+                .isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test

@@ -89,9 +89,7 @@ public final class SecretCipher {
         } catch (AEADBadTagException e) {
             throw new DecryptionException(
                     "The encrypted value could not be decrypted. Either it was changed, or it was"
-                            + " encrypted with a different "
-                            + EncryptionKey.VARIABLE
-                            + ".");
+                            + " encrypted with another encryption key.");
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("AES-256-GCM decryption is not available", e);
         }

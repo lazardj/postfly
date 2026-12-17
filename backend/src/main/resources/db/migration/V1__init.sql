@@ -1,5 +1,15 @@
 -- Postfly initial schema. Needs PostgreSQL 18 or newer for the built-in uuidv7().
 
+-- What an instance keeps about itself, one row for each thing.
+--
+-- encryption_key_check: the HMAC-SHA256 of a fixed text with the encryption key, in hex. It is
+-- not the key and cannot be turned back into it. Postfly holds its key against it at every
+-- start and does not start with another one, which could read none of the secrets stored here.
+CREATE TABLE instance_settings (
+  name  text PRIMARY KEY,
+  value text NOT NULL
+);
+
 CREATE TABLE users (
   id            uuid PRIMARY KEY DEFAULT uuidv7(),
   email         text UNIQUE NOT NULL,

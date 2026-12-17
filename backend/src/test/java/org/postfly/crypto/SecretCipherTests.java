@@ -125,7 +125,7 @@ class SecretCipherTests {
 
         assertThatThrownBy(() -> other.decrypt(encrypted))
                 .isInstanceOf(DecryptionException.class)
-                .hasMessageContaining("different POSTFLY_ENCRYPTION_KEY");
+                .hasMessageContaining("encrypted with another encryption key");
     }
 
     @Test

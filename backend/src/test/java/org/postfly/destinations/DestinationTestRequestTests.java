@@ -379,7 +379,7 @@ class DestinationTestRequestTests {
         assertThat(stub.requests()).isEmpty();
     }
 
-    /** As after a start with another POSTFLY_ENCRYPTION_KEY. */
+    /** As with another encryption key. */
     @Test
     void headersThatCannotBeDecryptedAreTheErrorOfTheTest() {
         String id =

@@ -1085,8 +1085,8 @@ class DeliverySenderTests {
                         new Failure(
                                 "The destination's headers or its signing secret cannot be used."
                                         + " The encrypted value could not be decrypted. Either it"
-                                        + " was changed, or it was encrypted with a different"
-                                        + " POSTFLY_ENCRYPTION_KEY.",
+                                        + " was changed, or it was encrypted with another"
+                                        + " encryption key.",
                                 true,
                                 null));
         assertThat(stub.connections()).isZero();

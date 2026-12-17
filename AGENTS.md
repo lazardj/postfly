@@ -31,7 +31,8 @@ container.
 - `./mvnw verify`: compile, run the tests and check the formatting.
 - `./mvnw spotless:apply`: format the Java code.
 - `./mvnw spring-boot:run`: start the app on port 8080. It expects PostgreSQL on
-  `localhost:5432` and `POSTFLY_ENCRYPTION_KEY` in the environment (see the README).
+  `localhost:5432` (see the README). Without `POSTFLY_ENCRYPTION_KEY` it makes a key on its
+  first start and keeps it in `backend/data/`.
 - `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container and a
   fixed test key.
 - `./mvnw test -Dtest=OpenApiCopyTests -Dpostfly.openapi.write=true`: write the copy of the
@@ -94,24 +95,44 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - Ids are UUIDv7: `@UuidGenerator(style = VERSION_7)` where Hibernate inserts the row, the
   column default `uuidv7()` where SQL does.
 - A statement that needs more than JPA offers stays SQL, as a native `@Query` on the
-  repository. Those are the event insert (`ON CONFLICT DO NOTHING`), the page of the list of
-  events (it looks into the JSON of the headers and compares a pair of values), the delivery
-  queue (`FOR UPDATE SKIP LOCKED`, guarded updates, the database's clock), the retries of
-  failed deliveries (`INSERT ... SELECT` with `ON CONFLICT DO NOTHING`), the lock reads
-  (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a source, a destination or a connection is
-  changed), the lock for creating the first user (`LOCK TABLE`), the note that a session was
-  used (it must not fail when the session is gone), the count of failed sign-ins for an email
-  address (a sum over groups) and the two changes of an API key (written back as an entity,
-  the note of its use could undo its revocation). Don't turn one into changes of an entity.
+  repository. Those are the check of the encryption key and the event insert (both
+  `ON CONFLICT DO NOTHING`), the page of the list of events (it looks into the JSON of the
+  headers and compares a pair of values), the delivery queue (`FOR UPDATE SKIP LOCKED`, guarded
+  updates, the database's clock), the retries of failed deliveries (`INSERT ... SELECT` with
+  `ON CONFLICT DO NOTHING`), the lock reads (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a
+  source, a destination or a connection is changed), the lock for creating the first user
+  (`LOCK TABLE`), the note that a session was used (it must not fail when the session is gone),
+  the count of failed sign-ins for an email address (a sum over groups) and the two changes of
+  an API key (written back as an entity, the note of its use could undo its revocation). Don't
+  turn one into changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
-  `DeliveryAttempt`, `Session`, `SignInAttempt` and `ApiKey`. A delivery changes only through
-  the statements in `DeliveryRepository`, a session only through those in `SessionRepository`,
-  an API key only through those in `ApiKeyRepository`.
+  `DeliveryAttempt`, `Session`, `SignInAttempt`, `ApiKey` and `InstanceSetting`. A delivery
+  changes only through the statements in `DeliveryRepository`, a session only through those in
+  `SessionRepository`, an API key only through those in `ApiKeyRepository`.
 - A value inside an entity, such as JSON or an encrypted value, is replaced and never edited in
   place. Its converter says so with `@Immutable`, which spares Hibernate a copy of the value for
   every row it reads. `PersistenceMappingTests` checks this rule and the one before it.
 - A test that reads back what it stored clears the persistence context first
   (`entityManager.clear()`), so that it reads the database and not memory.
+
+### Encryption key
+
+- The key is found once, when Postfly starts (`EncryptionKeys`): `POSTFLY_ENCRYPTION_KEY`, or
+  else the file `encryption.key` in `POSTFLY_DATA_DIR` (`KeyFile`), or else a new key, which is
+  made only for a database that has no check of a key.
+- A database remembers its key by a check of it (`KeyCheck`, a row in `instance_settings`). A
+  start with a key that does not fit the check fails, and so does a start without a key on a
+  database that has a check. Never make a key for such a database, and never replace or delete
+  a key file that an earlier start wrote: a new key reads none of the stored secrets.
+- A key file is written before its check, whole or not at all, and not over a file that is
+  there. Instances that start at the same moment then end up with one key or do not start.
+- A start that is refused says what happened and what to do about it
+  (`InvalidEncryptionKeyException` has both, and its failure analyzer prints them). Nothing logs
+  a key or puts one into a message.
+- The tests get their key from `config/application.yml` on the test classpath, so no test
+  writes a key file into the repository. A test of the key file works in a temporary folder,
+  and a test that needs a database without a check creates a database
+  (`EncryptionKeyStartTests`) or puts the check back (`EncryptionKeysTests`).
 
 ### API
 

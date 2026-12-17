@@ -789,7 +789,7 @@ class SourceEndpointTests {
         assertThat(hidden.get("secretHint").isNull()).isTrue();
     }
 
-    /** After a change of POSTFLY_ENCRYPTION_KEY, for example. The sources can still be read. */
+    /** As with another encryption key. The sources can still be read. */
     @Test
     void sourceWithASecretThatCannotBeDecryptedIsStillAnswered() {
         Source broken =

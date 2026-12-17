@@ -1,6 +1,5 @@
 package org.postfly.crypto;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -8,11 +7,11 @@ import org.springframework.context.annotation.Configuration;
 class CryptoConfig {
 
     /**
-     * Built at startup, so a missing or invalid key stops the application before it serves
-     * anything.
+     * Built at startup, after the migrations, so that an instance without a key that fits its
+     * database stops before it serves anything, and before anything is encrypted or decrypted.
      */
     @Bean
-    SecretCipher secretCipher(@Value("${postfly.encryption-key:}") String encryptionKey) {
-        return new SecretCipher(EncryptionKey.parse(encryptionKey));
+    SecretCipher secretCipher(EncryptionKeys keys) {
+        return new SecretCipher(keys.resolve());
     }
 }

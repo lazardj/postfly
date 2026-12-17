@@ -830,7 +830,7 @@ class DestinationEndpointTests {
         assertThat(created.get("signingSecretHint").asString()).isEqualTo("cdef");
     }
 
-    /** As after a start with another POSTFLY_ENCRYPTION_KEY: the destination can still be seen. */
+    /** As with another encryption key: the destination can still be seen. */
     @Test
     void destinationWithHeadersAndASecretThatCannotBeDecryptedIsStillAnswered() {
         String id =

@@ -63,21 +63,22 @@ docker run --name postfly-dev-db --detach --publish 5432:5432 \
   postgres:18
 ```
 
-Then start the backend with an encryption key:
+Then start the backend:
 
 ```sh
 cd backend
-export POSTFLY_ENCRYPTION_KEY=$(openssl rand -base64 32)
 ./mvnw spring-boot:run
 ```
 
-Use the same key for as long as you keep the database, for example by putting the `export` line
-with a fixed value in your shell profile. To use another database, set `POSTFLY_DATABASE_URL`
-(a JDBC URL), `POSTFLY_DATABASE_USERNAME` and `POSTFLY_DATABASE_PASSWORD`.
+On its first start the backend makes the key that it encrypts stored secrets with, and keeps it
+in `backend/data/encryption.key`. Keep that file for as long as you keep the database: the
+backend does not start on a database that was set up with another key
+(see [Encryption key](docs/configuration.md#encryption-key)). To use another database, set
+`POSTFLY_DATABASE_URL` (a JDBC URL), `POSTFLY_DATABASE_USERNAME` and
+`POSTFLY_DATABASE_PASSWORD`.
 
-To skip both the database and the key, run `./mvnw spring-boot:test-run` instead. It starts the
-backend with its own PostgreSQL container and a fixed test key, and throws the data away when it
-stops.
+To skip the database, run `./mvnw spring-boot:test-run` instead. It starts the backend with its
+own PostgreSQL container and a fixed test key, and throws the data away when it stops.
 
 ### Web app
 
@@ -99,7 +100,7 @@ cd backend
 SPRING_WEB_RESOURCES_STATIC_LOCATIONS=file:../apps/web/out/ ./mvnw spring-boot:run
 ```
 
-This needs `POSTFLY_ENCRYPTION_KEY` and the database too, as above.
+This needs the database too, as above.
 
 ### Checks
 

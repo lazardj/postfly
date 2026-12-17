@@ -233,7 +233,7 @@ destination's answer:
 | The URL of the destination is not a URL that starts with `http://` or `https://`, or it has a user name or a password in it. | It fails. |
 | A header of the destination cannot be sent. | It fails. |
 | The host name of the destination has no address right now. | It is tried again. |
-| The headers or the signing secret of the destination cannot be decrypted, because Postfly runs with another `POSTFLY_ENCRYPTION_KEY` than the one they were stored with. | It is tried again. |
+| The headers or the signing secret of the destination cannot be decrypted, because they were stored with another [encryption key](configuration.md#encryption-key) than the one that Postfly has. | It is tried again. |
 
 ## What waits and what failed
 

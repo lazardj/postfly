@@ -469,7 +469,7 @@ class IngestEndpointTests {
                                 .POST(BodyPublishers.ofByteArray(body)));
 
         assertThat(response.statusCode()).isEqualTo(500);
-        assertThat(response.body()).doesNotContain("POSTFLY_ENCRYPTION_KEY", "decrypt");
+        assertThat(response.body()).doesNotContain("encryption key", "decrypt");
         assertThat(countEvents(source)).isZero();
     }
 

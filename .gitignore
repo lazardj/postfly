@@ -54,5 +54,9 @@ target/
 .idea/
 *.iml
 
+# the data folder of a backend that is started here: it has the encryption key
+/data/
+/backend/data/
+
 # the web export, copied in when the Docker image is built
 backend/src/main/resources/static/

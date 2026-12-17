@@ -45,8 +45,12 @@ postfly:
   # The version of this build. Maven writes it here when it copies the file.
   version: "@project.version@"
   # The Base64 form of 32 random bytes (`openssl rand -base64 32`). Postfly encrypts the secrets
-  # it stores with this key. Required: the application does not start without it.
+  # it stores with this key. Empty: Postfly makes a key on its first start and keeps it in the
+  # file encryption.key of the data folder.
   encryption-key: ${POSTFLY_ENCRYPTION_KEY:}
+  # The folder for what Postfly keeps outside the database and needs again after a restart: the
+  # file encryption.key, unless the key is set above.
+  data-dir: ${POSTFLY_DATA_DIR:./data}
   # The reverse proxies in front of Postfly: IP addresses and blocks of addresses, with commas
   # between them. On a request to the API that comes from one of them, Postfly believes
   # X-Forwarded-For (who sent it) and X-Forwarded-Proto (whether it came over HTTPS). Empty:

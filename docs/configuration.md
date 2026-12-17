@@ -5,7 +5,8 @@ one `NAME=value` per line.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `POSTFLY_ENCRYPTION_KEY` | none, **required** | Key for encrypting stored secrets. See below. |
+| `POSTFLY_ENCRYPTION_KEY` | none | Key for encrypting stored secrets. Without it, Postfly makes one and keeps it in a file. See below. |
+| `POSTFLY_DATA_DIR` | `./data` | Folder in which Postfly keeps that file. See below. |
 | `POSTFLY_DATABASE_URL` | `jdbc:postgresql://localhost:5432/postfly` | JDBC URL of the PostgreSQL database. |
 | `POSTFLY_DATABASE_USERNAME` | `postfly` | Database user. |
 | `POSTFLY_DATABASE_PASSWORD` | `postfly` | Database password. |
@@ -393,25 +394,75 @@ POSTFLY_DESTINATIONS_ALLOWLIST has an entry that cannot be used: "https://hooks.
 ## Encryption key
 
 Postfly encrypts the secrets it stores in the database, such as webhook signing secrets and
-the headers it sends to destinations. `POSTFLY_ENCRYPTION_KEY` is the key for that. It must be
-the Base64 form of 32 random bytes. Generate one with:
+the headers it sends to destinations. It needs no key from you: on its first start it makes one
+and keeps it in the file `encryption.key` of its data folder.
 
-```sh
-openssl rand -base64 32
-```
+When it starts, Postfly takes its key from the first of these that there is:
 
-Postfly does not start without a valid key.
+1. **`POSTFLY_ENCRYPTION_KEY`.** It must be the Base64 form of 32 random bytes, as
+   `openssl rand -base64 32` prints it. A key that is set here is never written to a file.
+2. **The file `encryption.key` in the data folder.** `POSTFLY_DATA_DIR` names the folder. By
+   itself it is `data` in the folder that Postfly is started in.
+3. **A new key**, for a database that was never set up with one. Postfly writes it to the file
+   above, which only the user that Postfly runs as can read, and says so in its log.
 
-- **Keep the key.** Secrets encrypted with one key cannot be read with another. If you lose the
-  key, you have to enter those secrets again.
+The Compose file in `deploy/` sets the variable from `deploy/.env` and does not start without
+it.
+
+- **Back the key up.** Secrets encrypted with one key cannot be read with another. Copy
+  `encryption.key` to a safe place, or keep the value of `POSTFLY_ENCRYPTION_KEY` in your
+  secret store. The file has the key as one line of text, in the form that the variable takes,
+  so a key can move from the one to the other.
 - **Back it up separately from the database.** A database backup is only useful together with
   the key, and keeping them apart means a leaked backup does not expose the secrets.
-- **Changing the key is not supported yet.** Use the same key on every start and on every
-  instance that shares the database.
+- **The data folder must still be there after a restart.** In a container, mount a volume at
+  it.
+- **Changing the key is not supported yet.**
 
 Secrets are encrypted with AES-256-GCM. Each stored value is one version byte (`1`), a random
 12-byte nonce, and then the ciphertext with its 16-byte authentication tag. The version byte is
 authenticated as well, as additional authenticated data.
+
+### A key that does not fit the database
+
+A database remembers the key that it was set up with. It does not keep the key, but a check of
+it (the HMAC-SHA256 of a fixed text with the key), from which the key cannot be worked out.
+Postfly holds its key against that check at every start, and it does not start when:
+
+- **The key is another one** than the database was set up with.
+- **The key is gone.** The database was set up with a key, the variable is not set and the
+  file is not there, for example because the volume with the data folder was lost or is not
+  mounted. Postfly makes no new key then: it would start with it, and could read none of the
+  secrets in the database.
+- **The key cannot be used or kept.** The variable or the file has something that is no key,
+  or Postfly cannot write to the data folder.
+
+The log says which of these it is and what to do about it. For the first two, restore
+`encryption.key` from your backup, or set `POSTFLY_ENCRYPTION_KEY` to the original key.
+
+### Several instances
+
+Instances that share a database share one key. Set `POSTFLY_ENCRYPTION_KEY` to the same key at
+each of them, or give them all one data folder. An instance with another key does not start.
+
+When new instances start at the same moment, one of them sets the database up. The others take
+its key if they share its data folder, and do not start if they do not.
+
+### A key that is lost for good
+
+Without its key, nothing can read the secrets that were stored with it: the secrets of the
+sources, and the headers and the signing secrets of the destinations. Everything else in the
+database is as it was. To go on with a new key, stop Postfly and take the check away. With the
+Compose file in `deploy/`:
+
+```sh
+docker compose -f deploy/docker-compose.yml exec postgres \
+  psql -U postfly -c "DELETE FROM instance_settings WHERE name = 'encryption_key_check'"
+```
+
+The next start sets the database up with the key that Postfly has then, or makes a new one.
+After that, enter the secrets again: set the secret of each source, and for each destination
+take the headers away with `"headers": null` and set them and the signing secret again.
 
 ## The log
 

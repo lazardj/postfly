@@ -71,7 +71,7 @@ class DestinationChangeTests {
             "The value of maxConcurrency must be a whole number from 1 to 1000.";
     private static final String HEADERS_UNREADABLE =
             "The headers of this destination cannot be read, so they cannot be changed one by one."
-                    + " They were stored with another POSTFLY_ENCRYPTION_KEY, or they were changed"
+                    + " They were stored with another encryption key, or they were changed"
                     + " in the database. Send null for headers to take them all away, and set"
                     + " them again after that.";
 
