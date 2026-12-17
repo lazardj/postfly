@@ -185,8 +185,13 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   (`/api/connections?source=<id>`). A list that takes parameters reads them with `QueryParams`:
   a parameter that the URL does not take is refused, so that a misspelled one is not answered
   with a list that looks narrowed. So is one that is there twice, and a value that cannot be
-  one. A value that fits nothing gives an empty list. A list that takes no parameters refuses
-  one that it gets (`QueryParams.takesNone`).
+  one. A value that fits nothing gives an empty list.
+- No URL of the API takes a query parameter that its handler does not declare for the document
+  (`@Parameter(in = QUERY)` on the method). `ApiParametersInterceptor` refuses any other one
+  before the handler runs, so that nothing is done for a request whose parameter was passed
+  over: a replay with `connectionIds` in the query string went through every connection. A
+  handler that takes none needs no check of its own. `ApiParametersTests` asks every operation
+  of the document, so a new one needs no test of its own for this either.
 - A list that grows without end, such as the events, is answered a page at a time:
   `{"items", "nextCursor"}`, with `limit` and `cursor` as parameters. A cursor is a place in
   the order of the list and not a number of rows to skip (`EventCursor`: the time and the id of
@@ -214,7 +219,6 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   delivery, such as how many succeeded, does not go there: the web UI asks again and again.
   What counts as failed is what a bulk retry retries, a failed delivery that nothing repeats
   (`countFailedByDestination` and `retryFailed` of `DeliveryRepository` go by one condition).
-  The URL takes no parameters and refuses one that it gets (`QueryParams.takesNone`).
 - Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
   delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
   in `replay_of`. The deliveries and the attempts that there were stay as they are.
@@ -273,7 +277,7 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   with `ApiSchema`, and the handler names one with swagger's `@RequestBody` on the method. Not
   with `@Schema` on the parameter: that rewrites the schema of every `JsonNode`. A body that
   takes no fields is hidden (`@Parameter(hidden = true)`). A query parameter is declared with
-  `@Parameter` on the handler.
+  `@Parameter` on the handler, which is also what makes the URL take it.
 - The id of an operation is the name of its handler, so every handler has a name of its own
   (`listSources`, not `list`). The web app's client calls them by these names.
 - Who an operation lets in is written by `ApiAccessDocument`, from the rules of

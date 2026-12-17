@@ -58,11 +58,12 @@ public final class QueryParams {
 
     /**
      * For a URL that takes no parameters: a request that has one is refused, so that it is not
-     * answered as if the parameter had narrowed the answer.
+     * answered as if the parameter had counted. {@link ApiParametersInterceptor} asks this for
+     * every handler that declares none, so no handler asks it itself.
      *
      * @throws InvalidInputException if the request has a parameter
      */
-    public static void takesNone(HttpServletRequest request) {
+    static void takesNone(HttpServletRequest request) {
         TreeSet<String> names = new TreeSet<>(request.getParameterMap().keySet());
         if (!names.isEmpty()) {
             // The first of them by the alphabet, so that the same request gets the same answer.

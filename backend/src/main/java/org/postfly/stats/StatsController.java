@@ -1,7 +1,5 @@
 package org.postfly.stats;
 
-import jakarta.servlet.http.HttpServletRequest;
-import org.postfly.common.QueryParams;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -21,8 +19,7 @@ class StatsController {
     }
 
     @GetMapping
-    Stats getStats(HttpServletRequest request) {
-        QueryParams.takesNone(request);
+    Stats getStats() {
         return stats.now();
     }
 }
