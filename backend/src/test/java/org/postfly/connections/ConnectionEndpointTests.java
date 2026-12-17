@@ -46,6 +46,7 @@ import org.postfly.delivery.AttemptRunner;
 import org.postfly.delivery.Delivery;
 import org.postfly.delivery.DeliveryRepository;
 import org.postfly.destinations.Destination;
+import org.postfly.openapi.ServedDocument;
 import org.postfly.sources.Source;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -120,6 +121,23 @@ class ConnectionEndpointTests {
     void cleanUp() {
         stub.close();
         data.deleteEverything();
+    }
+
+    /** A parameter that the list takes and the document does not name is one nobody finds. */
+    @Test
+    void openApiDocumentNamesTheParametersThatTheListTakes() {
+        JsonNode document = ServedDocument.read(mvc, session);
+
+        assertThat(ServedDocument.operation(document, "listConnections").queryParameters())
+                .isEqualTo(ConnectionController.PARAMETERS)
+                .containsExactly("destination", "source");
+        for (JsonNode parameter :
+                ServedDocument.operation(document, "listConnections").says().get("parameters")) {
+            assertThat(parameter.propertyNames()).containsExactly("name", "in", "schema");
+            assertThat(parameter.get("schema"))
+                    .as("an id narrows the list")
+                    .isEqualTo(json.readTree("{\"type\": \"string\", \"format\": \"uuid\"}"));
+        }
     }
 
     // Creating a connection

@@ -4,6 +4,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import org.postfly.openapi.DocumentCheckConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -18,6 +19,9 @@ import org.springframework.context.annotation.Import;
  * <p>The delivery worker is off, so that nothing is sent unless a test sends it: a test of the
  * worker starts one of its own.
  *
+ * <p>Every request that a test sends to the API through {@code MockMvc} is held against the OpenAPI
+ * document, with its answer ({@link DocumentCheckConfiguration}).
+ *
  * <p>The application also listens on a random port ({@code @LocalServerPort}), for tests that must
  * go through the real HTTP server. Such a test cannot run in a rolled-back transaction, because the
  * server would not see its rows; it cleans up with {@link TestData#deleteEverything}.
@@ -31,5 +35,5 @@ import org.springframework.context.annotation.Import;
             "postfly.worker.enabled=false"
         })
 @AutoConfigureMockMvc
-@Import({TestcontainersConfiguration.class, TestData.class})
+@Import({TestcontainersConfiguration.class, TestData.class, DocumentCheckConfiguration.class})
 public @interface IntegrationTest {}

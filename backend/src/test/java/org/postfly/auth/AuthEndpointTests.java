@@ -310,6 +310,25 @@ class AuthEndpointTests {
         assertThat(users.count()).isZero();
     }
 
+    /** Jackson alone would read the number as its digits and make them the password. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"email\": \"ana@example.test\", \"password\": 314159265358979}",
+                "{\"email\": \"ana@example.test\", \"password\": true}",
+                "{\"email\": 5, \"password\": \"correct horse battery staple\"}"
+            })
+    void setupTakesNoValueOfAnotherKindForAText(String body) {
+        MvcTestResult result = setupWith(body);
+
+        assertThat(result)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.error.code")
+                .isEqualTo("invalid_body");
+        assertThat(users.count()).isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {

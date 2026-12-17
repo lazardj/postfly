@@ -167,6 +167,25 @@ class ApiKeyEndpointTests {
         assertThat(rows()).isZero();
     }
 
+    /** Jackson alone would read the number as its digits and name the key "5". */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"name\": 5}",
+                "{\"name\": 1.5}",
+                "{\"name\": true}",
+                "{\"name\": [\"ci\"]}",
+                "{\"name\": {\"is\": \"ci\"}}",
+            })
+    void valueOfAnotherKindIsNotTakenForTheName(String body) {
+        assertThat(create(body))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.error.code")
+                .isEqualTo("invalid_body");
+        assertThat(rows()).isZero();
+    }
+
     /** A record prints its fields, and what is printed can end up in a log. */
     @Test
     void textOfTheAnswerWithTheKeyDoesNotShowTheKey() {

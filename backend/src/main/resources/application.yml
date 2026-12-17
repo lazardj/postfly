@@ -42,6 +42,8 @@ server:
   forward-headers-strategy: none
 
 postfly:
+  # The version of this build. Maven writes it here when it copies the file.
+  version: "@project.version@"
   # The Base64 form of 32 random bytes (`openssl rand -base64 32`). Postfly encrypts the secrets
   # it stores with this key. Required: the application does not start without it.
   encryption-key: ${POSTFLY_ENCRYPTION_KEY:}
@@ -76,6 +78,20 @@ postfly:
     # Host names, IP addresses and address blocks, with commas between them. If set, Postfly
     # sends to nothing else.
     allowlist: ${POSTFLY_DESTINATIONS_ALLOWLIST:}
+
+# The OpenAPI document of the admin API. org.postfly.openapi says what is in it.
+springdoc:
+  api-docs:
+    # Under /api, so that it takes a sign-in or an API key, as the rest of the API does. Without
+    # this, the document is at /v3/api-docs, which is open to everyone.
+    path: /api/openapi.json
+  # The admin API and nothing else: not the URLs that take webhooks.
+  paths-to-match: /api/**
+  default-produces-media-type: application/json
+  model-converters:
+    java-nullable-property-customizer:
+      # A field of an answer that is marked @Nullable can be null in the document as well.
+      enabled: true
 
 logging:
   level:

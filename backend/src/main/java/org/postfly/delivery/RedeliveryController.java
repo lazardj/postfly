@@ -1,5 +1,8 @@
 package org.postfly.delivery;
 
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;
 import org.postfly.common.ApiError;
@@ -50,7 +53,9 @@ class RedeliveryController {
      * that {@code connectionIds} names. A request without a body replays through all of them.
      */
     @PostMapping("/events/{id}/replay")
-    Replayed replay(@PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = RedeliverySchemas.REPLAY)))
+    Replayed replayEvent(@PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
         JsonFields fields = JsonFields.ofOptional(body, RedeliveryService.FIELDS_OF_A_REPLAY);
         return new Replayed(
                 redelivery
@@ -60,7 +65,9 @@ class RedeliveryController {
 
     /** Retries a failed delivery, and answers the new delivery. */
     @PostMapping("/deliveries/{id}/retry")
-    DeliveryView retry(@PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
+    DeliveryView retryDelivery(
+            @PathVariable UUID id,
+            @Parameter(hidden = true) @RequestBody(required = false) JsonNode body) {
         JsonFields.takesNone(body, JsonFields.NO_FIELDS_MESSAGE);
         return redelivery.retry(id).orElseThrow(() -> notFound(NO_SUCH_DELIVERY_MESSAGE));
     }
@@ -70,7 +77,9 @@ class RedeliveryController {
      * them or those that failed from the moment {@code from} on and before the moment {@code to}.
      */
     @PostMapping("/deliveries/bulk-retry")
-    BulkRetried retryFailed(@RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = RedeliverySchemas.BULK_RETRY)))
+    BulkRetried retryFailedDeliveries(@RequestBody JsonNode body) {
         return new BulkRetried(
                 redelivery.retryFailed(
                         JsonFields.of(body, RedeliveryService.FIELDS_OF_A_BULK_RETRY)));

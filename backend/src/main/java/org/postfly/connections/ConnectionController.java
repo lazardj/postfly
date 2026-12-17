@@ -1,10 +1,15 @@
 package org.postfly.connections;
 
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.postfly.common.ApiError;
 import org.postfly.common.ApiException;
 import org.postfly.common.InvalidInputException;
@@ -59,9 +64,9 @@ class ConnectionController {
             UUID id,
             UUID sourceId,
             UUID destinationId,
-            String name,
-            JsonNode filterRules,
-            JsonNode retryPolicy,
+            @Nullable String name,
+            @Schema(ref = ConnectionSchemas.FILTER_RULES) JsonNode filterRules,
+            @Schema(ref = ConnectionSchemas.RETRY_POLICY) JsonNode retryPolicy,
             boolean enabled,
             Instant createdAt,
             Instant updatedAt) {}
@@ -77,7 +82,15 @@ class ConnectionController {
      * </ul>
      */
     @GetMapping
-    ConnectionList list(HttpServletRequest request) {
+    @Parameter(
+            name = OF_SOURCE,
+            in = ParameterIn.QUERY,
+            schema = @Schema(type = "string", format = "uuid"))
+    @Parameter(
+            name = TO_DESTINATION,
+            in = ParameterIn.QUERY,
+            schema = @Schema(type = "string", format = "uuid"))
+    ConnectionList listConnections(HttpServletRequest request) {
         QueryParams params = QueryParams.of(request, PARAMETERS);
         return new ConnectionList(
                 connections.list(params.id(OF_SOURCE), params.id(TO_DESTINATION)).stream()
@@ -87,19 +100,23 @@ class ConnectionController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    ConnectionView create(@RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = ConnectionSchemas.NEW)))
+    ConnectionView createConnection(@RequestBody JsonNode body) {
         return viewOf(
                 connections.create(JsonFields.of(body, ConnectionService.FIELDS_OF_A_NEW_ONE)));
     }
 
     @GetMapping("/{id}")
-    ConnectionView get(@PathVariable UUID id) {
+    ConnectionView getConnection(@PathVariable UUID id) {
         return viewOf(connections.find(id).orElseThrow(ConnectionController::noSuchConnection));
     }
 
     /** Changes the fields that the request names, and leaves the others as they are. */
     @PatchMapping("/{id}")
-    ConnectionView change(@PathVariable UUID id, @RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = ConnectionSchemas.CHANGE)))
+    ConnectionView changeConnection(@PathVariable UUID id, @RequestBody JsonNode body) {
         refuseAnotherSourceOrDestination(body);
         JsonFields fields = JsonFields.of(body, ConnectionService.FIELDS_OF_A_CHANGE);
         return viewOf(
@@ -109,7 +126,7 @@ class ConnectionController {
     /** Deletes a connection with its deliveries. The events stay. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable UUID id) {
+    void deleteConnection(@PathVariable UUID id) {
         if (!connections.delete(id)) {
             throw noSuchConnection();
         }

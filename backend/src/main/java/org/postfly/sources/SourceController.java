@@ -1,8 +1,12 @@
 package org.postfly.sources;
 
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.postfly.common.ApiError;
 import org.postfly.common.ApiException;
 import org.postfly.common.JsonFields;
@@ -55,11 +59,11 @@ class SourceController {
             String slug,
             String name,
             String verifier,
-            JsonNode verifierConfig,
+            @Schema(ref = SourceSchemas.VERIFIER_CONFIG) JsonNode verifierConfig,
             boolean secretSet,
-            String secretHint,
-            String dedupeMode,
-            String dedupeHeader,
+            @Nullable String secretHint,
+            @Schema(ref = SourceSchemas.DEDUPE_MODE) String dedupeMode,
+            @Nullable String dedupeHeader,
             boolean enabled,
             Instant createdAt,
             Instant updatedAt) {}
@@ -74,12 +78,12 @@ class SourceController {
             String slug,
             String name,
             String verifier,
-            JsonNode verifierConfig,
+            @Schema(ref = SourceSchemas.VERIFIER_CONFIG) JsonNode verifierConfig,
             boolean secretSet,
-            String secretHint,
+            @Nullable String secretHint,
             String secret,
-            String dedupeMode,
-            String dedupeHeader,
+            @Schema(ref = SourceSchemas.DEDUPE_MODE) String dedupeMode,
+            @Nullable String dedupeHeader,
             boolean enabled,
             Instant createdAt,
             Instant updatedAt) {
@@ -95,25 +99,29 @@ class SourceController {
 
     /** Every source, the oldest first. */
     @GetMapping
-    SourceList list() {
+    SourceList listSources() {
         return new SourceList(sources.list().stream().map(this::viewOf).toList());
     }
 
     /** Creates a source. Its webhooks go to {@code /in/{slug}} from then on. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    SourceView create(@RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = SourceSchemas.NEW)))
+    SourceView createSource(@RequestBody JsonNode body) {
         return viewOf(sources.create(JsonFields.of(body, SourceService.FIELDS)));
     }
 
     @GetMapping("/{id}")
-    SourceView get(@PathVariable UUID id) {
+    SourceView getSource(@PathVariable UUID id) {
         return viewOf(sources.find(id).orElseThrow(SourceController::noSuchSource));
     }
 
     /** Changes the fields that the request names, and leaves the others as they are. */
     @PatchMapping("/{id}")
-    SourceView change(@PathVariable UUID id, @RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = SourceSchemas.CHANGE)))
+    SourceView changeSource(@PathVariable UUID id, @RequestBody JsonNode body) {
         JsonFields fields = JsonFields.of(body, SourceService.FIELDS);
         return viewOf(sources.update(id, fields).orElseThrow(SourceController::noSuchSource));
     }
@@ -121,7 +129,7 @@ class SourceController {
     /** Deletes the source with its connections, its events and their deliveries. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable UUID id) {
+    void deleteSource(@PathVariable UUID id) {
         if (!sources.delete(id)) {
             throw noSuchSource();
         }
@@ -133,8 +141,9 @@ class SourceController {
      * the provider makes the secret, as Stripe does, the source is given that one with a change.
      */
     @PostMapping("/{id}/rotate-secret")
-    SourceWithSecretView rotateSecret(
-            @PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
+    SourceWithSecretView rotateSourceSecret(
+            @PathVariable UUID id,
+            @Parameter(hidden = true) @RequestBody(required = false) JsonNode body) {
         JsonFields.takesNone(body, ROTATE_TAKES_NO_FIELDS_MESSAGE);
         SourceService.WithNewSecret rotated =
                 sources.rotateSecret(id).orElseThrow(SourceController::noSuchSource);

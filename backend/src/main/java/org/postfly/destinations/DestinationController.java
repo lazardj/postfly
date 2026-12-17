@@ -1,8 +1,12 @@
 package org.postfly.destinations;
 
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.postfly.common.JsonFields;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -50,9 +54,9 @@ class DestinationController {
             UUID id,
             String name,
             String url,
-            List<String> headerNames,
+            @Nullable List<String> headerNames,
             boolean signingSecretSet,
-            String signingSecretHint,
+            @Nullable String signingSecretHint,
             int timeoutMs,
             int maxConcurrency,
             boolean paused,
@@ -63,24 +67,28 @@ class DestinationController {
 
     /** Every destination, the oldest first. */
     @GetMapping
-    DestinationList list() {
+    DestinationList listDestinations() {
         return new DestinationList(destinations.list().stream().map(this::viewOf).toList());
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    DestinationView create(@RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = DestinationSchemas.NEW)))
+    DestinationView createDestination(@RequestBody JsonNode body) {
         return viewOf(destinations.create(JsonFields.of(body, DestinationService.FIELDS)));
     }
 
     @GetMapping("/{id}")
-    DestinationView get(@PathVariable UUID id) {
+    DestinationView getDestination(@PathVariable UUID id) {
         return viewOf(destinations.find(id).orElseThrow(DestinationService::noSuchDestination));
     }
 
     /** Changes the fields that the request names, and leaves the others as they are. */
     @PatchMapping("/{id}")
-    DestinationView change(@PathVariable UUID id, @RequestBody JsonNode body) {
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            content = @Content(schema = @Schema(ref = DestinationSchemas.CHANGE)))
+    DestinationView changeDestination(@PathVariable UUID id, @RequestBody JsonNode body) {
         JsonFields fields = JsonFields.of(body, DestinationService.FIELDS);
         return viewOf(
                 destinations.update(id, fields).orElseThrow(DestinationService::noSuchDestination));
@@ -89,7 +97,7 @@ class DestinationController {
     /** Deletes a destination that no connection uses. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable UUID id) {
+    void deleteDestination(@PathVariable UUID id) {
         if (!destinations.delete(id)) {
             throw DestinationService.noSuchDestination();
         }
@@ -99,13 +107,17 @@ class DestinationController {
      * Holds the deliveries to the destination back. Pausing a paused destination changes nothing.
      */
     @PostMapping("/{id}/pause")
-    DestinationView pause(@PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
+    DestinationView pauseDestination(
+            @PathVariable UUID id,
+            @Parameter(hidden = true) @RequestBody(required = false) JsonNode body) {
         return setPaused(id, true, body);
     }
 
     /** Lets the deliveries to the destination go again, the ones that waited first. */
     @PostMapping("/{id}/resume")
-    DestinationView resume(@PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
+    DestinationView resumeDestination(
+            @PathVariable UUID id,
+            @Parameter(hidden = true) @RequestBody(required = false) JsonNode body) {
         return setPaused(id, false, body);
     }
 
@@ -114,7 +126,9 @@ class DestinationController {
      * 200} whenever the test was made, whatever the destination said: that is in the answer.
      */
     @PostMapping("/{id}/test")
-    TestResult test(@PathVariable UUID id, @RequestBody(required = false) JsonNode body) {
+    TestResult testDestination(
+            @PathVariable UUID id,
+            @Parameter(hidden = true) @RequestBody(required = false) JsonNode body) {
         JsonFields.takesNone(body, JsonFields.NO_FIELDS_MESSAGE);
         return destinations.test(id).orElseThrow(DestinationService::noSuchDestination);
     }

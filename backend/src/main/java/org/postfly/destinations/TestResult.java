@@ -1,5 +1,7 @@
 package org.postfly.destinations;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * What a test request to a destination came to.
  *
@@ -14,10 +16,10 @@ package org.postfly.destinations;
  */
 public record TestResult(
         boolean succeeded,
-        Integer statusCode,
-        Integer durationMs,
-        String responseSnippet,
-        String error) {
+        @Nullable Integer statusCode,
+        @Nullable Integer durationMs,
+        @Nullable String responseSnippet,
+        @Nullable String error) {
 
     /** Without the body of the answer, so that it cannot get into a log by accident. */
     @Override

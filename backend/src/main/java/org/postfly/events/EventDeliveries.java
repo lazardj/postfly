@@ -1,10 +1,12 @@
 package org.postfly.events;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.postfly.common.RedactedHeaders.HeaderView;
 
 /**
@@ -15,6 +17,14 @@ import org.postfly.common.RedactedHeaders.HeaderView;
  * this, and gives them in the form that the API answers with.
  */
 public interface EventDeliveries {
+
+    /**
+     * The names that the OpenAPI document has the states and the origins of a delivery under. The
+     * code that has the deliveries says which ones there are.
+     */
+    String STATE_SCHEMA = "DeliveryState";
+
+    String ORIGIN_SCHEMA = "DeliveryOrigin";
 
     /**
      * The states that a delivery can be in, as the API names them, in the order of a delivery's
@@ -66,13 +76,13 @@ public interface EventDeliveries {
             UUID id,
             UUID connectionId,
             UUID destinationId,
-            String state,
-            String origin,
-            UUID replayOf,
+            @Schema(ref = STATE_SCHEMA) String state,
+            @Schema(ref = ORIGIN_SCHEMA) String origin,
+            @Nullable UUID replayOf,
             int attemptCount,
-            Instant nextAttemptAt,
-            Integer lastStatus,
-            String lastError,
+            @Nullable Instant nextAttemptAt,
+            @Nullable Integer lastStatus,
+            @Nullable String lastError,
             Instant createdAt,
             Instant updatedAt,
             List<AttemptView> attempts) {}
@@ -90,9 +100,9 @@ public interface EventDeliveries {
             UUID id,
             int attemptNumber,
             Instant attemptedAt,
-            Integer statusCode,
-            Integer durationMs,
-            List<HeaderView> responseHeaders,
-            String responseSnippet,
-            String error) {}
+            @Nullable Integer statusCode,
+            @Nullable Integer durationMs,
+            @Nullable List<HeaderView> responseHeaders,
+            @Nullable String responseSnippet,
+            @Nullable String error) {}
 }

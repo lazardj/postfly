@@ -22,7 +22,9 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,7 @@ import org.postfly.TestAdmin;
 import org.postfly.TestData;
 import org.postfly.common.Header;
 import org.postfly.connections.Connection;
+import org.postfly.openapi.ServedDocument;
 import org.postfly.sources.Source;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -87,6 +90,50 @@ class EventListTests {
     @AfterEach
     void cleanUp() {
         data.deleteEverything();
+    }
+
+    /** A parameter that the list takes and the document does not name is one nobody finds. */
+    @Test
+    void openApiDocumentNamesTheParametersThatTheListTakes() {
+        JsonNode document = ServedDocument.read(mvc, session);
+
+        assertThat(ServedDocument.operation(document, "listEvents").queryParameters())
+                .isEqualTo(EventController.PARAMETERS)
+                .hasSize(7);
+    }
+
+    @Test
+    void openApiDocumentSaysWhatEachParameterIsAndThatNoneIsNeeded() {
+        JsonNode document = ServedDocument.read(mvc, session);
+        JsonNode parameters =
+                ServedDocument.operation(document, "listEvents").says().get("parameters");
+
+        Map<String, JsonNode> schemas = new TreeMap<>();
+        for (JsonNode parameter : parameters) {
+            assertThat(parameter.propertyNames()).containsExactly("name", "in", "schema");
+            schemas.put(parameter.get("name").stringValue(), parameter.get("schema"));
+        }
+        String id = "{\"type\": \"string\", \"format\": \"uuid\"}";
+        String time = "{\"type\": \"string\", \"format\": \"date-time\"}";
+        String text = "{\"type\": \"string\"}";
+        assertThat(schemas)
+                .isEqualTo(
+                        Map.of(
+                                "source", json.readTree(id),
+                                "state",
+                                        json.readTree(
+                                                "{\"$ref\":"
+                                                    + " \"#/components/schemas/DeliveryState\"}"),
+                                "from", json.readTree(time),
+                                "to", json.readTree(time),
+                                "q", json.readTree(text),
+                                "cursor", json.readTree(text),
+                                "limit",
+                                        json.readTree(
+                                                """
+                                                {"type": "integer", "minimum": 1, "maximum": 200,
+                                                 "default": 50}
+                                                """)));
     }
 
     // What a list shows

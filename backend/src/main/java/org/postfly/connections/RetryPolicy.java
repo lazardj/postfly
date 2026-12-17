@@ -56,9 +56,14 @@ public record RetryPolicy(
                     0.2,
                     false);
 
+    static final String MAX_ATTEMPTS = "maxAttempts";
+    static final String SCHEDULE = "schedule";
+    static final String JITTER = "jitter";
+    static final String RETRY_ON_4XX = "retryOn4xx";
+
+    static final Set<String> FIELDS = Set.of(MAX_ATTEMPTS, SCHEDULE, JITTER, RETRY_ON_4XX);
+
     private static final String FIELD = "retryPolicy";
-    private static final Set<String> FIELDS =
-            Set.of("maxAttempts", "schedule", "jitter", "retryOn4xx");
     private static final Pattern WAIT = Pattern.compile("(\\d{1,9})([smhd])");
 
     public RetryPolicy {
@@ -89,10 +94,10 @@ public record RetryPolicy(
             }
         }
         return new RetryPolicy(
-                maxAttempts(json.get("maxAttempts")),
-                schedule(json.get("schedule")),
-                jitter(json.get("jitter")),
-                retryOn4xx(json.get("retryOn4xx")));
+                maxAttempts(json.get(MAX_ATTEMPTS)),
+                schedule(json.get(SCHEDULE)),
+                jitter(json.get(JITTER)),
+                retryOn4xx(json.get(RETRY_ON_4XX)));
     }
 
     /**
@@ -110,13 +115,13 @@ public record RetryPolicy(
     /** The JSON form, with every field written out. */
     public JsonNode toJson() {
         ObjectNode json = JsonMapper.shared().createObjectNode();
-        json.put("maxAttempts", maxAttempts);
-        ArrayNode waits = json.putArray("schedule");
+        json.put(MAX_ATTEMPTS, maxAttempts);
+        ArrayNode waits = json.putArray(SCHEDULE);
         for (Duration wait : schedule) {
             waits.add(format(wait));
         }
-        json.put("jitter", jitter);
-        json.put("retryOn4xx", retryOn4xx);
+        json.put(JITTER, jitter);
+        json.put(RETRY_ON_4XX, retryOn4xx);
         return json;
     }
 

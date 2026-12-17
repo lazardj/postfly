@@ -34,6 +34,8 @@ container.
   `localhost:5432` and `POSTFLY_ENCRYPTION_KEY` in the environment (see the README).
 - `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container and a
   fixed test key.
+- `./mvnw test -Dtest=OpenApiCopyTests -Dpostfly.openapi.write=true`: write the copy of the
+  OpenAPI document that the web app's client is generated from, after a change of the API.
 
 Web, run at the repository root. The pnpm version is pinned in `package.json`.
 
@@ -151,6 +153,9 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   leaves the others. `null` takes away what a thing can be without, and is refused for the
   rest. A URL that takes no fields, such as `/pause`, refuses a body that has some
   (`JsonFields.takesNone`).
+- The few bodies that are read into a record (the setup, a sign-in, a new API key) get no
+  number and no `true` in the place of a text either (`JsonConfig`). Such a body is answered
+  as one that cannot be read (`invalid_body`).
 - A change reads its row under a lock first (`lockById` of `SourceRepository`, of
   `DestinationRepository` and of `ConnectionRepository`), in one transaction with the write.
   Two changes at the same moment then happen one after the other, and the second one is
@@ -232,6 +237,37 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   (`server.forward-headers-strategy: none`): it rewrites the headers of every request, and a
   webhook is stored with the headers that it came with.
 
+### OpenAPI
+
+- The API describes itself at `/api/openapi.json` (springdoc, and as YAML at
+  `/api/openapi.json.yaml`), to whoever is signed in or has a key, like the rest of `/api/**`.
+  Nothing else of springdoc is served: no Swagger UI, nothing under `/v3`.
+- What an answer looks like is read from the record that the handler returns. Every field of
+  an answer is always there (`DocumentRules` says so for all of them), and one that can be
+  `null` says so with `@Nullable` (JSpecify). A field whose value has no class of its own, such
+  as the filter rules, points at a declared schema with `@Schema(ref = ...)`.
+- What a request takes is declared, because no class stands for a body that is read field by
+  field. A feature declares its schemas in an `ApiSchemas` bean (`SourceSchemas`), builds them
+  with `ApiSchema`, and the handler names one with swagger's `@RequestBody` on the method. Not
+  with `@Schema` on the parameter: that rewrites the schema of every `JsonNode`. A body that
+  takes no fields is hidden (`@Parameter(hidden = true)`). A query parameter is declared with
+  `@Parameter` on the handler.
+- The id of an operation is the name of its handler, so every handler has a name of its own
+  (`listSources`, not `list`). The web app's client calls them by these names.
+- Who an operation lets in is written by `ApiAccessDocument`, from the rules of
+  `SecurityConfig`. The errors are described once, as the `default` answer of every operation
+  (`ApiError`), and the document has no texts that explain: the guides in `docs/` do that.
+- The document is held to the API by tests, not by review. Every request that an integration
+  test sends is checked against it (`DocumentCheckConfiguration`, a part of
+  `@IntegrationTest`): an answer that the document does not describe fails the test that got
+  it. `RequestSchemaTests` sends what the schema of each body takes and refuses, field by
+  field, so an operation with a body is added to its table. The `*SchemasTests` of a feature
+  keep the fields of its schemas the same as those that its service reads. `SchemaCheck` knows
+  the keywords that the document uses and fails on any other, so teach it a new one.
+- `apps/web/lib/api/openapi.json` is a copy of the document, in the repository so that the web
+  app builds without a running backend. `OpenApiCopyTests` fails while it is stale and writes
+  it again (see the commands). Never edit it by hand.
+
 ### Web
 
 - Add shadcn components with the CLI, run from `apps/web` (`pnpm dlx shadcn@latest add badge`),
@@ -262,8 +298,8 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - Spotless enforces it for Java in `backend/` (google-java-format, AOSP style: 4-space indent).
   `./mvnw verify` fails on unformatted code; `./mvnw spotless:apply` fixes it.
 - Exceptions: lines that cannot be broken (URLs, long Tailwind class strings, Markdown table
-  rows) and generated or tool-managed content (lockfiles, generated API clients, the Next.js
-  block in `apps/web/AGENTS.md`).
+  rows) and generated or tool-managed content (lockfiles, the copy of the OpenAPI document
+  and the client generated from it, the Next.js block in `apps/web/AGENTS.md`).
 
 ## Out of scope for v0.1
 

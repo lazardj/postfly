@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.postfly.auth.SignInAttempts.Attempt;
 import org.postfly.common.ApiException;
 import org.slf4j.Logger;
@@ -58,7 +59,7 @@ class AuthController {
      * @param setupRequired whether the admin account has yet to be created
      * @param user who is signed in, or {@code null}
      */
-    record SessionView(boolean setupRequired, UserView user) {}
+    record SessionView(boolean setupRequired, @Nullable UserView user) {}
 
     record UserView(UUID id, String email) {}
 
@@ -75,7 +76,7 @@ class AuthController {
 
     /** The web app asks this first, to know which page to show. */
     @GetMapping("/session")
-    SessionView session(@AuthenticationPrincipal SignedIn signedIn) {
+    SessionView getSession(@AuthenticationPrincipal SignedIn signedIn) {
         if (signedIn != null) {
             return new SessionView(false, new UserView(signedIn.userId(), signedIn.email()));
         }

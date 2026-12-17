@@ -107,6 +107,16 @@ pnpm exec turbo run lint typecheck build
 The backend tests start PostgreSQL in a container, so Docker must be running. The project's
 conventions are in [AGENTS.md](AGENTS.md).
 
+### After a change of the API
+
+The API describes itself in an OpenAPI document, at `/api/openapi.json`. The repository has a
+copy of it in `apps/web/lib/api/openapi.json`, and `./mvnw verify` fails while the copy is not
+the document that the API serves. Write it again after a change of the API:
+
+```sh
+(cd backend && ./mvnw test -Dtest=OpenApiCopyTests -Dpostfly.openapi.write=true)
+```
+
 ### Load test
 
 `deploy/loadtest/run.sh` measures how many webhooks Postfly takes in a second and how long it

@@ -1,7 +1,10 @@
 package org.postfly.connections.filter;
 
+import io.swagger.v3.oas.models.media.Schema;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import org.postfly.openapi.ApiSchema;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -29,6 +32,23 @@ public final class FilterRules {
 
     private FilterRules(List<FilterRule> rules) {
         this.rules = rules;
+    }
+
+    /**
+     * One rule, for the OpenAPI document. It says which fields a rule has. That a rule has either
+     * {@code path} or {@code header}, and which value goes with which operator, is checked when the
+     * rules are read ({@link #parse}).
+     */
+    public static Schema<?> ruleSchema() {
+        return ApiSchema.fields()
+                .optional(FilterRule.PATH, ApiSchema.text())
+                .optional(FilterRule.HEADER, ApiSchema.text())
+                .required(
+                        FilterRule.OP,
+                        ApiSchema.oneOf(
+                                Arrays.stream(Operator.values()).map(Operator::jsonName).toList()))
+                .optional(FilterRule.VALUE, ApiSchema.anything())
+                .schema();
     }
 
     /** No rules: every webhook matches. */

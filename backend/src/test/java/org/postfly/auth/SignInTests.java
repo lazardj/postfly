@@ -355,6 +355,53 @@ class SignInTests {
         assertThat(sessionCount()).isZero();
     }
 
+    /**
+     * A number is no password, not even where the password is the digits of the number. Jackson
+     * alone would read the number as that text and sign the request in.
+     */
+    @Test
+    void numberDoesNotSignInWhereThePasswordIsItsDigits() {
+        String digits = "314159265358979";
+        accounts.resetPassword(EMAIL, digits);
+
+        MvcTestResult result =
+                loginWith("{\"email\": \"%s\", \"password\": %s}".formatted(EMAIL, digits));
+
+        assertThat(result)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.error.code")
+                .isEqualTo("invalid_body");
+        assertThat(setCookies(result, "postfly_session")).isEmpty();
+        assertThat(sessionCount()).isZero();
+        assertThat(login(EMAIL, digits)).as("the text is the password").hasStatus(HttpStatus.OK);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"email\": 5, \"password\": \"correct horse battery staple\"}",
+                "{\"email\": true, \"password\": \"correct horse battery staple\"}",
+                "{\"email\": [\"ana@example.test\"], \"password\": \"correct horse battery"
+                        + " staple\"}",
+                "{\"email\": \"ana@example.test\", \"password\": 1.5}",
+                "{\"email\": \"ana@example.test\", \"password\": false}",
+                "{\"email\": \"ana@example.test\", \"password\": {\"is\": \"a\"}}"
+            })
+    void signInTakesNoValueOfAnotherKindForATextAndCountsNoAttempt(String body) {
+        MvcTestResult result = loginWith(body);
+
+        assertThat(result)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.error.code")
+                .isEqualTo("invalid_body");
+        assertThat(sessionCount()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM sign_in_attempts").query(Long.class).single())
+                .as("a body that cannot be read is no guess at a password")
+                .isZero();
+    }
+
     @Test
     void signInTakesJsonOnly() {
         MvcTestResult result =

@@ -3,6 +3,7 @@ package org.postfly.auth;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.postfly.common.ApiError;
 import org.postfly.common.ApiException;
 import org.springframework.http.HttpStatus;
@@ -47,8 +48,8 @@ class ApiKeyController {
             String name,
             String prefix,
             Instant createdAt,
-            Instant lastUsedAt,
-            Instant revokedAt) {
+            @Nullable Instant lastUsedAt,
+            @Nullable Instant revokedAt) {
 
         static KeyView of(ApiKey key) {
             return new KeyView(
@@ -72,8 +73,8 @@ class ApiKeyController {
             String prefix,
             String key,
             Instant createdAt,
-            Instant lastUsedAt,
-            Instant revokedAt) {
+            @Nullable Instant lastUsedAt,
+            @Nullable Instant revokedAt) {
 
         /** Without the key, so that it cannot get into a log by accident. */
         @Override
@@ -87,14 +88,15 @@ class ApiKeyController {
 
     /** Every key, also the revoked ones, the newest first. */
     @GetMapping
-    KeyList list() {
+    KeyList listApiKeys() {
         return new KeyList(keys.list().stream().map(KeyView::of).toList());
     }
 
     /** Creates a key. The answer shows it, this once. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    CreatedKeyView create(@RequestBody NewKey wanted, @AuthenticationPrincipal SignedIn signedIn) {
+    CreatedKeyView createApiKey(
+            @RequestBody NewKey wanted, @AuthenticationPrincipal SignedIn signedIn) {
         ApiKeys.Created created = keys.create(wanted.name(), signedIn.userId());
         ApiKey key = created.key();
         return new CreatedKeyView(
@@ -113,7 +115,7 @@ class ApiKeyController {
      */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void revoke(@PathVariable UUID id) {
+    void revokeApiKey(@PathVariable UUID id) {
         if (!keys.revoke(id)) {
             throw new ApiException(HttpStatus.NOT_FOUND, ApiError.NOT_FOUND, NO_SUCH_KEY_MESSAGE);
         }

@@ -42,7 +42,7 @@ class SecurityConfig {
     static final String CSRF_HEADER = "X-XSRF-TOKEN";
 
     /** What the API answers without a sign-in: the requests that lead to one, and the way out. */
-    private static final String[] PUBLIC_API = {
+    static final String[] PUBLIC_API = {
         "/api/auth/session", "/api/auth/setup", "/api/auth/login", "/api/auth/logout"
     };
 
@@ -50,7 +50,7 @@ class SecurityConfig {
      * What takes a signed-in user and no API key: the API keys themselves. A key that could create
      * keys would outlive its own revocation, in the keys that it created.
      */
-    private static final String FOR_USERS_ONLY = "/api/api-keys/**";
+    static final String FOR_USERS_ONLY = "/api/api-keys/**";
 
     @Bean
     @Order(1)

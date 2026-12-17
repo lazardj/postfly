@@ -1,11 +1,17 @@
 package org.postfly.events;
 
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.postfly.common.ApiError;
 import org.postfly.common.ApiException;
 import org.postfly.common.InvalidInputException;
@@ -83,11 +89,11 @@ class EventController {
             UUID sourceId,
             String method,
             String path,
-            String query,
-            String contentType,
+            @Nullable String query,
+            @Nullable String contentType,
             int bodySize,
             boolean verified,
-            String dedupeKey,
+            @Nullable String dedupeKey,
             Instant receivedAt,
             DeliveryCounts deliveryCounts) {}
 
@@ -95,7 +101,7 @@ class EventController {
      * @param nextCursor what to send as {@code cursor} for the events that come next, or {@code
      *     null} if there are no more
      */
-    record EventList(List<EventView> items, String nextCursor) {}
+    record EventList(List<EventView> items, @Nullable String nextCursor) {}
 
     /**
      * An event with what became of it. The body is not in it: it has a URL of its own.
@@ -109,12 +115,12 @@ class EventController {
             UUID sourceId,
             String method,
             String path,
-            String query,
+            @Nullable String query,
             List<HeaderView> headers,
-            String contentType,
+            @Nullable String contentType,
             int bodySize,
             boolean verified,
-            String dedupeKey,
+            @Nullable String dedupeKey,
             Instant receivedAt,
             List<DeliveryView> deliveries) {}
 
@@ -134,7 +140,36 @@ class EventController {
      * </ul>
      */
     @GetMapping
-    EventList list(HttpServletRequest request) {
+    @Parameter(
+            name = OF_SOURCE,
+            in = ParameterIn.QUERY,
+            schema = @Schema(type = "string", format = "uuid"))
+    @Parameter(
+            name = WITH_STATE,
+            in = ParameterIn.QUERY,
+            schema = @Schema(ref = EventDeliveries.STATE_SCHEMA))
+    @Parameter(
+            name = FROM,
+            in = ParameterIn.QUERY,
+            schema = @Schema(type = "string", format = "date-time"))
+    @Parameter(
+            name = TO,
+            in = ParameterIn.QUERY,
+            schema = @Schema(type = "string", format = "date-time"))
+    // Without its largest length: the spaces around the text do not count, and a schema cannot
+    // say that.
+    @Parameter(name = SEARCH, in = ParameterIn.QUERY, schema = @Schema(type = "string"))
+    @Parameter(name = CURSOR, in = ParameterIn.QUERY, schema = @Schema(type = "string"))
+    @Parameter(
+            name = LIMIT,
+            in = ParameterIn.QUERY,
+            schema =
+                    @Schema(
+                            type = "integer",
+                            minimum = "1",
+                            maximum = "" + MAX_LIMIT,
+                            defaultValue = "" + DEFAULT_LIMIT))
+    EventList listEvents(HttpServletRequest request) {
         QueryParams params = QueryParams.of(request, PARAMETERS);
         Integer limit = params.wholeNumber(LIMIT, 1, MAX_LIMIT);
         EventService.Page page =
@@ -155,7 +190,7 @@ class EventController {
     }
 
     @GetMapping("/{id}")
-    EventDetailView get(@PathVariable UUID id) {
+    EventDetailView getEvent(@PathVariable UUID id) {
         EventService.Detail detail = events.find(id).orElseThrow(EventController::noSuchEvent);
         EventSummary event = detail.event();
         return new EventDetailView(
@@ -181,7 +216,13 @@ class EventController {
      * this URL, signed in as they are.
      */
     @GetMapping("/{id}/body")
-    ResponseEntity<byte[]> body(@PathVariable UUID id) {
+    @ApiResponse(
+            responseCode = "200",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                            schema = @Schema(type = "string", format = "binary")))
+    ResponseEntity<byte[]> getEventBody(@PathVariable UUID id) {
         EventBody body = events.body(id).orElseThrow(EventController::noSuchEvent);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)

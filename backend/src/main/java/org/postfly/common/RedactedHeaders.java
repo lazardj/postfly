@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The headers whose values the API does not show: those that carry a token, a cookie or a
@@ -90,7 +91,7 @@ public final class RedactedHeaders {
      * @param value the value, or {@code null} if it is left out
      * @param redacted whether the value is left out
      */
-    public record HeaderView(String name, String value, boolean redacted) {
+    public record HeaderView(String name, @Nullable String value, boolean redacted) {
 
         /** Without the value, as {@link Header}: what is not left out can still be private. */
         @Override

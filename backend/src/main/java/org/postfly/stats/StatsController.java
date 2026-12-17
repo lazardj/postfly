@@ -21,7 +21,7 @@ class StatsController {
     }
 
     @GetMapping
-    Stats stats(HttpServletRequest request) {
+    Stats getStats(HttpServletRequest request) {
         QueryParams.takesNone(request);
         return stats.now();
     }
