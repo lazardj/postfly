@@ -36,3 +36,12 @@ export function isSignedOut(error: unknown): boolean {
 export function messageOf(error: unknown): string {
   return apiProblem(error)?.message ?? UNREACHABLE
 }
+
+/**
+ * The field of the request that the API refused, or `undefined` if it was not one field: the
+ * API names it for a value that cannot be used (`details.field`).
+ */
+export function fieldOf(error: unknown): string | undefined {
+  const field = apiProblem(error)?.details?.field
+  return typeof field === "string" ? field : undefined
+}

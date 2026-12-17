@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { apiProblem, isSignedOut, messageOf, UNREACHABLE } from "./errors"
+import { apiProblem, fieldOf, isSignedOut, messageOf, UNREACHABLE } from "./errors"
 
 const refused = (code: string, message = "The name is taken.") => ({
   error: { code, message, details: {} },
@@ -63,5 +63,29 @@ describe("the message for a failed request", () => {
 
   test("never repeats what an error outside the API said", () => {
     expect(messageOf(new Error("connect ECONNREFUSED 10.0.0.7:8080"))).toBe(UNREACHABLE)
+  })
+})
+
+describe("the field that the API refused", () => {
+  test("is the one that the details name", () => {
+    const error = {
+      error: {
+        code: "invalid_input",
+        message: "Enter a password.",
+        details: { field: "password" },
+      },
+    }
+
+    expect(fieldOf(error)).toBe("password")
+  })
+
+  test.each([
+    ["a refusal that is about no field", refused("setup_done")],
+    ["a field that is no text", { error: { code: "a", message: "b", details: { field: 7 } } }],
+    ["a refusal without details", { error: { code: "a", message: "b" } }],
+    ["a request that got no answer", new TypeError("Failed to fetch")],
+    ["nothing", undefined],
+  ])("is none for %s", (_, error) => {
+    expect(fieldOf(error)).toBe(undefined)
   })
 })

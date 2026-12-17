@@ -2,16 +2,15 @@
 
 import { useEffect } from "react"
 
-import { Button } from "@workspace/ui/components/button"
 import { Separator } from "@workspace/ui/components/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@workspace/ui/components/sidebar"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { AppBreadcrumbs } from "@/components/app-breadcrumbs"
 import { AppSidebar } from "@/components/app-sidebar"
+import { NoAnswer } from "@/components/no-answer"
 import { useSession } from "@/hooks/use-session"
 import { useSidebarOpen } from "@/hooks/use-sidebar-open"
-import { messageOf } from "@/lib/api/errors"
 import { redirectFor } from "@/lib/auth/guard"
 
 /** What stands in the place of a page until it is known who is signed in. */
@@ -23,18 +22,6 @@ function PageSkeleton() {
         <Skeleton className="h-4 w-72 max-w-full" />
       </div>
       <Skeleton className="h-64 w-full" />
-    </div>
-  )
-}
-
-/** What stands in the place of a page when the API did not say who is signed in. */
-function NoAnswer({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex flex-col items-start gap-3 text-sm">
-      <p>{messageOf(error)}</p>
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        Try again
-      </Button>
     </div>
   )
 }

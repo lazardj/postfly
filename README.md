@@ -18,7 +18,8 @@ PostgreSQL: no Redis, no Kafka, no other services.
 
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
 > webhooks, and everything is set up and inspected through [its API](docs/api.md). The web UI
-> is being built: its frame is there, and its pages are still empty.
+> is being built: you can create the admin account and sign in, and the pages behind the
+> sign-in are still empty.
 
 ## What it does
 
@@ -51,11 +52,14 @@ the volume `postfly-data`. Back it up as well as the database: without the key t
 cannot be read (see [Encryption key](docs/configuration.md#encryption-key)). All settings are
 in [docs/configuration.md](docs/configuration.md).
 
-Until the web UI is there, Postfly is set up through its API. Give it an admin account with
-`POSTFLY_ADMIN_EMAIL` and `POSTFLY_ADMIN_PASSWORD` in `deploy/.env`
-(see [The admin account](docs/configuration.md#the-admin-account)), and create an API key as
-[docs/api.md](docs/api.md#the-first-key) shows. The same guide has the requests that create a
-source, a destination and the connection between them.
+A new instance has no admin. The page that opens creates the account, for whoever gets there
+first. For an instance that others can reach, set `POSTFLY_ADMIN_EMAIL` and
+`POSTFLY_ADMIN_PASSWORD` in `deploy/.env` instead, so that the account is yours from the start
+(see [The admin account](docs/configuration.md#the-admin-account)).
+
+The pages behind the sign-in are still being built. Until they are there, Postfly is set up
+through its API: create an API key as [docs/api.md](docs/api.md#the-first-key) shows. The same
+guide has the requests that create a source, a destination and the connection between them.
 
 ## Development
 

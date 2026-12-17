@@ -391,6 +391,22 @@ Whole stack, built from the checkout:
 - When any request is answered with `unauthenticated`, the question who is signed in is asked
   again (`createQueryClient`), so a sign-in that ran out leads to the sign-in page from
   wherever it is noticed. A page needs no handling of its own for that.
+- The pages before the sign-in are in `app/(auth)/`: `/login` and `/setup`, both forms of
+  `login-form.tsx` (the shadcn block `login-01`). Each says for itself who may stay
+  (`signInRedirect`, `setupRedirect`): the setup is there only while the instance has no
+  admin, and whoever is signed in is sent on.
+- After a sign-in the page goes to `safeNext(next)` and nowhere else. Anyone can write the
+  `next` of a link to the sign-in page, so nothing but a path of this app gets through, and
+  what is gone to is the path as a browser reads it. `guard.test.ts` has the addresses that
+  must not get through. Add to them, never take one away.
+- Going from one of these areas to the other (in after a sign-in, out for a sign-in or after
+  a sign-out) is a whole new page (`window.location`), not a step of the router of Next.js.
+  Nothing that the admin saw stays in memory, and the address is the one that was written:
+  the router turned `/login?next=/events` into `next=%2Fevents`.
+- A form sends what was typed and shows what the API says about it, at the field that the API
+  names (`fieldOf`) or below the fields. It has no rules of its own about what a value must be
+  like. What the API cannot see, such as a password that was typed twice, the form checks.
+  Its button is off while the answer is on its way.
 - A page of the sidebar is an item in `lib/navigation.ts`. Which item is marked, the
   breadcrumbs and the title in the sidebar come from there. `navigation.test.ts` looks for
   the file of every page.
@@ -409,6 +425,11 @@ Whole stack, built from the checkout:
   there. A test signs in through the API (`signIn`), each for itself, unless it is about the
   sign-in page. It finds what it looks at as a user would, by role and name, and the parts of
   the frame through `shell()`.
+- The Postfly of the end-to-end tests starts without an admin. The tests in
+  `admin.setup.ts` go through the setup page, in their order, before all others. Postfly
+  refuses an address after 10 sign-ins that failed, and every test comes from one address:
+  one test fails two sign-ins for real, and any other one gives the page an answer of its
+  own (`page.route`).
 - `block-leftovers.test.ts` looks for the sample data of the shadcn blocks, and
   `static-export.test.ts` for what needs a server of Next.js. CI fails on a warning of the
   build of the export.
