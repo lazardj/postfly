@@ -3,7 +3,7 @@ import { createServer } from "node:net"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 
 import { ADMIN, ADMIN_INITIALS, send, signIn } from "./support/admin"
-import { PAGES, shell } from "./support/shell"
+import { atRest, PAGES, shell } from "./support/shell"
 
 const DOCS = "https://github.com/lazardj/postfly/tree/main/docs"
 
@@ -22,7 +22,7 @@ async function closedPort(): Promise<number> {
 async function openUserMenu(page: Page) {
   const { userButton, menu } = shell(page)
   await userButton.click()
-  await expect(menu).toBeVisible()
+  await atRest(menu)
   return menu
 }
 
@@ -280,6 +280,7 @@ test.describe("the user menu", () => {
     const choose = async (theme: string) => {
       const menu = await openUserMenu(page)
       await menu.getByRole("menuitem", { name: "Theme" }).click()
+      await atRest(shell(page).themes)
       await shell(page).themes.getByRole("menuitemradio", { name: theme }).click()
       // A choice leaves the menu open, so that the next one is a click away.
       await expect(menu).toBeVisible()

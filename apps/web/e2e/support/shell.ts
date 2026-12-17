@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import { expect, type Locator, type Page } from "@playwright/test"
 
 /** The pages of the sidebar: what the item says, and the path that it leads to. */
 export const PAGES = [
@@ -33,4 +33,20 @@ export function shell(page: Page) {
     themes: page.locator('[data-slot="dropdown-menu-sub-content"]'),
     failedCount: page.locator('[data-slot="sidebar-menu-badge"]'),
   }
+}
+
+/**
+ * Waits until something that opens with a movement, such as a menu, is there and has stopped
+ * moving. A test clicks into it only after that.
+ *
+ * Playwright brings what it clicks into view first. For something that still moves it does
+ * that by scrolling the page, which a long page lets it do even while an open menu holds the
+ * page still for everybody else. The menu then moves away from under the pointer and closes.
+ */
+export async function atRest(opened: Locator) {
+  await expect(opened).toBeVisible()
+  await opened.evaluate(async (element) => {
+    const moving = element.getAnimations({ subtree: true })
+    await Promise.all(moving.map((animation) => animation.finished.catch(() => undefined)))
+  })
 }

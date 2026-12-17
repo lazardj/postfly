@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test"
 
 import { ADMIN, signIn } from "./support/admin"
 import { authPage, holdBack, requestsTo } from "./support/auth"
-import { shell } from "./support/shell"
+import { atRest, shell } from "./support/shell"
 
 const LOGIN = "/api/auth/login"
 const WRONG = "Email or password is incorrect."
@@ -348,6 +348,7 @@ test.describe("the admin who is signed in already", () => {
   test("finds the sign-in page after signing out, and can sign in again", async ({ page }) => {
     await page.goto("/sources")
     await shell(page).userButton.click()
+    await atRest(shell(page).menu)
     await shell(page).menu.getByRole("menuitem", { name: "Log out" }).click()
 
     await expect(page).toHaveURL(/\/login$/)

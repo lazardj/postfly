@@ -407,6 +407,25 @@ Whole stack, built from the checkout:
   names (`fieldOf`) or below the fields. It has no rules of its own about what a value must be
   like. What the API cannot see, such as a password that was typed twice, the form checks.
   Its button is off while the answer is on its way.
+- A list is a `DataTable` (`components/data-table.tsx`, on TanStack Table). The API sorts,
+  narrows and pages every list, so the table uses none of the features of TanStack Table: it
+  says which columns there are. The columns are a constant and the rows a memo, or the table
+  works out every row again with each look.
+- What narrows a list is in the address of the page (`lib/events/filters.ts`): a reload, a
+  link and the way back from the sign-in page lead to the same list. It is read with
+  `useSearchParams`, inside a `Suspense`, and changed with `history.replaceState`
+  (`useEventFilters`), so the way back leads off the list and not through every filter that
+  was tried. A filter of the API goes to the API as the address has it, and the page shows
+  what the API says about it.
+- The list of events asks the API again every 5 seconds (`REFRESH_INTERVAL`) until it is
+  paused, and a pause holds also when the window gets the focus back. Neither asks again for
+  what the API refused. A later page of the list starts at the cursor of the API, which is
+  kept in memory and not in the address.
+- Nothing reads the clock while it renders. What goes by the time, such as "the last hour",
+  takes it from `useMinute`, an outside store that moves on once a minute.
+- A state of a delivery is shown by `DeliveryStateBadge`: an icon, words and a color, never a
+  color alone. `lib/deliveries/states.ts` has the states, in the order in which they ask for
+  a look, and its test fails when the API has a state that the web app does not know.
 - A page of the sidebar is an item in `lib/navigation.ts`. Which item is marked, the
   breadcrumbs and the title in the sidebar come from there. `navigation.test.ts` looks for
   the file of every page.
@@ -430,6 +449,13 @@ Whole stack, built from the checkout:
   refuses an address after 10 sign-ins that failed, and every test comes from one address:
   one test fails two sign-ins for real, and any other one gives the page an answer of its
   own (`page.route`).
+- A test makes what it looks at through the API (`e2e/support/data.ts`): sources, webhooks,
+  and deliveries to a destination on this machine (`startDestination`), which answers by the
+  path that it is asked at. A test that waits for time to pass moves the clock of the page
+  (`page.clock`) and does not sleep.
+- A test clicks into a menu or a list of options only when that has stopped moving
+  (`atRest`). Playwright scrolls a long page to bring something that still moves into view,
+  and the menu then closes. A user cannot do that: an open menu holds the page still.
 - `block-leftovers.test.ts` looks for the sample data of the shadcn blocks, and
   `static-export.test.ts` for what needs a server of Next.js. CI fails on a warning of the
   build of the export.
@@ -454,6 +480,11 @@ Whole stack, built from the checkout:
   image in a guide is a file in the repository, and `DocsLinksTests` looks for each one.
 - No hard-coded hex colors in components. Use the theme tokens from
   `packages/ui/src/styles/globals.css` or Tailwind's `orange` and `stone` classes.
+- Orange is for Postfly and for what the admin does, never for a state. A state has a color
+  of its own from Tailwind (`DeliveryStateBadge`): stone for pending and filtered, sky for in
+  flight, amber for retrying, emerald for succeeded, red for failed. Text on a tint of its own
+  color takes the dark step (`text-red-800` on `bg-red-50`): the `destructive` token on its
+  tint has a contrast of 4:1, and text needs 4.5:1. The end-to-end tests measure it.
 - Orange fills use the `primary` token with dark text on top. Orange text and links use
   `text-orange-700 dark:text-orange-400`, because the primary orange is too light for text on
   a white background.
