@@ -2181,6 +2181,7 @@
       },
       "EmailAndPassword": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "email": {
             "type": "string"
@@ -2593,6 +2594,7 @@
       },
       "NewKey": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "name": {
             "type": "string"

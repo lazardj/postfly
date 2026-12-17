@@ -3,11 +3,13 @@ package org.postfly.destinations;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.postfly.common.JsonFields;
+import org.postfly.common.QueryParams;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -67,7 +69,8 @@ class DestinationController {
 
     /** Every destination, the oldest first. */
     @GetMapping
-    DestinationList listDestinations() {
+    DestinationList listDestinations(HttpServletRequest request) {
+        QueryParams.takesNone(request);
         return new DestinationList(destinations.list().stream().map(this::viewOf).toList());
     }
 

@@ -682,6 +682,23 @@ class SourceEndpointTests {
                 .isStrictlyEqualTo("{\"items\": []}");
     }
 
+    /** A list that looks narrowed would be taken for one that was. */
+    @ParameterizedTest
+    @CsvSource({
+        "?verifier=github, verifier",
+        "?enabled=true, enabled",
+        "?limit=1&cursor=x, cursor",
+        "?x, x",
+    })
+    void listTakesNoParametersAndRefusesOne(String query, String named) {
+        api.created("{\"name\": \"zebra\", \"verifier\": \"none\"}");
+
+        MvcTestResult result =
+                TestAdmin.signedIn(mvc.get().uri("/api/sources" + query), session).exchange();
+
+        assertRefused(result, named, "This URL takes no parameters.");
+    }
+
     @Test
     void listHasEverySourceTheOldestFirstAsReadingItAnswers() {
         JsonNode first = api.created("{\"name\": \"zebra\", \"verifier\": \"none\"}");

@@ -2,6 +2,7 @@ package org.postfly.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.postfly.ApiAnswers.assertRefused;
 
 import jakarta.servlet.http.Cookie;
 import java.net.URI;
@@ -59,6 +60,8 @@ class AuthEndpointTests {
     private static final String NOT_AN_ADDRESS = "This is not an email address.";
     private static final String NO_ADDRESS = "Enter an email address.";
     private static final String NO_PASSWORD = "Enter a password.";
+    private static final String EMAIL_AND_PASSWORD_ONLY =
+            "The request has a field that this URL does not take. It takes: email, password.";
 
     @LocalServerPort private int port;
 
@@ -329,6 +332,63 @@ class AuthEndpointTests {
         assertThat(users.count()).isZero();
     }
 
+    /**
+     * Jackson alone would skip the field, and the setup would answer as if it had counted: as if
+     * the new admin had the role or the id that the request named.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"role", "id", "name", "Email", "passwordAgain", "pass_word.2-x"})
+    void setupRefusesAFieldThatItDoesNotTakeAndNamesIt(String field) {
+        MvcTestResult result =
+                setupWith(
+                        "{\"email\": \"%s\", \"password\": \"%s\", \"%s\": \"admin\"}"
+                                .formatted(EMAIL, PASSWORD, field));
+
+        assertRefused(result, field, EMAIL_AND_PASSWORD_ONLY);
+        assertThat(users.count()).isZero();
+    }
+
+    /** The answer is the same whatever the field holds, and whatever else the body has. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{\"role\": \"admin\"}",
+                "{\"role\": null, \"email\": \"ana@example.test\"}",
+                "{\"role\": {\"is\": [\"owner\", 1]}, \"password\": \"a\", \"id\": 7}",
+            })
+    void setupRefusesAFieldThatItDoesNotTakeWhateverItHolds(String body) {
+        MvcTestResult result = setupWith(body);
+
+        assertRefused(result, "role", EMAIL_AND_PASSWORD_ONLY);
+        assertThat(users.count()).isZero();
+    }
+
+    /** A password in a field with a misspelled name is still a password. */
+    @Test
+    void setupDoesNotRepeatTheValueOfAFieldThatItDoesNotTake(CapturedOutput output)
+            throws Exception {
+        MvcTestResult result =
+                setupWith("{\"email\": \"%s\", \"pasword\": \"%s\"}".formatted(EMAIL, PASSWORD));
+
+        assertRefused(result, "pasword", EMAIL_AND_PASSWORD_ONLY);
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(PASSWORD);
+        assertThat(output.getAll()).doesNotContain(PASSWORD);
+        assertThat(users.count()).isZero();
+    }
+
+    /** A request can call a field anything, so only a plain name is said back. */
+    @ParameterizedTest
+    @ValueSource(strings = {"<script>alert(1)</script>", "a b", "pass\\nword", ""})
+    void setupDoesNotRepeatTheNameOfAFieldThatIsNotPlain(String field) {
+        MvcTestResult result =
+                setupWith(
+                        "{\"email\": \"%s\", \"password\": \"%s\", \"%s\": 1}"
+                                .formatted(EMAIL, PASSWORD, field));
+
+        assertRefused(result, null, EMAIL_AND_PASSWORD_ONLY);
+        assertThat(users.count()).isZero();
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -404,23 +464,6 @@ class AuthEndpointTests {
                                 .content(setupBody(EMAIL, PASSWORD)))
                 .hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
         assertThat(users.count()).isZero();
-    }
-
-    /** A field that Postfly does not know cannot make someone more than the admin they are. */
-    @Test
-    void setupIgnoresFieldsItDoesNotKnow() {
-        assertThat(
-                        setupWith(
-                                """
-                                {"email": "ana@example.test",
-                                 "password": "correct horse battery staple",
-                                 "role": "owner", "id": "00000000-0000-0000-0000-000000000001"}
-                                """))
-                .hasStatus(HttpStatus.CREATED);
-
-        User admin = users.findByEmail(EMAIL).orElseThrow();
-        assertThat(admin.getRole()).isEqualTo("admin");
-        assertThat(admin.getId().version()).isEqualTo(7);
     }
 
     @Test

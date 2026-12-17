@@ -1,6 +1,7 @@
 package org.postfly.common;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,13 +55,23 @@ public final class JsonFields {
         }
         for (String name : body.propertyNames()) {
             if (!taken.contains(name)) {
-                throw new InvalidInputException(
-                        plainName(name),
-                        "The request has a field that this URL does not take. It takes: %s."
-                                .formatted(String.join(", ", new TreeSet<>(taken))));
+                throw notTaken(name, taken);
             }
         }
         return new JsonFields(body);
+    }
+
+    /**
+     * What a request is answered that has a field which its URL does not take.
+     *
+     * @param name the name of the field, as the request has it
+     * @param taken the names of the fields that the URL takes
+     */
+    static InvalidInputException notTaken(String name, Collection<String> taken) {
+        return new InvalidInputException(
+                plainName(name),
+                "The request has a field that this URL does not take. It takes: %s."
+                        .formatted(String.join(", ", new TreeSet<>(taken))));
     }
 
     /**

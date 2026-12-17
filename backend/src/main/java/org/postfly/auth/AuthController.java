@@ -1,5 +1,6 @@
 package org.postfly.auth;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
@@ -63,7 +64,8 @@ class AuthController {
 
     record UserView(UUID id, String email) {}
 
-    /** What the setup and a sign-in both take. */
+    /** What the setup and a sign-in both take, and nothing else. */
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     record EmailAndPassword(String email, String password) {
 
         /** Without the password, so that it cannot get into a log by accident. */

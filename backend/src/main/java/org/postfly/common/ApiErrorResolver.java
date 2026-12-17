@@ -3,6 +3,7 @@ package org.postfly.common;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -21,6 +22,7 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.util.DisconnectedClientHelper;
 import org.springframework.web.util.UrlPathHelper;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 
 /**
  * Answers every failure of a request to {@code /api/**} in the one form of {@link ApiError}. Other
@@ -117,11 +119,7 @@ public class ApiErrorResolver implements HandlerExceptionResolver {
                             refused.status(),
                             headersOf(refused),
                             ApiError.of(refused.code(), refused.getMessage(), refused.details()));
-            case HttpMessageNotReadableException unreadable ->
-                    new Answer(
-                            HttpStatus.BAD_REQUEST,
-                            HttpHeaders.EMPTY,
-                            ApiError.of(ApiError.INVALID_BODY, INVALID_BODY_MESSAGE));
+            case HttpMessageNotReadableException unreadable -> answerTo(unreadable);
             case MethodArgumentTypeMismatchException mismatch -> answerTo(mismatch);
             case ErrorResponse found when !found.getStatusCode().is5xxServerError() ->
                     new Answer(
@@ -137,6 +135,25 @@ public class ApiErrorResolver implements HandlerExceptionResolver {
                             HttpHeaders.EMPTY,
                             ApiError.of(ApiError.INTERNAL_ERROR, INTERNAL_ERROR_MESSAGE));
         };
+    }
+
+    /**
+     * A body that cannot be read into the class of its handler. One that has a field which the
+     * class does not have is answered as {@link JsonFields} answers it for a body that is read
+     * field by field: with the name of the field, and with the names that the URL takes. Nothing
+     * else of what Jackson says gets into an answer.
+     */
+    private static Answer answerTo(HttpMessageNotReadableException unreadable) {
+        if (unreadable.getCause() instanceof UnrecognizedPropertyException unknown
+                && unknown.getKnownPropertyIds() != null) {
+            List<String> taken =
+                    unknown.getKnownPropertyIds().stream().map(String::valueOf).toList();
+            return answerTo(JsonFields.notTaken(unknown.getPropertyName(), taken));
+        }
+        return new Answer(
+                HttpStatus.BAD_REQUEST,
+                HttpHeaders.EMPTY,
+                ApiError.of(ApiError.INVALID_BODY, INVALID_BODY_MESSAGE));
     }
 
     /**

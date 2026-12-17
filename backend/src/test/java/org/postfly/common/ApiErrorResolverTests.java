@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +38,9 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -170,6 +173,97 @@ class ApiErrorResolverTests {
                                 + " takes.");
         assertThat(response.getContentAsString()).doesNotContain(SECRET);
         assertThat(output.getAll()).isEmpty();
+    }
+
+    // A body with a field that its class does not have
+
+    record Named(String name) {}
+
+    record EmailAndPassword(String email, String password) {}
+
+    /** In the words that a body which is read field by field is answered in. */
+    @Test
+    void fieldThatTheClassOfABodyDoesNotHaveIsNamedWithTheOnesThatItHas(CapturedOutput output)
+            throws Exception {
+        MockHttpServletResponse response =
+                answerTo(
+                        unreadable(
+                                "{\"name\": \"ci\", \"expiresAt\": \"%s\"}".formatted(SECRET),
+                                Named.class));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(json.readTree(response.getContentAsString()))
+                .isEqualTo(
+                        json.readTree(
+                                """
+                                {"error": {
+                                  "code": "invalid_input",
+                                  "message": "The request has a field that this URL does not take. \
+                                It takes: name.",
+                                  "details": {"field": "expiresAt"}
+                                }}
+                                """));
+        assertThat(response.getContentAsString()).doesNotContain(SECRET);
+        assertThat(output.getAll()).isEmpty();
+    }
+
+    @Test
+    void namesThatTheClassHasAreSaidInTheOrderOfTheAlphabet() throws Exception {
+        MockHttpServletResponse response =
+                answerTo(
+                        unreadable(
+                                "{\"password\": \"%s\", \"role\": \"admin\"}".formatted(SECRET),
+                                EmailAndPassword.class));
+
+        assertThat(errorOf(response).get("message").asString())
+                .isEqualTo(
+                        "The request has a field that this URL does not take. It takes: email,"
+                                + " password.");
+        assertThat(errorOf(response).get("details").get("field").asString()).isEqualTo("role");
+        assertThat(response.getContentAsString()).doesNotContain(SECRET);
+    }
+
+    /** A request can call a field anything. Only a plain name is said back. */
+    @ParameterizedTest
+    @ValueSource(strings = {"<b>", "a name", "", "s3cret-that-must-stay-out/"})
+    void nameOfAFieldThatIsNotPlainIsNotRepeated(String field) throws Exception {
+        MockHttpServletResponse response =
+                answerTo(unreadable("{\"%s\": 1}".formatted(field), Named.class));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(errorOf(response).get("code").asString()).isEqualTo("invalid_input");
+        assertThat(errorOf(response).get("details").isEmpty()).isTrue();
+        assertThat(response.getContentAsString()).doesNotContain(field.isEmpty() ? "<" : field);
+    }
+
+    /** Whatever else Jackson has against a body: its words stay out of the answer. */
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"name\": 5}", "{\"name\": [\"s3cret-that-must-stay-out\"]}", "[]"})
+    void otherThingsThatJacksonRefusesAreABodyThatCannotBeRead(String body) throws Exception {
+        MockHttpServletResponse response = answerTo(unreadable(body, Named.class));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(errorOf(response).get("code").asString()).isEqualTo("invalid_body");
+        assertThat(errorOf(response).get("details").isEmpty()).isTrue();
+        assertThat(response.getContentAsString()).doesNotContain(SECRET);
+    }
+
+    /** Jackson can leave out which fields there are. Then there is nothing to name them by. */
+    @Test
+    void fieldOfAClassWhoseFieldsJacksonDoesNotNameIsABodyThatCannotBeRead() throws Exception {
+        UnrecognizedPropertyException unknown =
+                UnrecognizedPropertyException.from(
+                        JsonMapper.shared().createParser("{}"), Named.class, "expiresAt", null);
+
+        MockHttpServletResponse response =
+                answerTo(
+                        new HttpMessageNotReadableException(
+                                "JSON parse error",
+                                unknown,
+                                new MockHttpInputMessage(new byte[0])));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(errorOf(response).get("code").asString()).isEqualTo("invalid_body");
     }
 
     @Test
@@ -414,6 +508,23 @@ class ApiErrorResolverTests {
         ModelAndView handled = resolver.resolveException(request, response, null, exception);
         assertThat(handled).as("the failure is answered here").isNotNull();
         return response;
+    }
+
+    /** What Spring makes of a body that Jackson does not read into the class of a handler. */
+    private static HttpMessageNotReadableException unreadable(String body, Class<?> into) {
+        JsonMapper.Builder builder = JsonMapper.builder();
+        JsonConfig config = new JsonConfig();
+        config.textIsNotMadeOfOtherValues().customize(builder);
+        config.fieldThatAClassDoesNotHaveIsRefused().customize(builder);
+        try {
+            builder.build().readValue(body, into);
+        } catch (JacksonException refused) {
+            return new HttpMessageNotReadableException(
+                    "JSON parse error: " + refused.getOriginalMessage(),
+                    refused,
+                    new MockHttpInputMessage(body.getBytes(StandardCharsets.UTF_8)));
+        }
+        throw new AssertionError("Jackson read the body: " + body);
     }
 
     private JsonNode errorOf(MockHttpServletResponse response) throws Exception {

@@ -696,6 +696,23 @@ class DestinationEndpointTests {
         assertThat(bodyOf(result)).isEqualTo(json.readTree("{\"items\": []}"));
     }
 
+    /** A list that looks narrowed would be taken for one that was. */
+    @ParameterizedTest
+    @CsvSource({
+        "?paused=true, paused",
+        "?name=Billing, name",
+        "?limit=1&cursor=x, cursor",
+        "?x, x"
+    })
+    void listTakesNoParametersAndRefusesOne(String query, String named) {
+        api.created(BILLING);
+
+        MvcTestResult result =
+                TestAdmin.signedIn(mvc.get().uri("/api/destinations" + query), session).exchange();
+
+        assertRefused(result, named, "This URL takes no parameters.");
+    }
+
     @Test
     void listHasEveryDestinationTheOldestFirstAsReadingItAnswers() {
         JsonNode first = api.created(body("first", "https://first.test/"));

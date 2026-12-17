@@ -158,7 +158,10 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   (`JsonFields.takesNone`).
 - The few bodies that are read into a record (the setup, a sign-in, a new API key) get no
   number and no `true` in the place of a text either (`JsonConfig`). Such a body is answered
-  as one that cannot be read (`invalid_body`).
+  as one that cannot be read (`invalid_body`). A field that the record does not have is
+  refused too, and answered as `JsonFields` answers it, by its name (`ApiErrorResolver`). Such
+  a record says so in the document with `@Schema(additionalProperties = FALSE)`, which makes
+  `RequestSchemaTests` try it.
 - A change reads its row under a lock first (`lockById` of `SourceRepository`, of
   `DestinationRepository` and of `ConnectionRepository`), in one transaction with the write.
   Two changes at the same moment then happen one after the other, and the second one is
@@ -172,7 +175,8 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   (`/api/connections?source=<id>`). A list that takes parameters reads them with `QueryParams`:
   a parameter that the URL does not take is refused, so that a misspelled one is not answered
   with a list that looks narrowed. So is one that is there twice, and a value that cannot be
-  one. A value that fits nothing gives an empty list.
+  one. A value that fits nothing gives an empty list. A list that takes no parameters refuses
+  one that it gets (`QueryParams.takesNone`).
 - A list that grows without end, such as the events, is answered a page at a time:
   `{"items", "nextCursor"}`, with `limit` and `cursor` as parameters. A cursor is a place in
   the order of the list and not a number of rows to skip (`EventCursor`: the time and the id of
@@ -223,7 +227,12 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - No answer has a secret, but the one answer to the request that made it. Every other answer
   says whether there is one (`secretSet`) and shows its last characters (`secretHint`). What
   holds a secret on its way out hides it in `toString`. The log names a source or a
-  destination by its id, never by its URL.
+  destination by its id, never by its slug or its URL: a slug is the address that the webhooks
+  of a source are sent to, and a URL can have a token in it.
+- `SecretSweepTests` fills an instance with a secret of every kind, through the API, and looks
+  for each one in every answer, in the log, in what the database keeps and in what the
+  destinations are sent. It fails until a new operation is asked there. A new kind of secret is
+  noted there, with the places that may have it.
 - The headers of a destination are secrets as a whole. An answer has their names
   (`headerNames`) and no part of a value. Because nobody can read them back, a change sets or
   removes them one by one (`DestinationHeaders.with`) and never replaces the set.
@@ -258,8 +267,11 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
 - The id of an operation is the name of its handler, so every handler has a name of its own
   (`listSources`, not `list`). The web app's client calls them by these names.
 - Who an operation lets in is written by `ApiAccessDocument`, from the rules of
-  `SecurityConfig`. The errors are described once, as the `default` answer of every operation
-  (`ApiError`), and the document has no texts that explain: the guides in `docs/` do that.
+  `SecurityConfig`. `ApiAccessDocumentTests` asks every operation of the document in every way
+  that there is, also with a key and a session that count no longer, so a new operation needs
+  no test of its own for who gets in.
+- The errors are described once, as the `default` answer of every operation (`ApiError`), and
+  the document has no texts that explain: the guides in `docs/` do that.
 - The document is held to the API by tests, not by review. Every request that an integration
   test sends is checked against it (`DocumentCheckConfiguration`, a part of
   `@IntegrationTest`): an answer that the document does not describe fails the test that got

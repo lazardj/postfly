@@ -1,11 +1,14 @@
 package org.postfly.auth;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.postfly.common.ApiError;
 import org.postfly.common.ApiException;
+import org.postfly.common.QueryParams;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,6 +36,8 @@ class ApiKeyController {
         this.keys = keys;
     }
 
+    /** What a new key takes, and nothing else. */
+    @Schema(additionalProperties = Schema.AdditionalPropertiesValue.FALSE)
     record NewKey(String name) {}
 
     /**
@@ -88,7 +93,8 @@ class ApiKeyController {
 
     /** Every key, also the revoked ones, the newest first. */
     @GetMapping
-    KeyList listApiKeys() {
+    KeyList listApiKeys(HttpServletRequest request) {
+        QueryParams.takesNone(request);
         return new KeyList(keys.list().stream().map(KeyView::of).toList());
     }
 

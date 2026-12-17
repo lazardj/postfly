@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.postfly.ApiAnswers;
 import org.postfly.IntegrationTest;
 import org.postfly.RawHttp;
 import org.postfly.TestAdmin;
@@ -36,6 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @IntegrationTest
 class ApiKeyEndpointTests {
+
+    private static final String NAME_ONLY =
+            "The request has a field that this URL does not take. It takes: name.";
 
     private static final String UNAUTHENTICATED =
             """
@@ -186,6 +190,28 @@ class ApiKeyEndpointTests {
         assertThat(rows()).isZero();
     }
 
+    /** A key that was asked to end on a day would be created as one that never ends. */
+    @ParameterizedTest
+    @ValueSource(strings = {"expiresAt", "scopes", "Name", "description"})
+    void fieldThatANewKeyDoesNotTakeIsRefusedAndNamed(String field) {
+        MvcTestResult result =
+                create("{\"name\": \"ci\", \"%s\": \"2027-01-01T00:00:00Z\"}".formatted(field));
+
+        ApiAnswers.assertRefused(result, field, NAME_ONLY);
+        assertThat(rows()).isZero();
+    }
+
+    /** A list that looks narrowed would be taken for one that was. */
+    @ParameterizedTest
+    @CsvSource({"?revoked=false, revoked", "?limit=1, limit", "?name=ci&x=1, name", "?x, x"})
+    void listTakesNoParametersAndRefusesOne(String query, String named) {
+        assertThat(create("{\"name\": \"ci\"}")).hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult result = mvc.get().uri("/api/api-keys" + query).cookie(session).exchange();
+
+        ApiAnswers.assertRefused(result, named, "This URL takes no parameters.");
+    }
+
     /** A record prints its fields, and what is printed can end up in a log. */
     @Test
     void textOfTheAnswerWithTheKeyDoesNotShowTheKey() {
@@ -201,23 +227,21 @@ class ApiKeyEndpointTests {
                 .doesNotContain(key.substring(11));
     }
 
-    /** The key is made by Postfly. What a request sends in its place counts for nothing. */
-    @Test
-    void whoeverCreatesAKeyCannotChooseIt() throws Exception {
+    /**
+     * The key is made by Postfly, and so is everything else about it. A request that sends one of
+     * these in its place is refused, and not answered as if it had been taken.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"key", "prefix", "keyHash", "id", "revokedAt", "createdBy"})
+    void whoeverCreatesAKeyCannotChooseWhatPostflyMakes(String field) {
         String wanted = "pf_" + "aB3".repeat(14) + "z";
-        String body =
-                """
-                {"name": "ci", "key": "%s", "prefix": "pf_mine", "keyHash": "%s",
-                 "id": "0193a6b2-7c1e-7000-8000-000000000001", "revokedAt": "2020-01-01T00:00:00Z"}
-                """
-                        .formatted(wanted, ApiKeySecret.hash(wanted));
 
-        JsonNode created = bodyOf(create(body));
+        MvcTestResult result =
+                create("{\"name\": \"ci\", \"%s\": \"%s\"}".formatted(field, wanted));
 
-        assertThat(created.get("key").asString()).isNotEqualTo(wanted);
-        assertThat(created.get("id").asString()).doesNotStartWith("0193a6b2");
-        assertThat(created.get("revokedAt").isNull()).isTrue();
-        assertThat(onlyRow().get("key_hash")).isNotEqualTo(ApiKeySecret.hash(wanted));
+        ApiAnswers.assertRefused(result, field, NAME_ONLY);
+        assertThat(ApiAnswers.textOf(result)).doesNotContain(wanted);
+        assertThat(rows()).isZero();
     }
 
     @Test

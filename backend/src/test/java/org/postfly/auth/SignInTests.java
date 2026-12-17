@@ -26,6 +26,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.postfly.ApiAnswers;
 import org.postfly.IntegrationTest;
 import org.postfly.PostflyApplication;
 import org.postfly.SecondPostfly;
@@ -400,6 +401,27 @@ class SignInTests {
         assertThat(jdbc.sql("SELECT count(*) FROM sign_in_attempts").query(Long.class).single())
                 .as("a body that cannot be read is no guess at a password")
                 .isZero();
+    }
+
+    /** With the right password too: what the field asked for would not have happened. */
+    @ParameterizedTest
+    @ValueSource(strings = {"remember", "rememberMe", "Password", "totp"})
+    void signInRefusesAFieldThatItDoesNotTakeAndCountsNoAttempt(String field) {
+        MvcTestResult result =
+                loginWith(
+                        "{\"email\": \"%s\", \"password\": \"%s\", \"%s\": true}"
+                                .formatted(EMAIL, PASSWORD, field));
+
+        ApiAnswers.assertRefused(
+                result,
+                field,
+                "The request has a field that this URL does not take. It takes: email, password.");
+        assertThat(setCookies(result, "postfly_session")).isEmpty();
+        assertThat(sessionCount()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM sign_in_attempts").query(Long.class).single())
+                .as("a body that the URL does not take is no guess at a password")
+                .isZero();
+        assertThat(login(EMAIL, PASSWORD)).as("without the field").hasStatus(HttpStatus.OK);
     }
 
     @Test

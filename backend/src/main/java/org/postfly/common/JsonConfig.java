@@ -3,6 +3,7 @@ package org.postfly.common;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.cfg.CoercionAction;
 import tools.jackson.databind.cfg.CoercionInputShape;
 import tools.jackson.databind.type.LogicalType;
@@ -28,5 +29,16 @@ class JsonConfig {
                                         .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
                                         .setCoercion(
                                                 CoercionInputShape.Boolean, CoercionAction.Fail));
+    }
+
+    /**
+     * A field that the class does not have fails the reading. Left alone, Jackson skips it, so that
+     * a request which misspells a field would be answered as if the field had worked. {@link
+     * JsonFields} holds that for the bodies that are read field by field, and {@link
+     * ApiErrorResolver} answers both in the same words.
+     */
+    @Bean
+    JsonMapperBuilderCustomizer fieldThatAClassDoesNotHaveIsRefused() {
+        return builder -> builder.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
 }

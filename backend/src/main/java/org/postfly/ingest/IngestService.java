@@ -131,7 +131,8 @@ public class IngestService {
 
     private IngestResult reject(Source source, String reason) {
         // The reason comes from the verifier and the source's settings, never from the request.
-        log.info("Rejected a webhook for source {}: {}", source.getSlug(), reason);
+        // By its id: the slug is the address that the webhooks of the source are sent to.
+        log.info("A webhook was rejected (source id {}): {}", source.getId(), reason);
         count(source, "rejected");
         return new IngestResult.Rejected(reason);
     }

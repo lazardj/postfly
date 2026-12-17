@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.exc.MismatchedInputException;
+import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** What {@link JsonConfig} changes about reading JSON into a class, and what it leaves. */
@@ -21,7 +22,9 @@ class JsonConfigTests {
 
     private static JsonMapper withTheSetting() {
         JsonMapper.Builder builder = JsonMapper.builder();
-        new JsonConfig().textIsNotMadeOfOtherValues().customize(builder);
+        JsonConfig config = new JsonConfig();
+        config.textIsNotMadeOfOtherValues().customize(builder);
+        config.fieldThatAClassDoesNotHaveIsRefused().customize(builder);
         return builder.build();
     }
 
@@ -67,5 +70,47 @@ class JsonConfigTests {
     void textInsideAListIsHeldToTheSame() {
         assertThatThrownBy(() -> json.readValue("{\"words\": [\"a\", 5]}", Counted.class))
                 .isInstanceOf(MismatchedInputException.class);
+    }
+
+    // A field that the class does not have
+
+    @ParameterizedTest
+    @ValueSource(strings = {"nam", "Name", "NAME", "name ", "expiresAt", ""})
+    void fieldThatTheClassDoesNotHaveIsRefusedByItsNameAndWithTheNamesThatThereAre(String field) {
+        String body = "{\"name\": \"ci\", \"%s\": \"2027-01-01\"}".formatted(field);
+
+        assertThatThrownBy(() -> json.readValue(body, Named.class))
+                .isInstanceOfSatisfying(
+                        UnrecognizedPropertyException.class,
+                        unknown -> {
+                            assertThat(unknown.getPropertyName()).isEqualTo(field);
+                            assertThat(unknown.getKnownPropertyIds()).containsExactly("name");
+                        });
+    }
+
+    @Test
+    void fieldIsRefusedWhateverItsValueIsAndAlsoInFrontOfTheOthers() {
+        for (String value : List.of("null", "5", "[1, 2]", "{\"a\": {\"b\": []}}")) {
+            String body = "{\"nam\": %s, \"name\": \"ci\"}".formatted(value);
+
+            assertThatThrownBy(() -> json.readValue(body, Named.class))
+                    .as(body)
+                    .isInstanceOf(UnrecognizedPropertyException.class);
+        }
+    }
+
+    /** Why the setting is there. */
+    @Test
+    void mapperWithoutTheSettingSkipsAFieldThatTheClassDoesNotHave() {
+        JsonMapper plain = JsonMapper.builder().build();
+
+        assertThat(plain.readValue("{\"name\": \"ci\", \"nam\": \"x\"}", Named.class))
+                .isEqualTo(new Named("ci"));
+    }
+
+    @Test
+    void fieldThatIsThereTwiceIsNotOneThatTheClassDoesNotHave() {
+        assertThat(json.readValue("{\"name\": \"a\", \"name\": \"b\"}", Named.class).name())
+                .isEqualTo("b");
     }
 }

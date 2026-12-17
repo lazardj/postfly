@@ -142,8 +142,8 @@ class RequestSchemaTests {
         assertThat(problems).isEmpty();
         // A walk that found nothing to try would agree with any API.
         assertThat(sent)
-                .containsEntry("setup", 13)
-                .containsEntry("createApiKey", 9)
+                .containsEntry("setup", 14)
+                .containsEntry("createApiKey", 10)
                 .containsEntry("replayEvent", 13);
         assertThat(sent.get("createSource")).isGreaterThan(30);
         assertThat(sent.get("createDestination")).isGreaterThan(35);

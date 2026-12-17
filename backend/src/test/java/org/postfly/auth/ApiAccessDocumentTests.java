@@ -4,10 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.postfly.ApiAnswers.bodyOf;
 
 import jakarta.servlet.http.Cookie;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,7 +25,9 @@ import org.postfly.openapi.ServedDocument.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
@@ -37,11 +45,17 @@ class ApiAccessDocumentTests {
     private static final String CSRF_TOKEN = "csrfToken";
     private static final String API_KEY = "apiKey";
 
+    private static final Set<String> SESSION_AND_TOKEN = Set.of(SESSION, CSRF_TOKEN);
+
     private static final String SOME_ID = "0193a6b2-7c1e-7000-8000-000000000001";
 
     @Autowired private MockMvcTester mvc;
 
     @Autowired private TestData data;
+
+    @Autowired private JdbcClient jdbc;
+
+    @Autowired private AdminAccounts accounts;
 
     @BeforeEach
     @AfterEach
@@ -99,6 +113,66 @@ class ApiAccessDocumentTests {
         assertThat(asked).isEqualTo(operations.size() * 8).isGreaterThan(250);
     }
 
+    /**
+     * What let a request in once and counts no longer. Every operation is asked with each of these,
+     * and has to answer as it answers a request that shows nothing of the kind: a session that
+     * ended is no session. A key is turned away everywhere, also where anyone may ask, because a
+     * request with a key is answered by its key alone.
+     */
+    @Test
+    void everyOperationTurnsAwayAKeyAndASessionThatCountNoLonger() {
+        List<Operation> operations = ServedDocument.operationsOf(document());
+        Map<String, BiFunction<Cookie, String, Sent>> ways = whatCountsNoLonger();
+        int asked = 0;
+        for (Operation operation : operations) {
+            for (Map.Entry<String, BiFunction<Cookie, String, Sent>> way : ways.entrySet()) {
+                data.deleteEverything();
+                Cookie session = TestAdmin.setUp(mvc);
+                String key = TestAdmin.createKey(mvc, session);
+
+                Sent sent = way.getValue().apply(session, key);
+                Set<String> shown = sent.key() != null ? Set.of(API_KEY) : SESSION_AND_TOKEN;
+                MvcTestResult result = ask(operation, shown, sent.session(), sent.key());
+
+                assertThat(outcomeOf(result))
+                        .as("%s, asked with %s", operation.line(), way.getKey())
+                        .isEqualTo(
+                                sent.key() != null
+                                        ? "401 invalid_api_key"
+                                        : expected(operation, Set.of(CSRF_TOKEN)));
+                asked++;
+            }
+        }
+        assertThat(ways).hasSize(9);
+        assertThat(asked).isEqualTo(operations.size() * 9).isGreaterThan(290);
+    }
+
+    /** That each of these does let a request in until it is made worthless. */
+    @Test
+    void whatCountsNoLongerDidCountBefore() {
+        for (Map.Entry<String, BiFunction<Cookie, String, Sent>> way :
+                whatCountsNoLonger().entrySet()) {
+            if (way.getKey().contains("never was")) {
+                continue;
+            }
+            data.deleteEverything();
+            Cookie session = TestAdmin.setUp(mvc);
+            String key = TestAdmin.createKey(mvc, session);
+            assertThat(mvc.get().uri("/api/sources").cookie(session)).hasStatusOk();
+            assertThat(withKey(mvc.get().uri("/api/sources"), key)).hasStatusOk();
+
+            Sent sent = way.getValue().apply(session, key);
+
+            MockMvcTester.MockMvcRequestBuilder request = mvc.get().uri("/api/sources");
+            assertThat(
+                            sent.key() != null
+                                    ? withKey(request, sent.key())
+                                    : request.cookie(sent.session()))
+                    .as(way.getKey())
+                    .hasStatus(HttpStatus.UNAUTHORIZED);
+        }
+    }
+
     @Test
     void operationsThatAnyoneCanAskAreTheOnesThatLeadToASignIn() {
         Set<String> open = new TreeSet<>();
@@ -122,6 +196,82 @@ class ApiAccessDocumentTests {
                 .as("a key cannot manage keys")
                 .containsExactly(
                         "DELETE /api/api-keys/{id}", "GET /api/api-keys", "POST /api/api-keys");
+    }
+
+    /** What a request sends to get in: the cookie of a session, or a key. */
+    private record Sent(Cookie session, String key) {}
+
+    /**
+     * The ways in which a key or a session stops to count, by their names. Each one is given the
+     * session of the admin and a key, makes one of them worthless and returns it.
+     */
+    private Map<String, BiFunction<Cookie, String, Sent>> whatCountsNoLonger() {
+        Map<String, BiFunction<Cookie, String, Sent>> ways = new LinkedHashMap<>();
+        ways.put(
+                "a key that was revoked",
+                (session, key) -> {
+                    MvcTestResult keys = mvc.get().uri("/api/api-keys").cookie(session).exchange();
+                    String id = bodyOf(keys).get("items").get(0).get("id").asString();
+                    assertThat(TestAdmin.signedIn(mvc.delete().uri("/api/api-keys/" + id), session))
+                            .hasStatus(HttpStatus.NO_CONTENT);
+                    return new Sent(null, key);
+                });
+        ways.put(
+                "a key that never was",
+                (session, key) -> new Sent(null, "pf_" + "n0SuchKeyOfAny".repeat(4).substring(13)));
+        ways.put(
+                "a key with another last character",
+                (session, key) -> {
+                    String last = key.endsWith("A") ? "B" : "A";
+                    return new Sent(null, key.substring(0, key.length() - 1) + last);
+                });
+        ways.put("a key in small letters", (session, key) -> new Sent(null, key.toLowerCase()));
+        ways.put(
+                "a session that was signed out",
+                (session, key) -> {
+                    assertThat(TestAdmin.signedIn(mvc.post().uri("/api/auth/logout"), session))
+                            .hasStatus(HttpStatus.NO_CONTENT);
+                    return new Sent(session, null);
+                });
+        ways.put(
+                "a session that ran out",
+                (session, key) -> {
+                    age("expires_at", Duration.ofSeconds(1));
+                    return new Sent(session, null);
+                });
+        ways.put(
+                "a session that went unused for too long",
+                (session, key) -> {
+                    age("last_seen_at", Sessions.MAY_GO_UNUSED.plusSeconds(1));
+                    return new Sent(session, null);
+                });
+        ways.put(
+                "a session from before the password was reset",
+                (session, key) -> {
+                    accounts.resetPassword(TestAdmin.EMAIL, "another password of the tests");
+                    return new Sent(session, null);
+                });
+        ways.put(
+                "a session token that never was",
+                (session, key) -> new Sent(new Cookie("postfly_session", "n".repeat(43)), null));
+        return ways;
+    }
+
+    /**
+     * Sets a time of every session to one in the past, by the clock of this machine, which is the
+     * one that Postfly reads for its sessions.
+     */
+    private void age(String column, Duration ago) {
+        int changed =
+                jdbc.sql("UPDATE sessions SET %s = ?".formatted(column))
+                        .param(Timestamp.from(Instant.now().minus(ago)))
+                        .update();
+        assertThat(changed).isEqualTo(1);
+    }
+
+    private static MockMvcTester.MockMvcRequestBuilder withKey(
+            MockMvcTester.MockMvcRequestBuilder request, String key) {
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + key);
     }
 
     private JsonNode document() {
