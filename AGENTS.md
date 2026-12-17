@@ -377,8 +377,13 @@ Whole stack, built from the checkout:
 ### Brand
 
 - Use the logo files in `brand/` as they are. Don't redraw, recolor or re-typeset the logo.
-- The bird has the same colors on every background. The two logo files differ in the color of
-  the wordmark and in nothing else, and one mark (`postfly-mark.svg`) is for both themes.
+- The bird has the same colors in every file and on every background. The two logo files
+  differ in the color of the wordmark and in nothing else, and one mark (`postfly-mark.svg`) is
+  for both themes.
+- `postfly-app-icon-512.png` and `apple-icon.png` are pictures of `postfly-app-icon.svg`: the
+  first as it is drawn, 512 pixels wide, the second without the round corners and without
+  transparency, 180 pixels wide. A change of the SVG makes both again. `logo.test.ts` reads
+  the colors of the bird out of the pictures and out of `favicon.ico`.
 - The web app has copies of these files: the logos and the mark in `apps/web/public/brand/`,
   and the mark, `favicon.ico` and `apple-icon.png` as its icons in `apps/web/app/`. A file in
   `brand/` is replaced together with its copies. `logo.test.ts` compares them byte for byte,
