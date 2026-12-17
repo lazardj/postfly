@@ -273,6 +273,25 @@ class ConnectionChangeTests {
                 .isEqualTo(json.readTree(OTHER_RULES));
     }
 
+    /** The database has no place for this character in the rules. It failed on the change. */
+    @Test
+    void filterRulesWithANulCharacterAreRefusedAndTheOldOnesStay() {
+        String id = idOf(api.created(everything()));
+        Map<String, Object> before = api.row(id);
+
+        MvcTestResult result =
+                api.change(
+                        id,
+                        "{\"name\": \"Renamed\", \"filterRules\": [{\"path\": \"$.a\","
+                                + " \"op\": \"eq\", \"value\": \"a\\u0000b\"}]}");
+
+        assertRefused(
+                result,
+                "filterRules",
+                "The filter rules cannot have a NUL character, which JSON writes as \\u0000.");
+        assertThat(api.row(id)).isEqualTo(before);
+    }
+
     // What a change cannot do
 
     @ParameterizedTest

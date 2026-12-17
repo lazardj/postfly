@@ -610,6 +610,44 @@ class ConnectionEndpointTests {
                 "A connection can have up to 100 filter rules.");
     }
 
+    /**
+     * The database keeps the rules as JSON of its own kind, which has no place for this character.
+     * It was refused there, and that was answered as a source or a destination that is gone.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "[{\"path\": \"$.type\", \"op\": \"eq\", \"value\": \"a\\u0000b\"}]",
+                "[{\"path\": \"$.type\", \"op\": \"eq\", \"value\": \"\\u0000\"}]",
+                "[{\"header\": \"X-A\", \"op\": \"in\", \"value\": [\"a\", \"b\\u0000\"]}]",
+                "[{\"path\": \"$.a\", \"op\": \"eq\", \"value\": {\"k\": [{\"n\": \"\\u0000\"}]}}]",
+                "[{\"path\": \"$.a\", \"op\": \"eq\", \"value\": {\"k\\u0000\": 1}}]",
+                "[{\"path\": \"$['a\\u0000b']\", \"op\": \"exists\"}]",
+                "[{\"path\": \"$.a\", \"op\": \"exists\"},"
+                        + " {\"path\": \"$.b\", \"op\": \"eq\", \"value\": \"\\u0000\"}]",
+            })
+    void filterRulesWithANulCharacterAreRefusedAndSayWhy(String rules) {
+        assertRefused(
+                api.create(
+                        between(source.getId(), destination.getId(), "\"filterRules\": " + rules)),
+                "filterRules",
+                "The filter rules cannot have a NUL character, which JSON writes as \\u0000.");
+        assertThat(api.rows()).isZero();
+    }
+
+    /** The six characters of the escape, written out as a text, are no such character. */
+    @Test
+    void filterRulesCanHaveTheTextThatJsonWritesTheCharacterAs() {
+        String rules = "[{\"path\": \"$.a\", \"op\": \"eq\", \"value\": \"a\\\\u0000b\"}]";
+
+        JsonNode created =
+                api.created(
+                        between(source.getId(), destination.getId(), "\"filterRules\": " + rules));
+
+        assertThat(created.get("filterRules").get(0).get("value").asString())
+                .isEqualTo("a\\u0000b");
+    }
+
     @Test
     void scheduleOfARetryPolicyCanHaveAHundredWaitsAndNotOneMore() {
         String policy = "\"retryPolicy\": {\"schedule\": [%s\"1h\"]}";

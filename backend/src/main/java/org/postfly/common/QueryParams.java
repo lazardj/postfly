@@ -80,12 +80,17 @@ public final class QueryParams {
      * @param maxLength how many characters the text can have
      * @return the text without the spaces around it, or {@code null} if the request does not have
      *     the parameter
-     * @throws InvalidInputException if the text is empty or too long
+     * @throws InvalidInputException if the text is empty or too long, or if it has a NUL character.
+     *     PostgreSQL keeps no text with one, and fails when it is asked for one.
      */
     public String text(String name, int maxLength) {
         String value = values.get(name);
         if (value == null) {
             return null;
+        }
+        if (value.indexOf('\u0000') >= 0) {
+            throw new InvalidInputException(
+                    name, "The value of %s cannot have a NUL character.".formatted(name));
         }
         String text = value.strip();
         if (text.isEmpty()) {

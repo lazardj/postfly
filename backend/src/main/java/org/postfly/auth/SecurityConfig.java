@@ -2,6 +2,7 @@ package org.postfly.auth;
 
 import org.postfly.common.ApiBodyLimitFilter;
 import org.postfly.common.ApiErrorResolver;
+import org.postfly.common.ApiQueryFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -96,6 +97,9 @@ class SecurityConfig {
                 .securityContext(context -> context.securityContextRepository(signedIn))
                 // First of all, so that nothing reads a body that is too large.
                 .addFilterBefore(new ApiBodyLimitFilter(errors), CsrfFilter.class)
+                // Before anything asks for a parameter of the request, which the CSRF check
+                // does: from here on, the parameters are those that Postfly read itself.
+                .addFilterBefore(new ApiQueryFilter(errors), CsrfFilter.class)
                 // Before the CSRF check, which sets a cookie: the cookie must be Secure when the
                 // request reached the proxy over HTTPS.
                 .addFilterBefore(new ForwardedRequestFilter(proxies), CsrfFilter.class)

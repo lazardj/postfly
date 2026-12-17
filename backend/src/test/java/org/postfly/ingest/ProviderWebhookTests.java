@@ -152,6 +152,29 @@ class ProviderWebhookTests {
         assertThat(event.getBody()).isEqualTo(STRIPE_EVENT);
     }
 
+    /**
+     * JSON can write a character that PostgreSQL keeps in no text. An id with it is no reason to
+     * lose the webhook, and its retry is still a duplicate.
+     */
+    @Test
+    void stripeEventWhoseIdHasANulCharacterIsStoredAndItsRetryIsADuplicate() throws Exception {
+        Source source = stripeSource("{}");
+        byte[] body =
+                "{\"id\": \"evt_\\u0000odd\", \"type\": \"invoice.paid\"}"
+                        .getBytes(StandardCharsets.UTF_8);
+
+        HttpResponse<String> first = send(stripeEvent(now() - 60, body));
+        HttpResponse<String> retry = send(stripeEvent(now() - 1, body));
+
+        assertThat(first.statusCode()).isEqualTo(200);
+        Event event = events.findById(eventId(first)).orElseThrow();
+        assertThat(event.getBody()).isEqualTo(body);
+        assertThat(event.getDedupeKey()).startsWith("sha256:");
+        assertThat(retry.statusCode()).isEqualTo(200);
+        assertThat(retry.headers().firstValue("Postfly-Duplicate")).contains("true");
+        assertThat(countEvents(source)).isEqualTo(1);
+    }
+
     /** Stripe signs every attempt anew: a retry has another header and the same body. */
     @Test
     void stripeRetryIsADuplicate() throws Exception {

@@ -149,6 +149,16 @@ Whole stack: `docker compose -f deploy/docker-compose.yml up --build`.
   wait for a second use up the pool and then wait for each other.
 - No request body of the API is larger than 1 MiB. `ApiBodyLimitFilter` answers `413` before
   anything reads a larger one.
+- The parameters of a request to the API are those of its query string, as `ApiQueryFilter`
+  read them (`QueryString`) before anything asked for one. A query string that cannot be read,
+  such as `?q=%zz`, is `400`. Nothing asks the server for a parameter: it fails on what it
+  cannot read, with words that repeat the value, and it reads the body of a form as parameters.
+  A request that a test builds for `MockMvc` never shows that, so what is about the server goes
+  through the real one (`ApiQueryTests`, with `RawHttp`).
+- PostgreSQL keeps no text and no `jsonb` with a NUL character, and fails when it is given one
+  or asked for one. Where a text of a request is stored or searched for as it is, the character
+  is refused (`QueryParams.text`, the filter rules). A webhook is stored whatever it has, so a
+  dedupe key with the character is replaced by its hash (`DedupeKeys`).
 - A request that creates or changes something with settings, such as a source, has its body
   read field by field (`JsonFields`), not into a record. A field that the URL does not take is
   refused, so that a misspelled field is not answered as if it had worked. No value is turned

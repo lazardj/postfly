@@ -145,6 +145,25 @@ class QueryParamsTests {
         assertThat(refused).hasMessage("The value of q cannot be empty.");
     }
 
+    /** PostgreSQL keeps no text with this character, and fails when it is asked for one. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u0000", "a\u0000b", "\u0000paid", "paid\u0000", " paid \u0000 "})
+    void textWithANulCharacterIsRefused(String given) {
+        QueryParams params = params("q", given);
+
+        InvalidInputException refused =
+                catchThrowableOfType(InvalidInputException.class, () -> params.text("q", 10));
+
+        assertThat(refused.field()).isEqualTo("q");
+        assertThat(refused).hasMessage("The value of q cannot have a NUL character.");
+    }
+
+    /** Only that one: a value that is kept can have a tab in it. */
+    @Test
+    void textCanHaveOtherControlCharactersInside() {
+        assertThat(params("q", "a\tb\u0001c\u007fd").text("q", 10)).isEqualTo("a\tb\u0001c\u007fd");
+    }
+
     @Test
     void textCanHaveAsManyCharactersAsItsLimitAndNotOneMore() {
         // Characters that take two chars each, so that it shows what is counted.

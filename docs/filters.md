@@ -26,6 +26,8 @@ connection without rules, or with an empty list, matches every event.
 A rule has either `path` or `header`, never both. It has no other fields.
 
 A connection can have up to 100 rules. Written as JSON, the list can have up to 65536 bytes.
+The rules cannot have a NUL character, which JSON writes as `\u0000`: PostgreSQL does not store
+it.
 
 ## Looking at the body: `path`
 

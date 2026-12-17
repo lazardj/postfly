@@ -73,6 +73,11 @@ public class ConnectionService {
     /** How long the filter rules of a connection can be, in bytes of JSON. */
     static final int MAX_RULES_BYTES = 64 * 1024;
 
+    static final String NUL_IN_RULES_MESSAGE =
+            "The filter rules cannot have a NUL character, which JSON writes as \\u0000.";
+
+    private static final char NUL = '\u0000';
+
     static final String NO_SUCH_SOURCE_MESSAGE = "There is no source with this id.";
     static final String NO_SUCH_DESTINATION_MESSAGE = "There is no destination with this id.";
     static final String GONE_MEANWHILE_MESSAGE =
@@ -273,7 +278,30 @@ public class ConnectionService {
                     "The filter rules are too long. Written as JSON, they can have up to %d bytes."
                             .formatted(MAX_RULES_BYTES));
         }
+        // PostgreSQL keeps the rules as jsonb, which has no place for this character and fails
+        // when it is given one.
+        if (hasNul(rules)) {
+            throw new InvalidFilterRulesException(NUL_IN_RULES_MESSAGE);
+        }
         FilterRules.parse(rules);
         return rules;
+    }
+
+    /** Whether a text or the name of a field has the character, however deep it is. */
+    private static boolean hasNul(JsonNode json) {
+        if (json.isString()) {
+            return json.stringValue().indexOf(NUL) >= 0;
+        }
+        for (String name : json.propertyNames()) {
+            if (name.indexOf(NUL) >= 0) {
+                return true;
+            }
+        }
+        for (JsonNode inside : json) {
+            if (hasNul(inside)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

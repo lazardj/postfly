@@ -98,6 +98,29 @@ class DedupeKeysTests {
                 .isEqualTo("evt_123");
     }
 
+    /**
+     * The id comes from a JSON body, which has a way to write this character. PostgreSQL keeps no
+     * text with it, and the webhook must be stored all the same.
+     */
+    @Test
+    void keyWithANulCharacterIsReplacedByItsHash() {
+        Source source = source(DedupeMode.PROVIDER_ID, null);
+
+        String key = DedupeKeys.compute(source, verifier("evt_\u0000123"), request("abc"));
+
+        assertThat(key).startsWith("sha256:").hasSize("sha256:".length() + 64);
+        assertThat(key).doesNotContain("\u0000");
+        assertThat(DedupeKeys.compute(source, verifier("evt_\u0000123"), request("abc")))
+                .as("the same id gives the same key")
+                .isEqualTo(key);
+        assertThat(DedupeKeys.compute(source, verifier("evt_\u0000124"), request("abc")))
+                .isNotEqualTo(key);
+        assertThat(DedupeKeys.compute(source, verifier("evt_123"), request("abc")))
+                .as("another id than the one without the character")
+                .isEqualTo("evt_123")
+                .isNotEqualTo(key);
+    }
+
     @Test
     void providerIdModeHasNoKeyWhenTheVerifierGivesNoId() {
         assertThat(

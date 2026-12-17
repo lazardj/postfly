@@ -825,6 +825,24 @@ class EventListTests {
         assertRefused(api.list(query), "q", "The value of q cannot be empty.");
     }
 
+    /** The database fails when it is asked for a text with this character. */
+    @ParameterizedTest
+    @ValueSource(strings = {"?q=%00", "?q=a%00b", "?q=evt_1%00", "?limit=5&q=%00evt_1"})
+    void searchForATextWithANulCharacterIsRefused(String query) {
+        api.stored(source, "evt_1", List.of(), NOON);
+
+        assertRefused(api.list(query), "q", "The value of q cannot have a NUL character.");
+    }
+
+    @Test
+    void searchForATextWithAnotherControlCharacterFindsWhatHasIt() {
+        UUID withATab = api.stored(source, "a\tb", List.of(), NOON);
+        api.stored(source, "a b", List.of(), NOON);
+
+        assertThat(api.ids("?q=a%09b")).containsExactly(withATab);
+        assertThat(api.ids("?q=a%01b")).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(
             strings = {
