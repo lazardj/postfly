@@ -19,8 +19,8 @@ PostgreSQL: no Redis, no Kafka, no other services.
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
 > webhooks, and everything is set up and inspected through [its API](docs/api.md). The web UI
 > is being built: you can create the admin account, sign in, create sources and destinations,
-> connect them, watch the events arrive, look into one and send it again, and retry what
-> failed. The settings page is still empty.
+> connect them, watch the events arrive, look into one and send it again, retry what failed,
+> and create and revoke API keys.
 
 ## What it does
 
@@ -63,7 +63,8 @@ a `curl` command to try it with. It has the destinations, with their headers and
 secrets, and sends a test request to one. It connects a source to a destination, with the
 filter rules that pick the events and the retry policy of the deliveries. It lists the events
 that Postfly received, and shows each one with its headers, its body and its deliveries. It
-lists the destinations where deliveries failed, and sends them again.
+lists the destinations where deliveries failed, and sends them again. Its settings create
+and revoke the API keys, and show the version of Postfly.
 
 ## Development
 

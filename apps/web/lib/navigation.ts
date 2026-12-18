@@ -62,6 +62,9 @@ export const RETRY_POLICY_GUIDE = `${DOCS_URL}/retries.md#the-retry-policy`
 /** The guide to a retry of a failed delivery, and to a replay. */
 export const RETRY_GUIDE = `${DOCS_URL}/deliveries.md#sending-again`
 
+/** Where the guides say what an API key is, and what it can do. */
+export const API_KEY_GUIDE = `${DOCS_URL}/api.md#an-api-key`
+
 /** The guides that the pages link to, for a test to look for their headings. */
 export const GUIDES = [
   PUBLIC_URL_GUIDE,
@@ -71,6 +74,7 @@ export const GUIDES = [
   FILTERS_GUIDE,
   RETRY_POLICY_GUIDE,
   RETRY_GUIDE,
+  API_KEY_GUIDE,
 ]
 
 /**

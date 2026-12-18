@@ -495,6 +495,9 @@ Whole stack, built from the checkout:
   kept as it came, and so is a rule whose row was not changed. PostgreSQL orders the names of
   a JSON object its own way, so the form holds what was typed against what the API gave
   whatever the order of their names (`sameJson`).
+- The settings page has the API keys first, at `#api-keys`, so that the item of the user menu
+  finds them at the top, also before the page is there. A new key is a secret, shown once. A
+  revoked key stays in the list, as the API keeps it, without the button that revokes it.
 - A secret is on the screen once, in the answer to the request that made it, and kept
   nowhere: its mutation has `gcTime: 0` and is `reset` when its question opens or closes.
 - A secret that was typed is gone from the memory of the page when it is saved or taken back.
