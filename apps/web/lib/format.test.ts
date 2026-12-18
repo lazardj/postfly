@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { formatBytes, formatTime, shortId } from "./format"
+import { formatBytes, formatDuration, formatTime, shortId } from "./format"
 
 describe("a short id", () => {
   test("has the start and the end of the id", () => {
@@ -92,5 +92,24 @@ describe("a moment on the screen", () => {
 
   test("is the text itself if that is no time", () => {
     expect(formatTime("soon", now, inUtc)).toBe("soon")
+  })
+})
+
+describe("how long something took", () => {
+  test.each([
+    [0, "0 ms"],
+    [1, "1 ms"],
+    [132, "132 ms"],
+    [999, "999 ms"],
+    [12.6, "13 ms"],
+    [999.6, "1.0 s"],
+    [1000, "1.0 s"],
+    [1234, "1.2 s"],
+    [9949, "9.9 s"],
+    [9950, "10 s"],
+    [10_000, "10 s"],
+    [60_000, "60 s"],
+  ])("%d ms is %s", (milliseconds, expected) => {
+    expect(formatDuration(milliseconds)).toBe(expected)
   })
 })

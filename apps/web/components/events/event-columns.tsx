@@ -2,12 +2,14 @@
 
 import { createColumnHelper } from "@tanstack/react-table"
 import { ShieldCheckIcon, ShieldOffIcon } from "lucide-react"
+import Link from "next/link"
 
 import { type DataColumn, tableParts } from "@/components/data-table"
 import { DeliveryStateBadge } from "@/components/delivery-state-badge"
 import type { components } from "@/lib/api/schema"
 import { deliveryNotes } from "@/lib/deliveries/states"
 import { formatBytes, formatTime, shortId } from "@/lib/format"
+import { eventPath } from "@/lib/navigation"
 
 /** An event of the list, with what its row shows and the API does not say with it. */
 export interface EventRow {
@@ -65,9 +67,14 @@ export const EVENT_COLUMNS: DataColumn<EventRow>[] = column.columns([
     id: "event",
     header: "Event",
     cell: ({ row }) => (
-      <code className="font-mono text-xs" title={row.original.event.id}>
-        {shortId(row.original.event.id)}
-      </code>
+      <Link
+        href={eventPath(row.original.event.id)}
+        className="text-orange-700 underline-offset-4 hover:underline dark:text-orange-400"
+      >
+        <code className="font-mono text-xs" title={row.original.event.id}>
+          {shortId(row.original.event.id)}
+        </code>
+      </Link>
     ),
   }),
   column.display({

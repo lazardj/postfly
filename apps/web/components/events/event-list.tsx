@@ -5,7 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon, InboxIcon, SearchXIcon } from "lucid
 import Link from "next/link"
 import { useMemo, useState } from "react"
 
-import { Button } from "@workspace/ui/components/button"
+import { Button, buttonVariants } from "@workspace/ui/components/button"
 import {
   Empty,
   EmptyContent,
@@ -15,6 +15,7 @@ import {
   EmptyTitle,
 } from "@workspace/ui/components/empty"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { cn } from "@workspace/ui/lib/utils"
 
 import { DataTable } from "@/components/data-table"
 import { EVENT_COLUMNS, type EventRow } from "@/components/events/event-columns"
@@ -161,9 +162,13 @@ export function EventList() {
             title="No events yet"
             description="A webhook that one of your sources receives shows up here."
           >
-            <Button variant="outline" size="sm" render={<Link href="/sources" />}>
+            {/* A link that looks like a button, and is no button for anybody. */}
+            <Link
+              href="/sources"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
               Go to sources
-            </Button>
+            </Link>
           </Nothing>
         )
       ) : (

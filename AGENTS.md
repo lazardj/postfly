@@ -421,6 +421,32 @@ Whole stack, built from the checkout:
   paused, and a pause holds also when the window gets the focus back. Neither asks again for
   what the API refused. A later page of the list starts at the cursor of the API, which is
   kept in memory and not in the address.
+- The page of one thing has the id of the thing in its address (`/events/view?id=...`,
+  `eventPath`). What it shows in the breadcrumbs, with the way back to its list, comes from
+  `lib/navigation.ts` (`BELOW`), as the pages of the sidebar do.
+- The page of an event asks the API again every 5 seconds only while a delivery of the event
+  is under way (`isUnderWay`), and not for what the API refused. What sends something again,
+  a replay or a retry, asks again when it has its answer (`useEventRefresh`): for the event,
+  and for the stats, which the sidebar shows.
+- The deliveries of an event have numbers, in the order in which they were stored
+  (`storyOf`), and a delivery that repeats another one says which. `Retry` is there for a
+  failed delivery that nothing repeats (`canRetry`), which is when the API takes a retry. The
+  page asks, and the API decides: its words are shown when it refuses.
+- The body of an event is shown as text and as nothing else (`bodyView`): never as HTML, in
+  a frame or as a picture, whatever its sender called it. It is loaded only up to
+  `SHOWN_BODY_LIMIT`, the size of the largest webhook that Postfly takes by default. A body
+  that is larger or no text is there to save. The link that saves it (`bodyUrl`) is the one
+  address of the API that a page links to, because a download is no request of the client.
+- `prettyJson` changes the space between the parts of a JSON text and nothing else. Don't
+  write out what `JSON.parse` read: a long number comes back as another number, and a name
+  that is there twice comes back once.
+- What copies a text is a `CopyButton`. `copyText` also copies where the browser gives a page
+  no clipboard, which is every page that is not served over HTTPS, as a self-hosted Postfly
+  often is.
+- A link that looks like a button is a link with the classes of the button
+  (`cn(buttonVariants({...}))` on the `Link` or the `<a>`), never a `Button` that renders a
+  link: Base UI makes a button of whatever it renders. Through `cn`, because the variants by
+  themselves leave two colors for the border.
 - Nothing reads the clock while it renders. What goes by the time, such as "the last hour",
   takes it from `useMinute`, an outside store that moves on once a minute.
 - A state of a delivery is shown by `DeliveryStateBadge`: an icon, words and a color, never a
@@ -452,7 +478,9 @@ Whole stack, built from the checkout:
 - A test makes what it looks at through the API (`e2e/support/data.ts`): sources, webhooks,
   and deliveries to a destination on this machine (`startDestination`), which answers by the
   path that it is asked at. A test that waits for time to pass moves the clock of the page
-  (`page.clock`) and does not sleep.
+  (`page.clock`) and does not sleep. A request that is on its way when the clock moves is
+  not sent a second time, so a test that counts requests moves the clock until the count is
+  there (`toPass`).
 - A test clicks into a menu or a list of options only when that has stopped moving
   (`atRest`). Playwright scrolls a long page to bring something that still moves into view,
   and the menu then closes. A user cannot do that: an open menu holds the page still.

@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import { Fragment } from "react"
 
 import {
@@ -15,9 +15,12 @@ import {
 
 import { breadcrumbs } from "@/lib/navigation"
 
-/** Where the visitor is, from the path of the page. */
+/**
+ * Where the visitor is, from the address of the page. It reads the query string, so it stands
+ * inside a `Suspense`, as a page that is built ahead asks for.
+ */
 export function AppBreadcrumbs() {
-  const crumbs = breadcrumbs(usePathname())
+  const crumbs = breadcrumbs(usePathname(), useSearchParams().toString())
 
   return (
     <Breadcrumb>

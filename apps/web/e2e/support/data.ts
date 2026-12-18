@@ -29,7 +29,7 @@ export async function createDestination(
   request: APIRequestContext,
   url: string,
   more: Record<string, unknown> = {}
-): Promise<{ id: string }> {
+): Promise<{ id: string; name: string }> {
   const body = { name: unique("Destination"), url, ...more }
   return (await send(request, "POST", "/api/destinations", body)).json()
 }
@@ -53,10 +53,11 @@ export async function createConnection(
 export async function sendWebhook(
   request: APIRequestContext,
   source: Source,
-  body: string = JSON.stringify({ sent: randomUUID() }),
-  headers: Record<string, string> = {}
+  body: string | Buffer = JSON.stringify({ sent: randomUUID() }),
+  headers: Record<string, string> = {},
+  query = ""
 ): Promise<string> {
-  const response = await request.post(`/in/${source.slug}`, {
+  const response = await request.post(`/in/${source.slug}${query}`, {
     data: Buffer.from(body),
     headers: { "Content-Type": "application/json", ...headers },
   })
@@ -76,24 +77,45 @@ export async function deliveryStates(request: APIRequestContext, eventId: string
   return event.deliveries.map((delivery) => delivery.state).sort()
 }
 
+/** What the destination of the tests answers at `/ok`. */
+export const OK_ANSWER = '{"received":true}'
+
+/** What it answers at `/fail`. */
+export const FAIL_ANSWER = "The destination is out of order."
+
+/** The value of the cookie that it sets at `/ok`: a header that Postfly does not show. */
+export const COOKIE_OF_THE_ANSWER = "visit=secret-of-the-destination"
+
 /**
  * A destination on this machine, for Postfly to deliver to. It answers by the path that it is
  * asked at: `/ok` with 200, `/fail` with 500, and `/hold` not at all until it is closed.
  */
 export async function startDestination() {
   const held: ServerResponse[] = []
+  const asked: string[] = []
   const server: Server = createServer((request, response) => {
     request.resume()
+    asked.push(request.url ?? "")
     if (request.url === "/hold") {
       held.push(response)
+    } else if (request.url === "/ok") {
+      response
+        .writeHead(200, {
+          "Content-Type": "application/json",
+          "X-Handled-By": "the destination of the tests",
+          "Set-Cookie": COOKIE_OF_THE_ANSWER,
+        })
+        .end(OK_ANSWER)
     } else {
-      response.writeHead(request.url === "/ok" ? 200 : 500).end()
+      response.writeHead(500, { "Content-Type": "text/plain" }).end(FAIL_ANSWER)
     }
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const { port } = server.address() as AddressInfo
   return {
     url: (path: "/ok" | "/fail" | "/hold") => `http://127.0.0.1:${port}${path}`,
+    /** How many requests it got at a path. */
+    asked: (path: "/ok" | "/fail" | "/hold") => asked.filter((url) => url === path).length,
     close: () =>
       new Promise<void>((resolve) => {
         held.forEach((response) => response.destroy())

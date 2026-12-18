@@ -50,3 +50,13 @@ export function formatTime(iso: string, now: number, options: TimeOptions = {}):
     timeZone: options.timeZone,
   }).format(time)
 }
+
+/** How long something took, as people read it: `132 ms`, `1.2 s`, `60 s`. */
+export function formatDuration(milliseconds: number): string {
+  const whole = Math.round(milliseconds)
+  if (whole < 1000) {
+    return `${whole} ms`
+  }
+  const seconds = whole / 1000
+  return `${seconds < 9.95 ? seconds.toFixed(1) : Math.round(seconds)} s`
+}

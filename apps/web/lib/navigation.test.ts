@@ -7,6 +7,7 @@ import {
   breadcrumbs,
   countLabel,
   DOCS_URL,
+  eventPath,
   FAILED_DELIVERIES_PATH,
   isActive,
   MAIN_NAV,
@@ -117,6 +118,63 @@ describe("the breadcrumbs", () => {
 
   test.each(["/", "/login", "/nothing-here", ""])("are empty at %j", (pathname) => {
     expect(breadcrumbs(pathname)).toEqual([])
+  })
+
+  test("of the page of an event lead back to the events, and name the event", () => {
+    const crumbs = breadcrumbs("/events/view", "?id=0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f")
+
+    expect(crumbs).toEqual([{ title: "Events", href: "/events" }, { title: "0193a6b2…5e6f" }])
+  })
+
+  test("of the page of an event are the same with a slash at the end", () => {
+    expect(breadcrumbs("/events/view/", "id=abc")).toEqual([
+      { title: "Events", href: "/events" },
+      { title: "abc" },
+    ])
+  })
+
+  test.each(["", "?id=", "?other=1"])("call an event without an id an event: %j", (search) => {
+    expect(breadcrumbs("/events/view", search)).toEqual([
+      { title: "Events", href: "/events" },
+      { title: "Event" },
+    ])
+  })
+
+  test("have a short step for an id that is none, however long", () => {
+    const [, step] = breadcrumbs("/events/view", `?id=${"x".repeat(5000)}`)
+
+    expect(step?.title).toHaveLength(13)
+  })
+
+  test("of another path below a page are those of the page", () => {
+    expect(breadcrumbs("/events/nothing", "?id=abc")).toEqual([{ title: "Events" }])
+    expect(breadcrumbs("/sources/view", "?id=abc")).toEqual([{ title: "Sources" }])
+  })
+})
+
+describe("the address of the page of an event", () => {
+  test("names the event in its query string", () => {
+    expect(eventPath("0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f")).toBe(
+      "/events/view?id=0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f"
+    )
+  })
+
+  test("is the address of a page that there is, below the events", () => {
+    const path = eventPath("x").split("?")[0] ?? ""
+
+    expect(existsSync(pageOf(path))).toBe(true)
+    expect(isActive("/events", path)).toBe(true)
+  })
+
+  test("has an id that is none as one value", () => {
+    expect(eventPath("a&b=c#d e")).toBe("/events/view?id=a%26b%3Dc%23d%20e")
+    expect(new URLSearchParams(eventPath("a&b=c#d e").split("?")[1]).get("id")).toBe("a&b=c#d e")
+  })
+
+  test("is the one whose breadcrumbs name the event", () => {
+    const [path = "", search = ""] = eventPath("0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f").split("?")
+
+    expect(breadcrumbs(path, search).at(-1)).toEqual({ title: "0193a6b2…5e6f" })
   })
 })
 

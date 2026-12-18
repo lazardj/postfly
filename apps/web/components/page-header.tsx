@@ -5,12 +5,12 @@ export function PageHeader({
   children,
 }: {
   title: string
-  description?: string
+  description?: React.ReactNode
   children?: React.ReactNode
 }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="grid gap-1">
+      <div className="grid min-w-0 gap-1">
         <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>

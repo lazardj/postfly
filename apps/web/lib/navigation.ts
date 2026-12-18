@@ -8,6 +8,8 @@ import {
   WaypointsIcon,
 } from "lucide-react"
 
+import { shortId } from "./format"
+
 /** A page that the sidebar leads to. */
 export type NavItem = {
   title: string
@@ -47,13 +49,40 @@ export function isActive(href: string, pathname: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
+/** The page of one event. Its address names the event: the app has no page for each id. */
+const EVENT_PATH = "/events/view"
+
+/** The address of the page of an event. */
+export function eventPath(eventId: string): string {
+  return `${EVENT_PATH}?id=${encodeURIComponent(eventId)}`
+}
+
+/**
+ * The pages below a page of the sidebar, each with what its step of the breadcrumbs says: the
+ * thing that its address names.
+ */
+const BELOW: Record<string, (params: URLSearchParams) => string> = {
+  [EVENT_PATH]: (params) => shortId(params.get("id") ?? "") || "Event",
+}
+
 /** A step of the breadcrumbs. The last one is where the visitor is, and has no link. */
 export type Crumb = { title: string; href?: string }
 
-/** The breadcrumbs of a path: the page of the sidebar that it belongs to. */
-export function breadcrumbs(pathname: string): Crumb[] {
+/**
+ * The breadcrumbs of an address: the page of the sidebar that it belongs to, and after it the
+ * page below that one, if the visitor is there.
+ *
+ * @param search the query string of the address, which names what a page below shows
+ */
+export function breadcrumbs(pathname: string, search = ""): Crumb[] {
   const item = [...MAIN_NAV, SETTINGS_NAV].find((item) => isActive(item.href, pathname))
-  return item ? [{ title: item.title }] : []
+  if (!item) {
+    return []
+  }
+  const below = BELOW[pathname.endsWith("/") ? pathname.slice(0, -1) : pathname]
+  return below
+    ? [{ title: item.title, href: item.href }, { title: below(new URLSearchParams(search)) }]
+    : [{ title: item.title }]
 }
 
 /** The most deliveries that the sidebar counts out. */

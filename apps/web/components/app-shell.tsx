@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { Suspense, useEffect } from "react"
 
 import { Separator } from "@workspace/ui/components/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@workspace/ui/components/sidebar"
@@ -64,7 +64,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               orientation="vertical"
               className="mr-2 data-vertical:h-4 data-vertical:self-auto"
             />
-            {user ? <AppBreadcrumbs /> : <Skeleton className="h-4 w-24" />}
+            {user ? (
+              <Suspense fallback={<Skeleton className="h-4 w-24" />}>
+                <AppBreadcrumbs />
+              </Suspense>
+            ) : (
+              <Skeleton className="h-4 w-24" />
+            )}
           </div>
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
