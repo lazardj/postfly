@@ -557,6 +557,10 @@ Whole stack, built from the checkout:
   refuses an address after 10 sign-ins that failed, and every test comes from one address:
   one test fails two sign-ins for real, and any other one gives the page an answer of its
   own (`page.route`).
+- One test goes the whole way through the pages (`scenario.spec.ts`): the sign-in page, the
+  forms of a source, a destination and a connection, webhooks sent with the `curl` command of
+  the source, a destination that stops and starts again at its port (`startDestination(port)`),
+  the retries, and a replay.
 - A test makes what it looks at through the API (`e2e/support/data.ts`): sources, webhooks,
   and deliveries to a destination on this machine (`startDestination`), which answers by the
   path that it is asked at and keeps what it was sent (`received`). A test that waits for

@@ -97,8 +97,11 @@ type Path = "/ok" | "/fail" | "/hold"
 /**
  * A destination on this machine, for Postfly to deliver to. It answers by the path that it is
  * asked at: `/ok` with 200, `/fail` with 500, and `/hold` not at all until it is closed.
+ *
+ * @param port the port to listen at, to start a destination again where it was. Any free one
+ *     by default.
  */
-export async function startDestination() {
+export async function startDestination(port = 0) {
   const held: ServerResponse[] = []
   const asked: string[] = []
   const received: (Received & { path: string })[] = []
@@ -124,10 +127,12 @@ export async function startDestination() {
       }
     })
   })
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-  const { port } = server.address() as AddressInfo
+  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve))
+  const at = (server.address() as AddressInfo).port
   return {
-    url: (path: Path) => `http://127.0.0.1:${port}${path}`,
+    /** The port that it listens at. */
+    port: at,
+    url: (path: Path) => `http://127.0.0.1:${at}${path}`,
     /** How many requests it got at a path. */
     asked: (path: Path) => asked.filter((url) => url === path).length,
     /** The requests that it got at a path, with their headers and bodies, once they were read. */

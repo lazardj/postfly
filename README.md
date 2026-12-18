@@ -17,10 +17,8 @@ services. It is built for receiving webhooks reliably, and it runs as one contai
 PostgreSQL: no Redis, no Kafka, no other services.
 
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
-> webhooks, and everything is set up and inspected through [its API](docs/api.md). The web UI
-> is being built: you can create the admin account, sign in, create sources and destinations,
-> connect them, watch the events arrive, look into one and send it again, retry what failed,
-> and create and revoke API keys.
+> webhooks. Everything is set up and inspected in its web UI, or through [its API](docs/api.md)
+> with an API key. Postfly does not delete old events yet, and there is no released image.
 
 ## What it does
 
@@ -29,8 +27,8 @@ PostgreSQL: no Redis, no Kafka, no other services.
 3. **Store** every request durably before acknowledging it.
 4. **Route** each event to one or more destinations, with optional filter rules.
 5. **Deliver** with retries, exponential backoff and jitter.
-6. Let you **inspect** every event and delivery attempt, and **replay** them: through the API
-   today, and from a web UI when that is built.
+6. Let you **inspect** every event and delivery attempt, and **replay** them, in the web UI or
+   through the API.
 
 ## Run it
 
