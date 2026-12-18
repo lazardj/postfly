@@ -436,6 +436,16 @@ Whole stack, built from the checkout:
   (`storyOf`), and a delivery that repeats another one says which. `Retry` is there for a
   failed delivery that nothing repeats (`canRetry`), which is when the API takes a retry. The
   page asks, and the API decides: its words are shown when it refuses.
+- The failed deliveries are a row for each destination, as `/api/stats` counts them and in
+  its order. The sidebar asks for the stats every 5 seconds, and the page shows what it gets,
+  so that nothing asks twice. A destination is asked for by the question of its page
+  (`useDestination`), so that one that is new since the page opened has its name too.
+- A retry of what failed at a destination asks first: for all of it, or for what failed in a
+  while that the list of events knows (`RETRY_RANGES`), back from the click (`bulkRetryOf`).
+  The question is not in the row, so that it stays while it is asked, also when the row goes
+  because the deliveries were retried elsewhere. It says what the API answered
+  (`retriedMessage`), also that nothing was retried, and asks for the stats again, after a
+  refusal too.
 - The body of an event is shown as text and as nothing else (`bodyView`): never as HTML, in
   a frame or as a picture, whatever its sender called it. It is loaded only up to
   `SHOWN_BODY_LIMIT`, the size of the largest webhook that Postfly takes by default. A body
@@ -554,9 +564,11 @@ Whole stack, built from the checkout:
   (`atRest`). Playwright scrolls a long page to bring something that still moves into view,
   and the menu then closes. A user cannot do that: an open menu holds the page still.
 - While a dialog is open, the page behind it is hidden from the roles: a test looks at the
-  page (`getByRole("main")`) when the dialog has closed. The button of a `Select` has an
-  arrow in its text, so what is chosen is read from its value (`chosen`). Every `Field` is a
-  `group` without a name, so a test finds a group of its own by its name (`Rule 1`).
+  page (`getByRole("main")`) when the dialog has closed. There, a check that something is gone
+  passes without looking. What a test must see behind an open dialog it finds without the
+  roles (`rowBehind`). The button of a `Select` has an arrow in its text, so what is chosen is
+  read from its value (`chosen`). Every `Field` is a `group` without a name, so a test finds a
+  group of its own by its name (`Rule 1`).
 - A test chooses from a `Select` with `chooseFrom`, which waits until no other list of
   options is there: the list of the choice before closes with a movement, and two lists at
   once fail a test that looks for one.

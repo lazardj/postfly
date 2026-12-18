@@ -315,6 +315,10 @@ says how many there are at each destination.
 - **The answer says how many deliveries were retried.** They are in the queue then. What the
   destination makes of them shows at their events.
 
+The web UI has a page for this, **Failed deliveries**. It lists the destinations where
+deliveries failed, with how many and when, and retries them at a destination: all of them, or
+those that failed in the last 15 minutes, hour, 24 hours or 7 days.
+
 ### What the destination gets
 
 A new delivery is sent like any other, when the worker takes it off the queue. Its request has

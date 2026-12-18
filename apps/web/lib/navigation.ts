@@ -59,6 +59,9 @@ export const FILTERS_GUIDE = `${DOCS_URL}/filters.md#operators`
 /** Where the guides say what the retry policy of a connection is. */
 export const RETRY_POLICY_GUIDE = `${DOCS_URL}/retries.md#the-retry-policy`
 
+/** The guide to a retry of a failed delivery, and to a replay. */
+export const RETRY_GUIDE = `${DOCS_URL}/deliveries.md#sending-again`
+
 /** The guides that the pages link to, for a test to look for their headings. */
 export const GUIDES = [
   PUBLIC_URL_GUIDE,
@@ -67,6 +70,7 @@ export const GUIDES = [
   TEST_REQUEST_GUIDE,
   FILTERS_GUIDE,
   RETRY_POLICY_GUIDE,
+  RETRY_GUIDE,
 ]
 
 /**
