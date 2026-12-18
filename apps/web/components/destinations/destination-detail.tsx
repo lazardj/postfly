@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useState } from "react"
 
@@ -10,7 +11,7 @@ import { DestinationStatus } from "@/components/destinations/destination-status"
 import { EditDestination } from "@/components/destinations/edit-destination"
 import { PauseDestination } from "@/components/destinations/pause-destination"
 import { TestDestination } from "@/components/destinations/test-destination"
-import { GuideLink } from "@/components/guide-link"
+import { GuideLink, TEXT_LINK } from "@/components/guide-link"
 import { LinkButton } from "@/components/link-button"
 import { PageHeader } from "@/components/page-header"
 import { Problem } from "@/components/problem"
@@ -18,7 +19,7 @@ import { Section } from "@/components/section"
 import { Warning } from "@/components/warning"
 import { apiProblem } from "@/lib/api/errors"
 import { $api } from "@/lib/api/query"
-import { TEST_REQUEST_GUIDE } from "@/lib/navigation"
+import { connectionsPath, TEST_REQUEST_GUIDE } from "@/lib/navigation"
 
 /** Gray bars in the place of the destination, until the API has answered. */
 export function DestinationDetailSkeleton() {
@@ -91,6 +92,9 @@ function DestinationOf({ id }: { id: string }) {
           </span>
         }
       >
+        <LinkButton href={connectionsPath({ destination: destination.id })}>
+          Its connections
+        </LinkButton>
         <PauseDestination destination={destination} />
       </PageHeader>
       {destination.paused ? (
@@ -122,7 +126,13 @@ function DestinationOf({ id }: { id: string }) {
       <Section
         title="Delete this destination"
         description={
-          <>A destination that a connection uses cannot be deleted. Delete its connections first.</>
+          <>
+            A destination that a connection uses cannot be deleted. Delete{" "}
+            <Link href={connectionsPath({ destination: destination.id })} className={TEXT_LINK}>
+              its connections
+            </Link>{" "}
+            first.
+          </>
         }
       >
         <div>

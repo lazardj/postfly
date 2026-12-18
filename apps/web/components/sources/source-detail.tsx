@@ -5,6 +5,7 @@ import { useState } from "react"
 
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
+import { EnabledStatus } from "@/components/enabled-status"
 import { LinkButton } from "@/components/link-button"
 import { PageHeader } from "@/components/page-header"
 import { Problem } from "@/components/problem"
@@ -12,9 +13,10 @@ import { Section } from "@/components/section"
 import { DeleteSource } from "@/components/sources/delete-source"
 import { EditSource } from "@/components/sources/edit-source"
 import { SendTo } from "@/components/sources/send-to"
-import { lacksSecret, NoSecret, SourceStatus } from "@/components/sources/source-status"
+import { lacksSecret, NoSecret } from "@/components/sources/source-status"
 import { apiProblem } from "@/lib/api/errors"
 import { $api } from "@/lib/api/query"
+import { connectionsPath } from "@/lib/navigation"
 import { verifierName } from "@/lib/sources/verifiers"
 
 /** Gray bars in the place of the source, until the API has answered. */
@@ -79,13 +81,14 @@ function SourceOf({ id }: { id: string }) {
         title={source.name}
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
-            <SourceStatus enabled={source.enabled} />
+            <EnabledStatus enabled={source.enabled} />
             {lacksSecret(source) ? <NoSecret /> : null}
             <span>Verifier: {verifierName(source.verifier)}</span>
           </span>
         }
       >
         <LinkButton href={`/events?source=${encodeURIComponent(source.id)}`}>Its events</LinkButton>
+        <LinkButton href={connectionsPath({ source: source.id })}>Its connections</LinkButton>
       </PageHeader>
       <Section title="Where to send webhooks">
         <SendTo source={source} instance={instance} />

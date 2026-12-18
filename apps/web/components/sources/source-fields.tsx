@@ -12,15 +12,9 @@ import {
   FieldSet,
 } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@workspace/ui/components/select"
 import { Switch } from "@workspace/ui/components/switch"
 
+import { type Choice, Choose } from "@/components/choose"
 import { VerifierNotes } from "@/components/sources/verifier-notes"
 import { fieldOf, messageOf } from "@/lib/api/errors"
 import type { components } from "@/lib/api/schema"
@@ -42,11 +36,6 @@ import {
 
 type Source = components["schemas"]["SourceView"]
 
-interface Choice {
-  label: string
-  value: string
-}
-
 const DEDUPE_CHOICES: Choice[] = DEDUPE_MODES.map((mode) => ({
   label: DEDUPE_NOTES[mode].name,
   value: mode,
@@ -59,44 +48,6 @@ const ENCODING_CHOICES: Choice[] = HMAC_ENCODINGS.map((encoding) => ({
   label: ENCODING_NAMES[encoding],
   value: encoding,
 }))
-
-/** One of a few things to choose, with a label of its own. */
-function Choose({
-  id,
-  choices,
-  value,
-  onChange,
-  invalid,
-}: {
-  id: string
-  choices: Choice[]
-  value: string
-  onChange: (value: string) => void
-  invalid?: boolean
-}) {
-  return (
-    <Select
-      items={choices}
-      value={value}
-      onValueChange={(next) => {
-        if (typeof next === "string") {
-          onChange(next)
-        }
-      }}
-    >
-      <SelectTrigger id={id} aria-invalid={invalid || undefined} className="w-full sm:w-64">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {choices.map((choice) => (
-          <SelectItem key={choice.value} value={choice.value}>
-            {choice.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
 
 /** What the page says about the secret of a source, which it cannot show. */
 function secretNote(source: Source | undefined): string {

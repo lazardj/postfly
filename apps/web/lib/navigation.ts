@@ -53,8 +53,21 @@ export const HEADERS_GUIDE = `${DOCS_URL}/deliveries.md#2-the-headers-of-the-des
 /** Where the guides say what a test request to a destination is. */
 export const TEST_REQUEST_GUIDE = `${DOCS_URL}/deliveries.md#a-test-request`
 
+/** Where the guides say what the filter rules of a connection are, and how they compare. */
+export const FILTERS_GUIDE = `${DOCS_URL}/filters.md#operators`
+
+/** Where the guides say what the retry policy of a connection is. */
+export const RETRY_POLICY_GUIDE = `${DOCS_URL}/retries.md#the-retry-policy`
+
 /** The guides that the pages link to, for a test to look for their headings. */
-export const GUIDES = [PUBLIC_URL_GUIDE, SIGNING_GUIDE, HEADERS_GUIDE, TEST_REQUEST_GUIDE]
+export const GUIDES = [
+  PUBLIC_URL_GUIDE,
+  SIGNING_GUIDE,
+  HEADERS_GUIDE,
+  TEST_REQUEST_GUIDE,
+  FILTERS_GUIDE,
+  RETRY_POLICY_GUIDE,
+]
 
 /**
  * Whether a visitor at `pathname` is at the page of `href` or at a page below it. A page that
@@ -94,8 +107,48 @@ export function destinationPath(destinationId: string): string {
   return `${DESTINATION_PATH}?id=${encodeURIComponent(destinationId)}`
 }
 
-/** A thing with a name, which the API says for its id. */
-export type Named = { kind: "source" | "destination"; id: string }
+/** The list of connections. */
+const CONNECTIONS_PATH = "/connections"
+
+/** The page that creates a connection. */
+export const NEW_CONNECTION_PATH = "/connections/new"
+
+/** The page of one connection. */
+const CONNECTION_PATH = "/connections/view"
+
+/** The address of the page of a connection. */
+export function connectionPath(connectionId: string): string {
+  return `${CONNECTION_PATH}?id=${encodeURIComponent(connectionId)}`
+}
+
+/** The ends of a connection, or of the connections that a list is narrowed to. */
+export type Ends = { source?: string; destination?: string }
+
+/** A query string with the ends that are there, as the list and the new form read them. */
+function endsQuery({ source, destination }: Ends): string {
+  const params = new URLSearchParams()
+  if (source !== undefined) {
+    params.set("source", source)
+  }
+  if (destination !== undefined) {
+    params.set("destination", destination)
+  }
+  const query = params.toString()
+  return query ? `?${query}` : ""
+}
+
+/** The address of the list of connections, narrowed to those of a source or a destination. */
+export function connectionsPath(ends: Ends = {}): string {
+  return `${CONNECTIONS_PATH}${endsQuery(ends)}`
+}
+
+/** The address of the form of a new connection, which starts with the ends that it names. */
+export function newConnectionPath(ends: Ends = {}): string {
+  return `${NEW_CONNECTION_PATH}${endsQuery(ends)}`
+}
+
+/** A thing with a name, which the API says for its id. A connection may have none. */
+export type Named = { kind: "source" | "destination" | "connection"; id: string }
 
 /**
  * A step of the breadcrumbs. The last one is where the visitor is, and has no link.
@@ -122,6 +175,11 @@ const BELOW: Record<string, (params: URLSearchParams) => Crumb> = {
     return id
       ? { title: shortId(id), named: { kind: "destination", id } }
       : { title: "Destination" }
+  },
+  [NEW_CONNECTION_PATH]: () => ({ title: "New connection" }),
+  [CONNECTION_PATH]: (params) => {
+    const id = params.get("id") ?? ""
+    return id ? { title: shortId(id), named: { kind: "connection", id } } : { title: "Connection" }
   },
 }
 

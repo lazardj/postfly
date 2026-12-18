@@ -14,6 +14,10 @@ connection without rules, or with an empty list, matches every event.
 ]
 ```
 
+On the page of a connection in the web UI, each rule is a row of fields: where it looks, the
+condition, the type of the value and the value. A rule that the fields cannot show, such as
+`in` with a list of texts and numbers, is shown as JSON and kept as it is.
+
 ## A rule
 
 | Field | Meaning |

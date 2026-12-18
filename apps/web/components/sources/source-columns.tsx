@@ -5,7 +5,8 @@ import Link from "next/link"
 
 import { CopyButton } from "@/components/copy-button"
 import { type DataColumn, tableParts } from "@/components/data-table"
-import { lacksSecret, NoSecret, SourceStatus } from "@/components/sources/source-status"
+import { EnabledStatus } from "@/components/enabled-status"
+import { lacksSecret, NoSecret } from "@/components/sources/source-status"
 import type { components } from "@/lib/api/schema"
 import { sourcePath } from "@/lib/navigation"
 import { ingestUrl } from "@/lib/sources/example"
@@ -68,6 +69,6 @@ export const SOURCE_COLUMNS: DataColumn<SourceRow>[] = column.columns([
   column.display({
     id: "status",
     header: "Status",
-    cell: ({ row }) => <SourceStatus enabled={row.original.source.enabled} />,
+    cell: ({ row }) => <EnabledStatus enabled={row.original.source.enabled} />,
   }),
 ])

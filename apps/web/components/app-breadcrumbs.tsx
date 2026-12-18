@@ -13,8 +13,13 @@ import {
   BreadcrumbSeparator,
 } from "@workspace/ui/components/breadcrumb"
 
+import { useEndNames } from "@/components/connections/end-names"
 import { $api } from "@/lib/api/query"
+import type { components } from "@/lib/api/schema"
+import { connectionTitle } from "@/lib/connections/title"
 import { breadcrumbs, type Named } from "@/lib/navigation"
+
+type Connection = components["schemas"]["ConnectionView"]
 
 /** What a step says until the API has said the name, and if the API knows no such thing. */
 type Otherwise = { id: string; otherwise: string }
@@ -31,13 +36,30 @@ function DestinationName({ id, otherwise }: Otherwise) {
   return destination.data && !destination.isError ? destination.data.name : otherwise
 }
 
+/** What a connection is called, by its name or else by its ends. */
+function ConnectionTitle({ connection }: { connection: Connection }) {
+  return connectionTitle(connection, useEndNames(connection))
+}
+
+function ConnectionName({ id, otherwise }: Otherwise) {
+  const connection = $api.useQuery("get", "/api/connections/{id}", { params: { path: { id } } })
+  return connection.data && !connection.isError ? (
+    <ConnectionTitle connection={connection.data} />
+  ) : (
+    otherwise
+  )
+}
+
 /** The name of the thing that a step stands for. */
 function NameOf({ named, otherwise }: { named: Named; otherwise: string }) {
-  return named.kind === "source" ? (
-    <SourceName id={named.id} otherwise={otherwise} />
-  ) : (
-    <DestinationName id={named.id} otherwise={otherwise} />
-  )
+  switch (named.kind) {
+    case "source":
+      return <SourceName id={named.id} otherwise={otherwise} />
+    case "destination":
+      return <DestinationName id={named.id} otherwise={otherwise} />
+    case "connection":
+      return <ConnectionName id={named.id} otherwise={otherwise} />
+  }
 }
 
 /**

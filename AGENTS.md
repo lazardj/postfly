@@ -453,7 +453,8 @@ Whole stack, built from the checkout:
   against the `before` of the draft), so that what somebody else changed meanwhile stays.
   What the API says about a field that is not on the screen is shown below the fields
   (`hasPlace`). A number that was typed goes as a number when it is a whole one, and as the
-  text that was typed otherwise (`numberOr`), so that the API says what is wrong with it.
+  text that was typed otherwise (`numberOr`), so that the API says what is wrong with it. A
+  number that can have a part after the point, such as the jitter, goes by `decimalOr`.
 - The API takes the name of a verifier as a text, so the verifiers that the web app offers
   are a list of its own (`lib/sources/verifiers.ts`). `verifiers.test.ts` holds the list, the
   hashes, the encodings and the defaults against the code of the backend. A source with a
@@ -471,6 +472,19 @@ Whole stack, built from the checkout:
   question, and not by its settings: the other button undoes it. A test request goes to the
   destination as it is saved. What came of it is shown as it came, the start of the answer as
   text and as nothing else.
+- A new connection gets its source and its destination from lists of their names, and starts
+  with those that its address names (`newConnectionPath`), as the list is narrowed by its
+  address (`connectionsPath`). A connection without a name is called by its ends
+  (`connectionTitle`), with the questions of their pages (`useEndNames`). Its retry policy is
+  on the screen as Postfly gives it, and a field that is emptied is left to Postfly.
+- A filter rule is a row of fields (`lib/connections/rules.ts`): where it looks, the
+  condition, the type of the value and the value. The API never takes a number for a text, so
+  the type is chosen and never guessed, and a value that is to be a number and is none is the
+  form's to refuse (`rulesProblem`): the API would take it as a text that matches nothing. A
+  rule that the fields cannot show, such as a list of texts and numbers, is shown as JSON and
+  kept as it came, and so is a rule whose row was not changed. PostgreSQL orders the names of
+  a JSON object its own way, so the form holds what was typed against what the API gave
+  whatever the order of their names (`sameJson`).
 - A secret is on the screen once, in the answer to the request that made it, and kept
   nowhere: its mutation has `gcTime: 0` and is `reset` when its question opens or closes.
 - A secret that was typed is gone from the memory of the page when it is saved or taken back.
@@ -487,8 +501,8 @@ Whole stack, built from the checkout:
 - `Problem` stands in the place of what the API did not give: the words of the API, and
   `Try again` only when the API did not answer. `Section`, `CodeBlock` (a text for a program,
   with its `CopyButton`), `SubmitButton`, `Warning` (what keeps a thing from doing its work,
-  such as a pause) and `GuideLink` (a guide, in a tab of its own) are other parts that the
-  pages share.
+  such as a pause), `GuideLink` (a guide, in a tab of its own), `Choose` (one of a few things,
+  with a label of its own) and `EnabledStatus` are other parts that the pages share.
 - A box with lines that do not wrap, such as the command in a `CodeBlock`, scrolls by itself
   and does not count for the width of anything around it (`contain-inline-size`). Without
   that, every grid and every row around it would have to be told not to grow with it. A line
@@ -541,7 +555,8 @@ Whole stack, built from the checkout:
   and the menu then closes. A user cannot do that: an open menu holds the page still.
 - While a dialog is open, the page behind it is hidden from the roles: a test looks at the
   page (`getByRole("main")`) when the dialog has closed. The button of a `Select` has an
-  arrow in its text, so what is chosen is read from its value (`chosen`).
+  arrow in its text, so what is chosen is read from its value (`chosen`). Every `Field` is a
+  `group` without a name, so a test finds a group of its own by its name (`Rule 1`).
 - A test chooses from a `Select` with `chooseFrom`, which waits until no other list of
   options is there: the list of the choice before closes with a movement, and two lists at
   once fail a test that looks for one.

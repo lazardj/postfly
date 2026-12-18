@@ -6,6 +6,8 @@ import * as navigation from "./navigation"
 import {
   API_KEYS_PATH,
   breadcrumbs,
+  connectionPath,
+  connectionsPath,
   countLabel,
   destinationPath,
   DOCS_URL,
@@ -14,7 +16,9 @@ import {
   isActive,
   GUIDES,
   MAIN_NAV,
+  NEW_CONNECTION_PATH,
   NEW_DESTINATION_PATH,
+  newConnectionPath,
   NEW_SOURCE_PATH,
   SETTINGS_NAV,
   sourcePath,
@@ -235,6 +239,36 @@ describe("the breadcrumbs", () => {
       ])
     }
   )
+
+  test("of the page for a new connection lead back to the connections", () => {
+    expect(breadcrumbs("/connections/new", "?source=abc")).toEqual([
+      { title: "Connections", href: "/connections" },
+      { title: "New connection" },
+    ])
+  })
+
+  test("of the page of a connection name it, by its id until its name is known", () => {
+    const id = "0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f"
+
+    expect(breadcrumbs("/connections/view", `?id=${id}`)).toEqual([
+      { title: "Connections", href: "/connections" },
+      { title: "0193a6b2…5e6f", named: { kind: "connection", id } },
+    ])
+  })
+
+  test.each(["", "?id=", "?other=1"])(
+    "call a connection without an id a connection: %j",
+    (search) => {
+      expect(breadcrumbs("/connections/view", search)).toEqual([
+        { title: "Connections", href: "/connections" },
+        { title: "Connection" },
+      ])
+    }
+  )
+
+  test("of the list of connections, narrowed or not, are those of the list", () => {
+    expect(breadcrumbs("/connections", "?source=abc")).toEqual([{ title: "Connections" }])
+  })
 })
 
 describe("the addresses of the pages of the sources", () => {
@@ -330,5 +364,54 @@ describe("the addresses of the pages of the destinations", () => {
       named: { kind: "destination", id: "abc" },
     })
     expect(breadcrumbs(NEW_DESTINATION_PATH).at(-1)).toEqual({ title: "New destination" })
+  })
+})
+
+describe("the addresses of the pages of the connections", () => {
+  test("name a connection in the query string", () => {
+    expect(connectionPath("0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f")).toBe(
+      "/connections/view?id=0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f"
+    )
+    expect(new URLSearchParams(connectionPath("a&b=c#d e").split("?")[1]).get("id")).toBe(
+      "a&b=c#d e"
+    )
+  })
+
+  test("are the addresses of pages that there are, below the connections", () => {
+    for (const path of [
+      NEW_CONNECTION_PATH,
+      connectionPath("x").split("?")[0] ?? "",
+      connectionsPath({ source: "x" }).split("?")[0] ?? "",
+      newConnectionPath({ source: "x" }).split("?")[0] ?? "",
+    ]) {
+      expect(existsSync(pageOf(path)), path).toBe(true)
+      expect(isActive("/connections", path)).toBe(true)
+    }
+  })
+
+  test("narrow the list and start the new form with the ends that they name", () => {
+    expect(connectionsPath()).toBe("/connections")
+    expect(connectionsPath({ source: "a" })).toBe("/connections?source=a")
+    expect(connectionsPath({ destination: "b" })).toBe("/connections?destination=b")
+    expect(newConnectionPath()).toBe("/connections/new")
+    expect(newConnectionPath({ source: "a", destination: "b" })).toBe(
+      "/connections/new?source=a&destination=b"
+    )
+  })
+
+  test("have an end that is none as one value", () => {
+    const query = connectionsPath({ source: "a&destination=c#d e" }).split("?")[1]
+
+    expect([...new URLSearchParams(query)]).toEqual([["source", "a&destination=c#d e"]])
+  })
+
+  test("are the ones whose breadcrumbs say where the visitor is", () => {
+    const [path = "", search = ""] = connectionPath("abc").split("?")
+
+    expect(breadcrumbs(path, search).at(-1)).toEqual({
+      title: "abc",
+      named: { kind: "connection", id: "abc" },
+    })
+    expect(breadcrumbs(NEW_CONNECTION_PATH).at(-1)).toEqual({ title: "New connection" })
   })
 })
