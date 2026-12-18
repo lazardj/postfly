@@ -11,7 +11,10 @@ import {
   FAILED_DELIVERIES_PATH,
   isActive,
   MAIN_NAV,
+  NEW_SOURCE_PATH,
+  PUBLIC_URL_GUIDE,
   SETTINGS_NAV,
+  sourcePath,
 } from "./navigation"
 
 const WEB = new URL("../", import.meta.url)
@@ -75,6 +78,23 @@ describe("the links of the user menu", () => {
     expect(repository).toBeDefined()
     expect(DOCS_URL).toBe(`${repository}/tree/main/docs`)
     expect(existsSync(new URL("docs/", ROOT))).toBe(true)
+  })
+})
+
+describe("the link to the guide about the public URL", () => {
+  test("leads to a heading that the guide has, as GitHub names it", () => {
+    const [guide = "", heading] = PUBLIC_URL_GUIDE.slice(DOCS_URL.length + 1).split("#")
+    const text = readFileSync(new URL(`docs/${guide}`, ROOT), "utf8")
+    const headings = [...text.matchAll(/^#{1,6} (.+)$/gm)].map((match) =>
+      (match[1] ?? "")
+        .toLowerCase()
+        .replace(/[^\w\- ]/g, "")
+        .replaceAll(" ", "-")
+    )
+
+    expect(PUBLIC_URL_GUIDE.startsWith(`${DOCS_URL}/`)).toBe(true)
+    expect(heading).toBeDefined()
+    expect(headings).toContain(heading)
   })
 })
 
@@ -148,7 +168,61 @@ describe("the breadcrumbs", () => {
 
   test("of another path below a page are those of the page", () => {
     expect(breadcrumbs("/events/nothing", "?id=abc")).toEqual([{ title: "Events" }])
-    expect(breadcrumbs("/sources/view", "?id=abc")).toEqual([{ title: "Sources" }])
+    expect(breadcrumbs("/sources/nothing", "?id=abc")).toEqual([{ title: "Sources" }])
+    expect(breadcrumbs("/destinations/view", "?id=abc")).toEqual([{ title: "Destinations" }])
+  })
+
+  test("of the page for a new source lead back to the sources", () => {
+    expect(breadcrumbs("/sources/new")).toEqual([
+      { title: "Sources", href: "/sources" },
+      { title: "New source" },
+    ])
+    expect(breadcrumbs("/sources/new/", "?id=abc")).toEqual([
+      { title: "Sources", href: "/sources" },
+      { title: "New source" },
+    ])
+  })
+
+  test("of the page of a source name the source, by its id until its name is known", () => {
+    const id = "0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f"
+
+    expect(breadcrumbs("/sources/view", `?id=${id}`)).toEqual([
+      { title: "Sources", href: "/sources" },
+      { title: "0193a6b2…5e6f", named: { kind: "source", id } },
+    ])
+  })
+
+  test.each(["", "?id=", "?other=1"])("call a source without an id a source: %j", (search) => {
+    expect(breadcrumbs("/sources/view", search)).toEqual([
+      { title: "Sources", href: "/sources" },
+      { title: "Source" },
+    ])
+  })
+})
+
+describe("the addresses of the pages of the sources", () => {
+  test("name a source in the query string", () => {
+    expect(sourcePath("0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f")).toBe(
+      "/sources/view?id=0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f"
+    )
+    expect(new URLSearchParams(sourcePath("a&b=c#d e").split("?")[1]).get("id")).toBe("a&b=c#d e")
+  })
+
+  test("are the addresses of pages that there are, below the sources", () => {
+    for (const path of [NEW_SOURCE_PATH, sourcePath("x").split("?")[0] ?? ""]) {
+      expect(existsSync(pageOf(path)), path).toBe(true)
+      expect(isActive("/sources", path)).toBe(true)
+    }
+  })
+
+  test("are the ones whose breadcrumbs say where the visitor is", () => {
+    const [path = "", search = ""] = sourcePath("abc").split("?")
+
+    expect(breadcrumbs(path, search).at(-1)).toEqual({
+      title: "abc",
+      named: { kind: "source", id: "abc" },
+    })
+    expect(breadcrumbs(NEW_SOURCE_PATH).at(-1)).toEqual({ title: "New source" })
   })
 })
 

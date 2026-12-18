@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { asksAgain, createQueryClient, SESSION_KEY } from "./query"
+import { asksAgain, asksOnFocus, createQueryClient, SESSION_KEY } from "./query"
 
 const refused = (code: string) => ({ error: { code, message: "No.", details: {} } })
 const SESSION = { setupRequired: false, user: { id: "an-id", email: "admin@example.test" } }
@@ -43,6 +43,19 @@ describe("a question that failed", () => {
 
   test("is what a query of the cache goes by", () => {
     expect(createQueryClient().getDefaultOptions().queries?.retry).toBe(asksAgain)
+  })
+
+  test("is not asked again when the window gets the focus back, if the API refused it", () => {
+    expect(asksOnFocus({ state: { error: refused("not_found") } })).toBe(false)
+  })
+
+  test("is asked again when the window gets the focus back, if it got no answer", () => {
+    expect(asksOnFocus({ state: { error: new TypeError("Failed to fetch") } })).toBe(true)
+  })
+
+  test("that did not fail is asked again when the window gets the focus back", () => {
+    expect(asksOnFocus({ state: { error: null } })).toBe(true)
+    expect(createQueryClient().getDefaultOptions().queries?.refetchOnWindowFocus).toBe(asksOnFocus)
   })
 })
 

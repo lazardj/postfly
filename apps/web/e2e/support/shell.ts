@@ -50,3 +50,16 @@ export async function atRest(opened: Locator) {
     await Promise.all(moving.map((animation) => animation.finished.catch(() => undefined)))
   })
 }
+
+/**
+ * Chooses one of the things that a field offers. One list at a time: the list of the choice
+ * before closes with a movement, and is there for a moment with the next one.
+ */
+export async function chooseFrom(page: Page, select: Locator, option: string) {
+  const options = page.getByRole("listbox")
+  await expect(options).toHaveCount(0)
+  await select.click()
+  await atRest(options)
+  await options.getByRole("option", { name: option, exact: true }).click()
+  await expect(options).toHaveCount(0)
+}

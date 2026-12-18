@@ -41,6 +41,9 @@ export const API_KEYS_PATH = "/settings#api-keys"
  */
 export const DOCS_URL = "https://github.com/lazardj/postfly/tree/main/docs"
 
+/** Where the guides say how to set the address that the URL of every source starts with. */
+export const PUBLIC_URL_GUIDE = `${DOCS_URL}/configuration.md#the-public-url`
+
 /**
  * Whether a visitor at `pathname` is at the page of `href` or at a page below it. A page that
  * a server answered with a slash at its end, `/events/`, counts as the page.
@@ -57,16 +60,40 @@ export function eventPath(eventId: string): string {
   return `${EVENT_PATH}?id=${encodeURIComponent(eventId)}`
 }
 
-/**
- * The pages below a page of the sidebar, each with what its step of the breadcrumbs says: the
- * thing that its address names.
- */
-const BELOW: Record<string, (params: URLSearchParams) => string> = {
-  [EVENT_PATH]: (params) => shortId(params.get("id") ?? "") || "Event",
+/** The page that creates a source. */
+export const NEW_SOURCE_PATH = "/sources/new"
+
+/** The page of one source, which names it as the page of an event names its event. */
+const SOURCE_PATH = "/sources/view"
+
+/** The address of the page of a source. */
+export function sourcePath(sourceId: string): string {
+  return `${SOURCE_PATH}?id=${encodeURIComponent(sourceId)}`
 }
 
-/** A step of the breadcrumbs. The last one is where the visitor is, and has no link. */
-export type Crumb = { title: string; href?: string }
+/** A thing with a name, which the API says for its id. */
+export type Named = { kind: "source"; id: string }
+
+/**
+ * A step of the breadcrumbs. The last one is where the visitor is, and has no link.
+ *
+ * A step that stands for a thing with a name says so (`named`). Its title is what the address
+ * has, a short id, and stands there until the API has said the name.
+ */
+export type Crumb = { title: string; href?: string; named?: Named }
+
+/**
+ * The pages below a page of the sidebar, each with its step of the breadcrumbs: the thing that
+ * its address names.
+ */
+const BELOW: Record<string, (params: URLSearchParams) => Crumb> = {
+  [EVENT_PATH]: (params) => ({ title: shortId(params.get("id") ?? "") || "Event" }),
+  [NEW_SOURCE_PATH]: () => ({ title: "New source" }),
+  [SOURCE_PATH]: (params) => {
+    const id = params.get("id") ?? ""
+    return id ? { title: shortId(id), named: { kind: "source", id } } : { title: "Source" }
+  },
+}
 
 /**
  * The breadcrumbs of an address: the page of the sidebar that it belongs to, and after it the
@@ -81,7 +108,7 @@ export function breadcrumbs(pathname: string, search = ""): Crumb[] {
   }
   const below = BELOW[pathname.endsWith("/") ? pathname.slice(0, -1) : pathname]
   return below
-    ? [{ title: item.title, href: item.href }, { title: below(new URLSearchParams(search)) }]
+    ? [{ title: item.title, href: item.href }, below(new URLSearchParams(search))]
     : [{ title: item.title }]
 }
 

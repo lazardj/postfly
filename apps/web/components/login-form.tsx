@@ -1,10 +1,8 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { Loader2Icon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
-import { Button } from "@workspace/ui/components/button"
 import {
   Card,
   CardContent,
@@ -23,6 +21,7 @@ import { Input } from "@workspace/ui/components/input"
 
 import { Logo } from "@/components/logo"
 import { NoAnswer } from "@/components/no-answer"
+import { SubmitButton } from "@/components/submit-button"
 import { useSession } from "@/hooks/use-session"
 import { apiProblem, fieldOf, messageOf } from "@/lib/api/errors"
 import { $api, SESSION_KEY } from "@/lib/api/query"
@@ -59,16 +58,6 @@ function AuthCard({
         <CardContent>{children}</CardContent>
       </Card>
     </div>
-  )
-}
-
-/** The button that sends a form. It turns while the answer is on its way. */
-function Submit({ busy, disabled, children }: React.ComponentProps<"button"> & { busy: boolean }) {
-  return (
-    <Button type="submit" disabled={disabled || busy}>
-      {busy ? <Loader2Icon aria-hidden="true" className="animate-spin" /> : null}
-      {children}
-    </Button>
   )
 }
 
@@ -136,9 +125,9 @@ export function LoginForm() {
             </Field>
             {login.isError ? <FieldError>{messageOf(login.error)}</FieldError> : null}
             <Field>
-              <Submit disabled={!stays} busy={login.isPending || login.isSuccess}>
+              <SubmitButton disabled={!stays} busy={login.isPending || login.isSuccess}>
                 Login
-              </Submit>
+              </SubmitButton>
             </Field>
           </FieldGroup>
         </form>
@@ -260,9 +249,9 @@ export function SetupForm() {
             </Field>
             {message && !refused ? <FieldError>{message}</FieldError> : null}
             <Field>
-              <Submit disabled={!stays} busy={setup.isPending || setup.isSuccess}>
+              <SubmitButton disabled={!stays} busy={setup.isPending || setup.isSuccess}>
                 Create account
-              </Submit>
+              </SubmitButton>
             </Field>
           </FieldGroup>
         </form>

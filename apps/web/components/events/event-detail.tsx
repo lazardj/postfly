@@ -14,6 +14,7 @@ import { EventBody } from "@/components/events/event-body"
 import { HeaderTable } from "@/components/events/header-table"
 import { ReplayDialog } from "@/components/events/replay-dialog"
 import { PageHeader } from "@/components/page-header"
+import { Section } from "@/components/section"
 import { useMinute } from "@/hooks/use-minute"
 import { apiProblem, messageOf } from "@/lib/api/errors"
 import { $api, REFRESH_INTERVAL } from "@/lib/api/query"
@@ -39,16 +40,6 @@ const BackToEvents = () => (
     Back to the events
   </Link>
 )
-
-/** A part of the page with a heading of its own. */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section aria-label={title} className="grid gap-3">
-      <h2 className="text-sm font-medium">{title}</h2>
-      {children}
-    </section>
-  )
-}
 
 /** One line of what the page says about the request: a name and what it is. */
 function Fact({ name, children }: { name: string; children: React.ReactNode }) {

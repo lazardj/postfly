@@ -4,7 +4,8 @@ A verifier checks that a webhook really comes from the provider that a source ex
 has four: `none`, `hmac`, `github` and `stripe`. This guide shows how to add one for another
 provider.
 
-A new verifier is one class and its tests. Nothing else in the application has to change.
+A new verifier is one class and its tests in the backend, where nothing else has to change,
+and a few lines in the web app, which offers the verifier in the form of a source.
 
 ## Do you need one?
 
@@ -409,7 +410,29 @@ Then extend two tests that already exist:
   running application uses the real time. If your verifier checks a timestamp, sign the
   request in the test with the current time, as the Stripe cases do.
 
-## 5. Run the checks
+## 5. Add it to the web app
+
+The API takes the name of a verifier as a text, so the web app has a list of its own of the
+verifiers that it offers. A test of the web app compares that list with the verifier classes
+of the backend, and fails until the new one is there. All paths below are in `apps/web/`.
+
+- **`lib/sources/verifiers.ts`:** add the name to `VERIFIERS`, and what the verifier is called
+  on the screen to `NAMES`. `verifiers.test.ts` counts the verifiers of the backend, so change
+  the number there.
+- **`components/sources/verifier-notes.tsx`:** say in a few sentences what to set up at the
+  provider and what Postfly checks. The type asks for these words.
+- **If the verifier has options:** give them fields in `components/sources/source-fields.tsx`
+  and a place in `lib/sources/form.ts` (`SourceForm`, `formOf`, `optionsOf` and `hasPlace`),
+  as the `toleranceSeconds` of the Stripe verifier has. The form has no rules about what a
+  value must be like: it sends what was typed and shows what `checkConfig` says about it.
+- **`lib/sources/example.ts`:** the page of a source has a request to try the source with.
+  Add a case to `curlExample` that signs the request as the provider does, with `openssl`,
+  and a case with the exact text to `example.test.ts`. Then add the verifier to the test in
+  `e2e/sources.spec.ts` that runs every example against a real Postfly and expects the event
+  to be stored as verified. A verifier without a case gets a page that says that Postfly has
+  no example for it.
+
+## 6. Run the checks
 
 In `backend/`, with JDK 25 and Docker running:
 
@@ -421,9 +444,19 @@ In `backend/`, with JDK 25 and Docker running:
 The first command formats the code. The second compiles it, runs every test and checks the
 formatting. It must pass.
 
-## 6. Open the pull request
+At the repository root, for the web app:
+
+```sh
+pnpm format
+pnpm exec turbo run lint typecheck test build
+pnpm --filter web e2e
+```
+
+The last command runs the tests that take a browser. It needs JDK 25 and Docker too.
+
+## 7. Open the pull request
 
 - One pull request for the verifier, with a commit message such as
-  `feat(backend): add the Acme verifier`, signed off with `git commit -s`.
+  `feat: add the Acme verifier`, signed off with `git commit -s`.
 - Link the provider's documentation in the description.
 - Say where the fixture's signature comes from: the provider's test values or OpenSSL.

@@ -1,16 +1,12 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { atRest } from "./shell"
+import { chooseFrom } from "./shell"
 
 /** The parts of the list of events, as a test finds them. */
 export function eventList(page: Page) {
   const table = page.getByRole("table", { name: "Events" })
   const rows = table.locator("tbody tr")
-  const choose = async (filter: Locator, option: string) => {
-    await filter.click()
-    await atRest(page.getByRole("listbox"))
-    await page.getByRole("option", { name: option, exact: true }).click()
-  }
+  const choose = (filter: Locator, option: string) => chooseFrom(page, filter, option)
   /** What a filter shows as chosen. Its button has an arrow next to that. */
   const chosen = (filter: Locator) => filter.locator('[data-slot="select-value"]')
   return {

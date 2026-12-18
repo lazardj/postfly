@@ -382,6 +382,8 @@ Whole stack, built from the checkout:
 - A component asks the API through `$api` (`lib/api/query.ts`): `$api.useQuery` for what it
   shows and `$api.useMutation` for what it changes, on top of the client. No `useEffect` that
   fetches. A request that the API refused is not sent again, one that got no answer is, twice.
+  What the API refused is not asked for again either when the window gets the focus back
+  (`asksOnFocus`): the answer would be the same.
 - The pages for the signed-in admin are in `app/(app)/`, inside `AppShell`: the sidebar (the
   shadcn block `sidebar-07`), a header with the breadcrumbs, and the page. It asks who is
   signed in (`useSession`), shows gray bars and no page until it knows, and sends a visitor
@@ -422,8 +424,10 @@ Whole stack, built from the checkout:
   what the API refused. A later page of the list starts at the cursor of the API, which is
   kept in memory and not in the address.
 - The page of one thing has the id of the thing in its address (`/events/view?id=...`,
-  `eventPath`). What it shows in the breadcrumbs, with the way back to its list, comes from
-  `lib/navigation.ts` (`BELOW`), as the pages of the sidebar do.
+  `eventPath`, `sourcePath`). What it shows in the breadcrumbs, with the way back to its list,
+  comes from `lib/navigation.ts` (`BELOW`), as the pages of the sidebar do. A thing with a
+  name is called by it there (`named` of a `Crumb`), with the question of its page, so that
+  the thing is asked for once.
 - The page of an event asks the API again every 5 seconds only while a delivery of the event
   is under way (`isUnderWay`), and not for what the API refused. What sends something again,
   a replay or a retry, asks again when it has its answer (`useEventRefresh`): for the event,
@@ -440,13 +444,50 @@ Whole stack, built from the checkout:
 - `prettyJson` changes the space between the parts of a JSON text and nothing else. Don't
   write out what `JSON.parse` read: a long number comes back as another number, and a name
   that is there twice comes back once.
+- A thing that the admin makes has three pages: its list (`/sources`), the form of a new one
+  (`/sources/new`) and a page of its own (`/sources/view?id=...`), with its settings as a form
+  and the way to delete it. A new thing is shown on its own page as soon as it is made.
+- The form of a thing keeps what was typed (`SourceForm`), and `lib/sources/form.ts` makes
+  the request of it. A new thing is sent as it was typed (`newSource`). A change names the
+  fields that are not what they were when the typing began, and no others (`sourceChange`,
+  against the `before` of the draft), so that what somebody else changed meanwhile stays.
+  What the API says about a field that is not on the screen is shown below the fields
+  (`hasPlace`).
+- The API takes the name of a verifier as a text, so the verifiers that the web app offers
+  are a list of its own (`lib/sources/verifiers.ts`). `verifiers.test.ts` holds the list, the
+  hashes, the encodings and the defaults against the code of the backend. A source with a
+  verifier that the list does not have is shown with the name of the API, and keeps it.
+- The request to try a source with (`curlExample`) is one that the source stores: it is
+  signed as the verifier expects, with `openssl`, by a secret that its reader puts in. What
+  comes from the source is one quoted word for the shell (`quoted`), whatever is in it. An
+  end-to-end test runs the example of every verifier against the Postfly of the tests.
+- A secret is on the screen once, in the answer to the request that made it, and kept
+  nowhere: its mutation has `gcTime: 0` and is `reset` when its question opens or closes.
+- A secret that was typed is gone from the memory of the page when it is saved or taken back.
+  A form that only empties its fields does not do that: React keeps what a form had the last
+  time it was drawn. So the form of the settings ends by starting over as a new form
+  (`startOver`, a new `key`), and no request with a secret is kept (`gcTime: 0`).
+- A test looks for a secret in the whole page afterwards (`page.content()`), and in the memory
+  of its scripts (`inMemory`, a heap snapshot of Chromium). It first finds the secret there
+  while it is in use, so that a check that finds nothing has looked.
+- What cannot be taken back asks first, in an `AlertDialog`, which a click next to it does
+  not close. What is shown once is in a `Dialog` with `disablePointerDismissal` and without
+  the cross. What a deleted thing takes with it is asked for again (`GONE_WITH_IT`), and what
+  the cache has of the thing itself goes when its page does, so that nothing asks for it.
+- `Problem` stands in the place of what the API did not give: the words of the API, and
+  `Try again` only when the API did not answer. `Section`, `CodeBlock` (a text for a program,
+  with its `CopyButton`) and `SubmitButton` are other parts that the pages share.
+- A box with lines that do not wrap, such as the command in a `CodeBlock`, scrolls by itself
+  and does not count for the width of anything around it (`contain-inline-size`). Without
+  that, every grid and every row around it would have to be told not to grow with it. A page
+  is never wider than its window: `scrollsSideways` in a test at the width of a phone.
 - What copies a text is a `CopyButton`. `copyText` also copies where the browser gives a page
   no clipboard, which is every page that is not served over HTTPS, as a self-hosted Postfly
   often is.
-- A link that looks like a button is a link with the classes of the button
-  (`cn(buttonVariants({...}))` on the `Link` or the `<a>`), never a `Button` that renders a
-  link: Base UI makes a button of whatever it renders. Through `cn`, because the variants by
-  themselves leave two colors for the border.
+- A link that looks like a button is a link with the classes of the button: `LinkButton`
+  for a page of the app, `cn(buttonVariants({...}))` on an `<a>`. Never a `Button` that
+  renders a link: Base UI makes a button of whatever it renders. Through `cn`, because the
+  variants by themselves leave two colors for the border.
 - Nothing reads the clock while it renders. What goes by the time, such as "the last hour",
   takes it from `useMinute`, an outside store that moves on once a minute.
 - A state of a delivery is shown by `DeliveryStateBadge`: an icon, words and a color, never a
@@ -484,6 +525,15 @@ Whole stack, built from the checkout:
 - A test clicks into a menu or a list of options only when that has stopped moving
   (`atRest`). Playwright scrolls a long page to bring something that still moves into view,
   and the menu then closes. A user cannot do that: an open menu holds the page still.
+- While a dialog is open, the page behind it is hidden from the roles: a test looks at the
+  page (`getByRole("main")`) when the dialog has closed. The button of a `Select` has an
+  arrow in its text, so what is chosen is read from its value (`chosen`).
+- A test chooses from a `Select` with `chooseFrom`, which waits until no other list of
+  options is there: the list of the choice before closes with a movement, and two lists at
+  once fail a test that looks for one.
+- `e2e/support/browser.ts` has what the tests share about the browser. All tests have one
+  clipboard: a test puts something else there (`forget`) before it copies, so that what it
+  finds is what it copied.
 - `block-leftovers.test.ts` looks for the sample data of the shadcn blocks, and
   `static-export.test.ts` for what needs a server of Next.js. CI fails on a warning of the
   build of the export.

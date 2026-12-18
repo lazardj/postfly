@@ -29,6 +29,14 @@ export function asksAgain(failures: number, error: unknown): boolean {
 }
 
 /**
+ * Whether a question is asked again when the window gets the focus back. One that the API
+ * refused is not, for the same reason.
+ */
+export function asksOnFocus(query: { state: { error: unknown } }): boolean {
+  return apiProblem(query.state.error) === undefined
+}
+
+/**
  * The cache of what the API answered, one for the whole app.
  *
  * When any request is answered with "nobody is signed in", the question who is signed in is
@@ -44,7 +52,7 @@ export function createQueryClient(): QueryClient {
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
-    defaultOptions: { queries: { retry: asksAgain } },
+    defaultOptions: { queries: { retry: asksAgain, refetchOnWindowFocus: asksOnFocus } },
   })
   return client
 }

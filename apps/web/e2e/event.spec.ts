@@ -5,6 +5,7 @@ import { type APIRequestContext, expect, type Page, test } from "@playwright/tes
 
 import { ADMIN, send, signIn } from "./support/admin"
 import { authPage, holdBack, requestsTo } from "./support/auth"
+import { comeBack, copied, forget } from "./support/browser"
 import {
   COOKIE_OF_THE_ANSWER,
   createConnection,
@@ -174,18 +175,6 @@ async function eventThrough(
   const id = await sendWebhook(request, source)
   return { source, destinations, connections, id }
 }
-
-const comeBack = (page: Page) =>
-  page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
-
-/** What is on the clipboard, which all tests share. */
-const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText())
-
-/**
- * Puts something else on the clipboard, so that what a test finds there afterwards is what it
- * copied, and not what the test before it left.
- */
-const forget = (page: Page) => page.evaluate(() => navigator.clipboard.writeText("something else"))
 
 test.describe("the page of an event", () => {
   test.beforeEach(async ({ page }) => {
