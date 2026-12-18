@@ -452,7 +452,8 @@ Whole stack, built from the checkout:
   fields that are not what they were when the typing began, and no others (`sourceChange`,
   against the `before` of the draft), so that what somebody else changed meanwhile stays.
   What the API says about a field that is not on the screen is shown below the fields
-  (`hasPlace`).
+  (`hasPlace`). A number that was typed goes as a number when it is a whole one, and as the
+  text that was typed otherwise (`numberOr`), so that the API says what is wrong with it.
 - The API takes the name of a verifier as a text, so the verifiers that the web app offers
   are a list of its own (`lib/sources/verifiers.ts`). `verifiers.test.ts` holds the list, the
   hashes, the encodings and the defaults against the code of the backend. A source with a
@@ -461,6 +462,15 @@ Whole stack, built from the checkout:
   signed as the verifier expects, with `openssl`, by a secret that its reader puts in. What
   comes from the source is one quoted word for the shell (`quoted`), whatever is in it. An
   end-to-end test runs the example of every verifier against the Postfly of the tests.
+- The headers of a destination are on the screen by their names alone. A header that it has
+  gets a new value or is taken away, and a header is added, each by itself (`headersOf`), as
+  the API changes them. Two headers that the form gives one name are the form's to refuse
+  (`namedTwice`): a JSON object keeps one of them without a word. When the API cannot read the
+  headers (`headerNames: null`), the one change that the form offers is to take them all away.
+- A destination is paused and resumed by a button of its page, at once and without a
+  question, and not by its settings: the other button undoes it. A test request goes to the
+  destination as it is saved. What came of it is shown as it came, the start of the answer as
+  text and as nothing else.
 - A secret is on the screen once, in the answer to the request that made it, and kept
   nowhere: its mutation has `gcTime: 0` and is `reset` when its question opens or closes.
 - A secret that was typed is gone from the memory of the page when it is saved or taken back.
@@ -476,11 +486,15 @@ Whole stack, built from the checkout:
   the cache has of the thing itself goes when its page does, so that nothing asks for it.
 - `Problem` stands in the place of what the API did not give: the words of the API, and
   `Try again` only when the API did not answer. `Section`, `CodeBlock` (a text for a program,
-  with its `CopyButton`) and `SubmitButton` are other parts that the pages share.
+  with its `CopyButton`), `SubmitButton`, `Warning` (what keeps a thing from doing its work,
+  such as a pause) and `GuideLink` (a guide, in a tab of its own) are other parts that the
+  pages share.
 - A box with lines that do not wrap, such as the command in a `CodeBlock`, scrolls by itself
   and does not count for the width of anything around it (`contain-inline-size`). Without
-  that, every grid and every row around it would have to be told not to grow with it. A page
-  is never wider than its window: `scrollsSideways` in a test at the width of a phone.
+  that, every grid and every row around it would have to be told not to grow with it. A line
+  that is cut off instead (`truncate`) counts with all of its length too, so it has a width
+  that fits a phone (`max-w-60`). A page is never wider than its window: `scrollsSideways` in
+  a test at the width of a phone.
 - What copies a text is a `CopyButton`. `copyText` also copies where the browser gives a page
   no clipboard, which is every page that is not served over HTTPS, as a self-hosted Postfly
   often is.
@@ -518,10 +532,10 @@ Whole stack, built from the checkout:
   own (`page.route`).
 - A test makes what it looks at through the API (`e2e/support/data.ts`): sources, webhooks,
   and deliveries to a destination on this machine (`startDestination`), which answers by the
-  path that it is asked at. A test that waits for time to pass moves the clock of the page
-  (`page.clock`) and does not sleep. A request that is on its way when the clock moves is
-  not sent a second time, so a test that counts requests moves the clock until the count is
-  there (`toPass`).
+  path that it is asked at and keeps what it was sent (`received`). A test that waits for
+  time to pass moves the clock of the page (`page.clock`) and does not sleep. A request that
+  is on its way when the clock moves is not sent a second time, so a test that counts
+  requests moves the clock until the count is there (`toPass`).
 - A test clicks into a menu or a list of options only when that has stopped moving
   (`atRest`). Playwright scrolls a long page to bring something that still moves into view,
   and the menu then closes. A user cannot do that: an open menu holds the page still.

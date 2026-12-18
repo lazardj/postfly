@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test"
 
 import { ADMIN, send, signIn } from "./support/admin"
-import { authPage, holdBack, requestsTo } from "./support/auth"
+import { authPage, bodiesTo, holdBack, refusalOf, refuse, requestsTo } from "./support/auth"
 import { comeBack, copied, forget, inMemory, scrollsSideways } from "./support/browser"
 import {
   createConnection,
@@ -79,47 +79,6 @@ const shortId = (id: string) => `${id.slice(0, 8)}…${id.slice(-4)}`
 
 /** A slug that no other test and no earlier run has used. */
 const aSlug = () => `shop-${randomUUID().slice(0, 8)}`
-
-/** The bodies of the requests of a kind that a page sends to a URL from now on. */
-function bodiesTo(page: Page, path: string, method: string) {
-  const sent = requestsTo(page, path)
-  return () =>
-    sent
-      .filter((request) => request.method === method)
-      .map((request) => JSON.parse(request.body ?? "null") as Record<string, unknown>)
-}
-
-interface Refusal {
-  code: string
-  message: string
-  details: { field?: string }
-}
-
-/** What the API says about the next request of a kind that the page sends for a source. */
-async function refusalOf(page: Page, method: string, act: () => Promise<void>): Promise<Refusal> {
-  const answered = page.waitForResponse(
-    (response) =>
-      response.request().method() === method &&
-      new URL(response.url()).pathname.startsWith("/api/sources")
-  )
-  await act()
-  const response = await answered
-  expect(response.ok(), "the API refuses the request").toBe(false)
-  return ((await response.json()) as { error: Refusal }).error
-}
-
-/** Answers the requests of a kind to a URL in the place of the API, with a refusal. */
-const refuse = (page: Page, url: string, method: string, message: string, field?: string) =>
-  page.route(url, (route) =>
-    route.request().method() === method
-      ? route.fulfill({
-          status: 400,
-          json: {
-            error: { code: "invalid_input", message, details: field ? { field } : {} },
-          },
-        })
-      : route.continue()
-  )
 
 /** An event as the API shows it. */
 const eventOf = async (request: APIRequestContext, id: string) =>

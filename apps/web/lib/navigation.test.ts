@@ -2,17 +2,20 @@ import { existsSync, readFileSync } from "node:fs"
 
 import { describe, expect, test } from "vitest"
 
+import * as navigation from "./navigation"
 import {
   API_KEYS_PATH,
   breadcrumbs,
   countLabel,
+  destinationPath,
   DOCS_URL,
   eventPath,
   FAILED_DELIVERIES_PATH,
   isActive,
+  GUIDES,
   MAIN_NAV,
+  NEW_DESTINATION_PATH,
   NEW_SOURCE_PATH,
-  PUBLIC_URL_GUIDE,
   SETTINGS_NAV,
   sourcePath,
 } from "./navigation"
@@ -81,9 +84,9 @@ describe("the links of the user menu", () => {
   })
 })
 
-describe("the link to the guide about the public URL", () => {
-  test("leads to a heading that the guide has, as GitHub names it", () => {
-    const [guide = "", heading] = PUBLIC_URL_GUIDE.slice(DOCS_URL.length + 1).split("#")
+describe("a link to a guide", () => {
+  test.each(GUIDES)("leads to a heading that the guide has, as GitHub names it: %s", (link) => {
+    const [guide = "", heading] = link.slice(DOCS_URL.length + 1).split("#")
     const text = readFileSync(new URL(`docs/${guide}`, ROOT), "utf8")
     const headings = [...text.matchAll(/^#{1,6} (.+)$/gm)].map((match) =>
       (match[1] ?? "")
@@ -92,9 +95,17 @@ describe("the link to the guide about the public URL", () => {
         .replaceAll(" ", "-")
     )
 
-    expect(PUBLIC_URL_GUIDE.startsWith(`${DOCS_URL}/`)).toBe(true)
+    expect(link.startsWith(`${DOCS_URL}/`)).toBe(true)
     expect(heading).toBeDefined()
     expect(headings).toContain(heading)
+  })
+  test("is among those that are checked, whichever it is", () => {
+    const links = Object.entries(navigation)
+      .filter(([name]) => name.endsWith("_GUIDE"))
+      .map(([, link]) => String(link))
+
+    expect(links.length).toBeGreaterThan(0)
+    expect([...GUIDES].sort()).toEqual(links.sort())
   })
 })
 
@@ -169,7 +180,7 @@ describe("the breadcrumbs", () => {
   test("of another path below a page are those of the page", () => {
     expect(breadcrumbs("/events/nothing", "?id=abc")).toEqual([{ title: "Events" }])
     expect(breadcrumbs("/sources/nothing", "?id=abc")).toEqual([{ title: "Sources" }])
-    expect(breadcrumbs("/destinations/view", "?id=abc")).toEqual([{ title: "Destinations" }])
+    expect(breadcrumbs("/destinations/nothing", "?id=abc")).toEqual([{ title: "Destinations" }])
   })
 
   test("of the page for a new source lead back to the sources", () => {
@@ -198,6 +209,32 @@ describe("the breadcrumbs", () => {
       { title: "Source" },
     ])
   })
+
+  test("of the page for a new destination lead back to the destinations", () => {
+    expect(breadcrumbs("/destinations/new")).toEqual([
+      { title: "Destinations", href: "/destinations" },
+      { title: "New destination" },
+    ])
+  })
+
+  test("of the page of a destination name it, by its id until its name is known", () => {
+    const id = "0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f"
+
+    expect(breadcrumbs("/destinations/view/", `?id=${id}`)).toEqual([
+      { title: "Destinations", href: "/destinations" },
+      { title: "0193a6b2…5e6f", named: { kind: "destination", id } },
+    ])
+  })
+
+  test.each(["", "?id=", "?other=1"])(
+    "call a destination without an id a destination: %j",
+    (search) => {
+      expect(breadcrumbs("/destinations/view", search)).toEqual([
+        { title: "Destinations", href: "/destinations" },
+        { title: "Destination" },
+      ])
+    }
+  )
 })
 
 describe("the addresses of the pages of the sources", () => {
@@ -265,5 +302,33 @@ describe("the number of failed deliveries", () => {
 
   test.each([0, undefined, -1])("%j is not shown", (count) => {
     expect(countLabel(count)).toBe(null)
+  })
+})
+
+describe("the addresses of the pages of the destinations", () => {
+  test("name a destination in the query string", () => {
+    expect(destinationPath("0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f")).toBe(
+      "/destinations/view?id=0193a6b2-7c1e-7000-8000-1a2b3c4d5e6f"
+    )
+    expect(new URLSearchParams(destinationPath("a&b=c#d e").split("?")[1]).get("id")).toBe(
+      "a&b=c#d e"
+    )
+  })
+
+  test("are the addresses of pages that there are, below the destinations", () => {
+    for (const path of [NEW_DESTINATION_PATH, destinationPath("x").split("?")[0] ?? ""]) {
+      expect(existsSync(pageOf(path)), path).toBe(true)
+      expect(isActive("/destinations", path)).toBe(true)
+    }
+  })
+
+  test("are the ones whose breadcrumbs say where the visitor is", () => {
+    const [path = "", search = ""] = destinationPath("abc").split("?")
+
+    expect(breadcrumbs(path, search).at(-1)).toEqual({
+      title: "abc",
+      named: { kind: "destination", id: "abc" },
+    })
+    expect(breadcrumbs(NEW_DESTINATION_PATH).at(-1)).toEqual({ title: "New destination" })
   })
 })

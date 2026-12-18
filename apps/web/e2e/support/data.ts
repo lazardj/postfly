@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto"
-import { createServer, type Server, type ServerResponse } from "node:http"
+import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo } from "node:net"
 
 import { type APIRequestContext, expect } from "@playwright/test"
@@ -86,6 +86,14 @@ export const FAIL_ANSWER = "The destination is out of order."
 /** The value of the cookie that it sets at `/ok`: a header that Postfly does not show. */
 export const COOKIE_OF_THE_ANSWER = "visit=secret-of-the-destination"
 
+/** A request that the destination of the tests got, whole. Its header names are lower case. */
+export interface Received {
+  headers: IncomingHttpHeaders
+  body: string
+}
+
+type Path = "/ok" | "/fail" | "/hold"
+
 /**
  * A destination on this machine, for Postfly to deliver to. It answers by the path that it is
  * asked at: `/ok` with 200, `/fail` with 500, and `/hold` not at all until it is closed.
@@ -93,29 +101,37 @@ export const COOKIE_OF_THE_ANSWER = "visit=secret-of-the-destination"
 export async function startDestination() {
   const held: ServerResponse[] = []
   const asked: string[] = []
+  const received: (Received & { path: string })[] = []
   const server: Server = createServer((request, response) => {
-    request.resume()
     asked.push(request.url ?? "")
-    if (request.url === "/hold") {
-      held.push(response)
-    } else if (request.url === "/ok") {
-      response
-        .writeHead(200, {
-          "Content-Type": "application/json",
-          "X-Handled-By": "the destination of the tests",
-          "Set-Cookie": COOKIE_OF_THE_ANSWER,
-        })
-        .end(OK_ANSWER)
-    } else {
-      response.writeHead(500, { "Content-Type": "text/plain" }).end(FAIL_ANSWER)
-    }
+    const chunks: Buffer[] = []
+    request.on("data", (chunk: Buffer) => chunks.push(chunk))
+    request.on("end", () => {
+      const body = Buffer.concat(chunks).toString("utf8")
+      received.push({ path: request.url ?? "", headers: request.headers, body })
+      if (request.url === "/hold") {
+        held.push(response)
+      } else if (request.url === "/ok") {
+        response
+          .writeHead(200, {
+            "Content-Type": "application/json",
+            "X-Handled-By": "the destination of the tests",
+            "Set-Cookie": COOKIE_OF_THE_ANSWER,
+          })
+          .end(OK_ANSWER)
+      } else {
+        response.writeHead(500, { "Content-Type": "text/plain" }).end(FAIL_ANSWER)
+      }
+    })
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const { port } = server.address() as AddressInfo
   return {
-    url: (path: "/ok" | "/fail" | "/hold") => `http://127.0.0.1:${port}${path}`,
+    url: (path: Path) => `http://127.0.0.1:${port}${path}`,
     /** How many requests it got at a path. */
-    asked: (path: "/ok" | "/fail" | "/hold") => asked.filter((url) => url === path).length,
+    asked: (path: Path) => asked.filter((url) => url === path).length,
+    /** The requests that it got at a path, with their headers and bodies, once they were read. */
+    received: (path: Path): Received[] => received.filter((request) => request.path === path),
     close: () =>
       new Promise<void>((resolve) => {
         held.forEach((response) => response.destroy())

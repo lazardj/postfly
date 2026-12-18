@@ -1,4 +1,5 @@
 import type { components } from "../api/schema"
+import { numberOr } from "../typed"
 import { checksSignature, type DedupeMode, HMAC_ALGORITHMS, HMAC_ENCODINGS } from "./verifiers"
 
 type Source = components["schemas"]["SourceView"]
@@ -109,13 +110,6 @@ export function formOf(source: Source): SourceForm {
     dedupeHeader: source.dedupeHeader ?? "",
   }
 }
-
-/**
- * A number as the API takes one: `5`, not `"5"`. What was typed and is no whole number goes as
- * it is, so that the API says what is wrong with it.
- */
-const numberOr = (typed: string): number | string =>
-  /^-?\d{1,15}$/.test(typed.trim()) ? Number(typed.trim()) : typed
 
 /**
  * The options of the verifier that the form has chosen, from the fields of that verifier. A

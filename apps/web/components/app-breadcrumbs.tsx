@@ -16,16 +16,28 @@ import {
 import { $api } from "@/lib/api/query"
 import { breadcrumbs, type Named } from "@/lib/navigation"
 
-/**
- * The name of the thing that a step stands for. Until the API has said it, and if the API
- * knows no such thing, the step says what the address has.
- */
-function NameOf({ named, otherwise }: { named: Named; otherwise: string }) {
-  // The question of the page of the thing, so it is asked once for both.
-  const source = $api.useQuery("get", "/api/sources/{id}", {
-    params: { path: { id: named.id } },
-  })
+/** What a step says until the API has said the name, and if the API knows no such thing. */
+type Otherwise = { id: string; otherwise: string }
+
+// Each asks the question of the page of its thing, so that it is asked once for both.
+
+function SourceName({ id, otherwise }: Otherwise) {
+  const source = $api.useQuery("get", "/api/sources/{id}", { params: { path: { id } } })
   return source.data && !source.isError ? source.data.name : otherwise
+}
+
+function DestinationName({ id, otherwise }: Otherwise) {
+  const destination = $api.useQuery("get", "/api/destinations/{id}", { params: { path: { id } } })
+  return destination.data && !destination.isError ? destination.data.name : otherwise
+}
+
+/** The name of the thing that a step stands for. */
+function NameOf({ named, otherwise }: { named: Named; otherwise: string }) {
+  return named.kind === "source" ? (
+    <SourceName id={named.id} otherwise={otherwise} />
+  ) : (
+    <DestinationName id={named.id} otherwise={otherwise} />
+  )
 }
 
 /**

@@ -44,6 +44,18 @@ export const DOCS_URL = "https://github.com/lazardj/postfly/tree/main/docs"
 /** Where the guides say how to set the address that the URL of every source starts with. */
 export const PUBLIC_URL_GUIDE = `${DOCS_URL}/configuration.md#the-public-url`
 
+/** Where the guides say how a destination checks that a request comes from Postfly. */
+export const SIGNING_GUIDE = `${DOCS_URL}/deliveries.md#checking-that-a-request-comes-from-postfly`
+
+/** Where the guides say which headers a destination can have, and how they are sent. */
+export const HEADERS_GUIDE = `${DOCS_URL}/deliveries.md#2-the-headers-of-the-destination`
+
+/** Where the guides say what a test request to a destination is. */
+export const TEST_REQUEST_GUIDE = `${DOCS_URL}/deliveries.md#a-test-request`
+
+/** The guides that the pages link to, for a test to look for their headings. */
+export const GUIDES = [PUBLIC_URL_GUIDE, SIGNING_GUIDE, HEADERS_GUIDE, TEST_REQUEST_GUIDE]
+
 /**
  * Whether a visitor at `pathname` is at the page of `href` or at a page below it. A page that
  * a server answered with a slash at its end, `/events/`, counts as the page.
@@ -71,8 +83,19 @@ export function sourcePath(sourceId: string): string {
   return `${SOURCE_PATH}?id=${encodeURIComponent(sourceId)}`
 }
 
+/** The page that creates a destination. */
+export const NEW_DESTINATION_PATH = "/destinations/new"
+
+/** The page of one destination. */
+const DESTINATION_PATH = "/destinations/view"
+
+/** The address of the page of a destination. */
+export function destinationPath(destinationId: string): string {
+  return `${DESTINATION_PATH}?id=${encodeURIComponent(destinationId)}`
+}
+
 /** A thing with a name, which the API says for its id. */
-export type Named = { kind: "source"; id: string }
+export type Named = { kind: "source" | "destination"; id: string }
 
 /**
  * A step of the breadcrumbs. The last one is where the visitor is, and has no link.
@@ -92,6 +115,13 @@ const BELOW: Record<string, (params: URLSearchParams) => Crumb> = {
   [SOURCE_PATH]: (params) => {
     const id = params.get("id") ?? ""
     return id ? { title: shortId(id), named: { kind: "source", id } } : { title: "Source" }
+  },
+  [NEW_DESTINATION_PATH]: () => ({ title: "New destination" }),
+  [DESTINATION_PATH]: (params) => {
+    const id = params.get("id") ?? ""
+    return id
+      ? { title: shortId(id), named: { kind: "destination", id } }
+      : { title: "Destination" }
   },
 }
 

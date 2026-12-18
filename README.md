@@ -18,8 +18,8 @@ PostgreSQL: no Redis, no Kafka, no other services.
 
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
 > webhooks, and everything is set up and inspected through [its API](docs/api.md). The web UI
-> is being built: you can create the admin account, sign in, create sources, watch the events
-> arrive, look into one and send it again. The other pages are still empty.
+> is being built: you can create the admin account, sign in, create sources and destinations,
+> watch the events arrive, look into one and send it again. The other pages are still empty.
 
 ## What it does
 
@@ -58,11 +58,12 @@ first. For an instance that others can reach, set `POSTFLY_ADMIN_EMAIL` and
 (see [The admin account](docs/configuration.md#the-admin-account)).
 
 The web UI has the sources: create one, and its page shows the URL that its webhooks go to and
-a `curl` command to try it with. It lists the events that Postfly received, and shows each one
-with its headers, its body and its deliveries. Its other pages are still being built, so
-destinations and connections are set up through the API: create an API key as
-[docs/api.md](docs/api.md#the-first-key) shows. The same guide has the requests that create a
-source, a destination and the connection between them.
+a `curl` command to try it with. It has the destinations, with their headers and signing
+secrets, and sends a test request to one. It lists the events that Postfly received, and shows
+each one with its headers, its body and its deliveries. Its other pages are still being built,
+so connections are set up through the API: create an API key as
+[docs/api.md](docs/api.md#the-first-key) shows. The same guide has the request that connects a
+source to a destination.
 
 ## Development
 

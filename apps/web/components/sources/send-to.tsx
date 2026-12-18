@@ -1,30 +1,18 @@
-import { TriangleAlertIcon } from "lucide-react"
 import Link from "next/link"
 
 import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { CodeBlock } from "@/components/code-block"
+import { GuideLink, TEXT_LINK } from "@/components/guide-link"
 import { Problem } from "@/components/problem"
 import { lacksSecret } from "@/components/sources/source-status"
+import { Warning } from "@/components/warning"
 import type { components } from "@/lib/api/schema"
 import { PUBLIC_URL_GUIDE } from "@/lib/navigation"
 import { curlExample, ingestUrl } from "@/lib/sources/example"
 import { checksSignature } from "@/lib/sources/verifiers"
 
 type Source = components["schemas"]["SourceView"]
-
-const LINK = "text-orange-700 underline-offset-4 hover:underline dark:text-orange-400"
-
-/** A line about something that keeps the source from storing webhooks. */
-function Warning({ children }: { children: React.ReactNode }) {
-  return (
-    // An icon and words, and the amber of a state that asks for a look.
-    <p className="flex items-start gap-1.5 text-sm text-amber-800 dark:text-amber-300">
-      <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <span>{children}</span>
-    </p>
-  )
-}
 
 /** How the request of the example is signed, in a few words. */
 const SIGNED_AS: Record<string, string> = {
@@ -65,11 +53,7 @@ export function SendTo({
         <CodeBlock label="The URL of the source" what="the URL" text={url} wrapped />
         <p className="text-sm text-muted-foreground">
           The URL starts with the address that Postfly is set up with. If senders reach Postfly at
-          another one, set{" "}
-          <a href={PUBLIC_URL_GUIDE} target="_blank" rel="noreferrer" className={LINK}>
-            POSTFLY_PUBLIC_URL
-          </a>
-          .
+          another one, set <GuideLink href={PUBLIC_URL_GUIDE}>POSTFLY_PUBLIC_URL</GuideLink>.
         </p>
         {source.enabled ? null : (
           <Warning>
@@ -100,7 +84,7 @@ export function SendTo({
                 </>
               ) : null}
               . Postfly answers with the id of the event, which is then among{" "}
-              <Link href={`/events?source=${encodeURIComponent(source.id)}`} className={LINK}>
+              <Link href={`/events?source=${encodeURIComponent(source.id)}`} className={TEXT_LINK}>
                 the events of this source
               </Link>
               .

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 
 /** The parts of the pages before the sign-in, as a test finds them. */
 export function authPage(page: Page) {
@@ -29,6 +29,54 @@ export function requestsTo(page: Page, path: string) {
   })
   return sent
 }
+
+/** The bodies of the requests of a kind that a page sends to a URL from now on, as JSON. */
+export function bodiesTo(page: Page, path: string, method: string) {
+  const sent = requestsTo(page, path)
+  return () =>
+    sent
+      .filter((request) => request.method === method)
+      .map((request) => JSON.parse(request.body ?? "null") as Record<string, unknown>)
+}
+
+/** What the API says when it refuses a request. */
+export interface Refusal {
+  code: string
+  message: string
+  details: { field?: string }
+}
+
+/**
+ * What the API says about the next request of a kind that the page sends to it, which the
+ * test expects the API to refuse.
+ */
+export async function refusalOf(
+  page: Page,
+  method: string,
+  act: () => Promise<void>
+): Promise<Refusal> {
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().method() === method && new URL(response.url()).pathname.startsWith("/api/")
+  )
+  await act()
+  const response = await answered
+  expect(response.ok(), "the API refuses the request").toBe(false)
+  return ((await response.json()) as { error: Refusal }).error
+}
+
+/** Answers the requests of a kind to a URL in the place of the API, with a refusal. */
+export const refuse = (page: Page, url: string, method: string, message: string, field?: string) =>
+  page.route(url, (route) =>
+    route.request().method() === method
+      ? route.fulfill({
+          status: 400,
+          json: {
+            error: { code: "invalid_input", message, details: field ? { field } : {} },
+          },
+        })
+      : route.continue()
+  )
 
 /** Holds the answers to a URL back until the test lets them go. */
 export async function holdBack(page: Page, url: string) {
