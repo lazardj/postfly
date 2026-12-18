@@ -315,6 +315,10 @@ says how many there are at each destination.
 - **The answer says how many deliveries were retried.** They are in the queue then. What the
   destination makes of them shows at their events.
 
+The web UI has a page for this, **Failed deliveries**. It lists the destinations where
+deliveries failed, with how many and when, and retries them at a destination: all of them, or
+those that failed in the last 15 minutes, hour, 24 hours or 7 days.
+
 ### What the destination gets
 
 A new delivery is sent like any other, when the worker takes it off the queue. Its request has
@@ -359,3 +363,8 @@ User-Agent: Postfly
   count for the limit on the requests that are under way to the destination.
 - **A paused destination gets it too.** That is how to try a destination before it is
   resumed.
+
+Send one from the page of the destination in the web UI, or through the API with
+`POST /api/destinations/{id}/test` (see [Destinations](api.md#destinations)). The answer says
+whether the destination took the request as a delivery counts it, the status of its answer,
+how long it took, and the start of the body of its answer.

@@ -64,6 +64,48 @@ jobs:
           git diff --exit-code -- apps/web/lib/api
       - name: Lint, typecheck, test and build
         run: pnpm exec turbo run lint typecheck test build
+      # Spring Boot serves the web app as files. What Next.js warns about when it writes them
+      # is something that may not work as a file, so no warning is let through.
+      - name: Check that the export builds without a warning
+        run: |
+          pnpm --filter web build 2>&1 | tee build.log
+          ! grep --ignore-case --extended-regexp 'warn|⚠' build.log
+
+  e2e:
+    name: End-to-end
+    needs: [backend, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        run: pnpm --filter web exec playwright install --with-deps chromium
+      # Builds the export, starts Postfly with it and with a PostgreSQL container, and drives
+      # a browser through the app.
+      - name: Run the end-to-end tests
+        run: pnpm --filter web e2e
+      # The report has a trace of every test that failed: each step, with a picture of the page.
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: end-to-end-report
+          path: apps/web/e2e/.report/
+          retention-days: 7
 
   docker:
     name: Docker image

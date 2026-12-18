@@ -47,6 +47,9 @@ Web, run at the repository root. The pnpm version is pinned in `package.json`.
 - `pnpm --filter web test`: run the tests of the web app (Vitest).
 - `pnpm --filter web generate:api`: generate the types of the API client again, after the
   copy of the OpenAPI document changed.
+- `pnpm --filter web e2e`: build the export, start a throwaway Postfly with it on port 18080
+  and run the end-to-end tests (Playwright). It needs JDK 25 and Docker, as the backend tests
+  do, and once the browser: `pnpm --filter web exec playwright install chromium`.
 
 Whole stack, built from the checkout:
 `docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build`.
@@ -255,6 +258,10 @@ Whole stack, built from the checkout:
 - A request that only reads asks the database one question after the other, with no
   transaction around them, so that it holds one database connection at a time. What it shows
   can be a moment apart. An event that is deleted between two questions is left out.
+- `GET /api/instance` says what the web app has to know of the instance: its version and its
+  public URL (`POSTFLY_PUBLIC_URL`, `PublicUrl`). Postfly only shows that address, as the
+  start of the URL of a source. Nothing sends to it, redirects to it or holds a request
+  against it, and no message repeats the setting: an address can have a password in it.
 - The stats (`/api/stats`) are counted when they are asked for and never kept, so that they
   are right at every instance. Each number reads the deliveries that are in one or two states,
   through the partial index of those states (`deliveries_due`, `deliveries_inflight`,
@@ -369,10 +376,220 @@ Whole stack, built from the checkout:
 - `schema.d.ts` is generated. Never edit it, and take a type of the API from it
   (`components["schemas"]["SourceView"]`) instead of writing the type again.
 - The types do not catch a field that a request body does not have, such as a misspelled one.
-  The API refuses it and names it, so show the error of the API to the user.
-- A test of the web app is a `*.test.ts` file next to what it tests, run by Vitest. A test
-  sends nothing: it gives the client a `fetch` of its own (`createApi`). What must not compile
-  is marked `@ts-expect-error` in a test, and `typecheck` fails when it compiles.
+  The API refuses it and names it, so show the error of the API to the user: `messageOf` has
+  its words, or says that Postfly could not be reached. The words of any other error are
+  never shown.
+- A component asks the API through `$api` (`lib/api/query.ts`): `$api.useQuery` for what it
+  shows and `$api.useMutation` for what it changes, on top of the client. No `useEffect` that
+  fetches. A request that the API refused is not sent again, one that got no answer is, twice.
+  What the API refused is not asked for again either when the window gets the focus back
+  (`asksOnFocus`): the answer would be the same.
+- The pages for the signed-in admin are in `app/(app)/`, inside `AppShell`: the sidebar (the
+  shadcn block `sidebar-07`), a header with the breadcrumbs, and the page. It asks who is
+  signed in (`useSession`), shows gray bars and no page until it knows, and sends a visitor
+  away by `redirectFor`: to `/setup` while the instance has no admin, to `/login?next=...`
+  if nobody is signed in. This is for the visitor and protects nothing: the pages are files,
+  and `/api/**` lets nobody in.
+- When any request is answered with `unauthenticated`, the question who is signed in is asked
+  again (`createQueryClient`), so a sign-in that ran out leads to the sign-in page from
+  wherever it is noticed. A page needs no handling of its own for that.
+- The pages before the sign-in are in `app/(auth)/`: `/login` and `/setup`, both forms of
+  `login-form.tsx` (the shadcn block `login-01`). Each says for itself who may stay
+  (`signInRedirect`, `setupRedirect`): the setup is there only while the instance has no
+  admin, and whoever is signed in is sent on.
+- After a sign-in the page goes to `safeNext(next)` and nowhere else. Anyone can write the
+  `next` of a link to the sign-in page, so nothing but a path of this app gets through, and
+  what is gone to is the path as a browser reads it. `guard.test.ts` has the addresses that
+  must not get through. Add to them, never take one away.
+- Going from one of these areas to the other (in after a sign-in, out for a sign-in or after
+  a sign-out) is a whole new page (`window.location`), not a step of the router of Next.js.
+  Nothing that the admin saw stays in memory, and the address is the one that was written:
+  the router turned `/login?next=/events` into `next=%2Fevents`.
+- A form sends what was typed and shows what the API says about it, at the field that the API
+  names (`fieldOf`) or below the fields. It has no rules of its own about what a value must be
+  like. What the API cannot see, such as a password that was typed twice, the form checks.
+  Its button is off while the answer is on its way.
+- A list is a `DataTable` (`components/data-table.tsx`, on TanStack Table). The API sorts,
+  narrows and pages every list, so the table uses none of the features of TanStack Table: it
+  says which columns there are. The columns are a constant and the rows a memo, or the table
+  works out every row again with each look.
+- What narrows a list is in the address of the page (`lib/events/filters.ts`): a reload, a
+  link and the way back from the sign-in page lead to the same list. It is read with
+  `useSearchParams`, inside a `Suspense`, and changed with `history.replaceState`
+  (`useEventFilters`), so the way back leads off the list and not through every filter that
+  was tried. A filter of the API goes to the API as the address has it, and the page shows
+  what the API says about it.
+- The list of events asks the API again every 5 seconds (`REFRESH_INTERVAL`) until it is
+  paused, and a pause holds also when the window gets the focus back. Neither asks again for
+  what the API refused. A later page of the list starts at the cursor of the API, which is
+  kept in memory and not in the address.
+- The page of one thing has the id of the thing in its address (`/events/view?id=...`,
+  `eventPath`, `sourcePath`). What it shows in the breadcrumbs, with the way back to its list,
+  comes from `lib/navigation.ts` (`BELOW`), as the pages of the sidebar do. A thing with a
+  name is called by it there (`named` of a `Crumb`), with the question of its page, so that
+  the thing is asked for once.
+- The page of an event asks the API again every 5 seconds only while a delivery of the event
+  is under way (`isUnderWay`), and not for what the API refused. What sends something again,
+  a replay or a retry, asks again when it has its answer (`useEventRefresh`): for the event,
+  and for the stats, which the sidebar shows.
+- The deliveries of an event have numbers, in the order in which they were stored
+  (`storyOf`), and a delivery that repeats another one says which. `Retry` is there for a
+  failed delivery that nothing repeats (`canRetry`), which is when the API takes a retry. The
+  page asks, and the API decides: its words are shown when it refuses.
+- The failed deliveries are a row for each destination, as `/api/stats` counts them and in
+  its order. The sidebar asks for the stats every 5 seconds, and the page shows what it gets,
+  so that nothing asks twice. A destination is asked for by the question of its page
+  (`useDestination`), so that one that is new since the page opened has its name too.
+- A retry of what failed at a destination asks first: for all of it, or for what failed in a
+  while that the list of events knows (`RETRY_RANGES`), back from the click (`bulkRetryOf`).
+  The question is not in the row, so that it stays while it is asked, also when the row goes
+  because the deliveries were retried elsewhere. It says what the API answered
+  (`retriedMessage`), also that nothing was retried, and asks for the stats again, after a
+  refusal too.
+- The body of an event is shown as text and as nothing else (`bodyView`): never as HTML, in
+  a frame or as a picture, whatever its sender called it. It is loaded only up to
+  `SHOWN_BODY_LIMIT`, the size of the largest webhook that Postfly takes by default. A body
+  that is larger or no text is there to save. The link that saves it (`bodyUrl`) is the one
+  address of the API that a page links to, because a download is no request of the client.
+- `prettyJson` changes the space between the parts of a JSON text and nothing else. Don't
+  write out what `JSON.parse` read: a long number comes back as another number, and a name
+  that is there twice comes back once.
+- A thing that the admin makes has three pages: its list (`/sources`), the form of a new one
+  (`/sources/new`) and a page of its own (`/sources/view?id=...`), with its settings as a form
+  and the way to delete it. A new thing is shown on its own page as soon as it is made.
+- The form of a thing keeps what was typed (`SourceForm`), and `lib/sources/form.ts` makes
+  the request of it. A new thing is sent as it was typed (`newSource`). A change names the
+  fields that are not what they were when the typing began, and no others (`sourceChange`,
+  against the `before` of the draft), so that what somebody else changed meanwhile stays.
+  What the API says about a field that is not on the screen is shown below the fields
+  (`hasPlace`). A number that was typed goes as a number when it is a whole one, and as the
+  text that was typed otherwise (`numberOr`), so that the API says what is wrong with it. A
+  number that can have a part after the point, such as the jitter, goes by `decimalOr`.
+- The API takes the name of a verifier as a text, so the verifiers that the web app offers
+  are a list of its own (`lib/sources/verifiers.ts`). `verifiers.test.ts` holds the list, the
+  hashes, the encodings and the defaults against the code of the backend. A source with a
+  verifier that the list does not have is shown with the name of the API, and keeps it.
+- The request to try a source with (`curlExample`) is one that the source stores: it is
+  signed as the verifier expects, with `openssl`, by a secret that its reader puts in. What
+  comes from the source is one quoted word for the shell (`quoted`), whatever is in it. An
+  end-to-end test runs the example of every verifier against the Postfly of the tests.
+- The headers of a destination are on the screen by their names alone. A header that it has
+  gets a new value or is taken away, and a header is added, each by itself (`headersOf`), as
+  the API changes them. Two headers that the form gives one name are the form's to refuse
+  (`namedTwice`): a JSON object keeps one of them without a word. When the API cannot read the
+  headers (`headerNames: null`), the one change that the form offers is to take them all away.
+- A destination is paused and resumed by a button of its page, at once and without a
+  question, and not by its settings: the other button undoes it. A test request goes to the
+  destination as it is saved. What came of it is shown as it came, the start of the answer as
+  text and as nothing else.
+- A new connection gets its source and its destination from lists of their names, and starts
+  with those that its address names (`newConnectionPath`), as the list is narrowed by its
+  address (`connectionsPath`). A connection without a name is called by its ends
+  (`connectionTitle`), with the questions of their pages (`useEndNames`). Its retry policy is
+  on the screen as Postfly gives it, and a field that is emptied is left to Postfly.
+- A filter rule is a row of fields (`lib/connections/rules.ts`): where it looks, the
+  condition, the type of the value and the value. The API never takes a number for a text, so
+  the type is chosen and never guessed, and a value that is to be a number and is none is the
+  form's to refuse (`rulesProblem`): the API would take it as a text that matches nothing. A
+  rule that the fields cannot show, such as a list of texts and numbers, is shown as JSON and
+  kept as it came, and so is a rule whose row was not changed. PostgreSQL orders the names of
+  a JSON object its own way, so the form holds what was typed against what the API gave
+  whatever the order of their names (`sameJson`).
+- The settings page has the API keys first, at `#api-keys`, so that the item of the user menu
+  finds them at the top, also before the page is there. A new key is a secret, shown once. A
+  revoked key stays in the list, as the API keeps it, without the button that revokes it.
+- A secret is on the screen once, in the answer to the request that made it, and kept
+  nowhere: its mutation has `gcTime: 0` and is `reset` when its question opens or closes.
+- A secret that was typed is gone from the memory of the page when it is saved or taken back.
+  A form that only empties its fields does not do that: React keeps what a form had the last
+  time it was drawn. So the form of the settings ends by starting over as a new form
+  (`startOver`, a new `key`), and no request with a secret is kept (`gcTime: 0`).
+- A test looks for a secret in the whole page afterwards (`page.content()`), and in the memory
+  of its scripts (`inMemory`, a heap snapshot of Chromium). It first finds the secret there
+  while it is in use, so that a check that finds nothing has looked.
+- What cannot be taken back asks first, in an `AlertDialog`, which a click next to it does
+  not close. What is shown once is in a `Dialog` with `disablePointerDismissal` and without
+  the cross. What a deleted thing takes with it is asked for again (`GONE_WITH_IT`), and what
+  the cache has of the thing itself goes when its page does, so that nothing asks for it.
+- `Problem` stands in the place of what the API did not give: the words of the API, and
+  `Try again` only when the API did not answer. `Section`, `CodeBlock` (a text for a program,
+  with its `CopyButton`), `SubmitButton`, `Warning` (what keeps a thing from doing its work,
+  such as a pause), `GuideLink` (a guide, in a tab of its own), `Choose` (one of a few things,
+  with a label of its own) and `EnabledStatus` are other parts that the pages share.
+- A box with lines that do not wrap, such as the command in a `CodeBlock`, scrolls by itself
+  and does not count for the width of anything around it (`contain-inline-size`). Without
+  that, every grid and every row around it would have to be told not to grow with it. A line
+  that is cut off instead (`truncate`) counts with all of its length too, so it has a width
+  that fits a phone (`max-w-60`). A page is never wider than its window: `scrollsSideways` in
+  a test at the width of a phone.
+- A list whose rows have a button at the end, such as the failed deliveries and the API keys,
+  fits a phone without scrolling sideways, so that every button is in view. Its test makes the
+  widest row the list can have and tries it at `SMALL_PHONE`, 360 pixels wide. Chromium on
+  Linux, where CI runs, draws text a few pixels wider than on a Mac. A row that only just fits
+  on a Mac scrolls there.
+- What copies a text is a `CopyButton`. `copyText` also copies where the browser gives a page
+  no clipboard, which is every page that is not served over HTTPS, as a self-hosted Postfly
+  often is.
+- A link that looks like a button is a link with the classes of the button: `LinkButton`
+  for a page of the app, `cn(buttonVariants({...}))` on an `<a>`. Never a `Button` that
+  renders a link: Base UI makes a button of whatever it renders. Through `cn`, because the
+  variants by themselves leave two colors for the border.
+- Nothing reads the clock while it renders. What goes by the time, such as "the last hour",
+  takes it from `useMinute`, an outside store that moves on once a minute.
+- A state of a delivery is shown by `DeliveryStateBadge`: an icon, words and a color, never a
+  color alone. `lib/deliveries/states.ts` has the states, in the order in which they ask for
+  a look, and its test fails when the API has a state that the web app does not know.
+- A page of the sidebar is an item in `lib/navigation.ts`. Which item is marked, the
+  breadcrumbs and the title in the sidebar come from there. `navigation.test.ts` looks for
+  the file of every page.
+- Nothing reads a cookie when the pages are built. What depends on one, such as whether the
+  sidebar is open, is read in the browser as an outside store (`useSidebarOpen`), so that the
+  page as it was built and the page in the browser do not disagree.
+- `use-mobile.ts` in `packages/ui` is not as the CLI generated it: it reads the media query
+  as an outside store, because the lint rules refuse an effect that sets state. Keep that
+  when the CLI offers to overwrite the file.
+- Logic is a function in `lib/` with a test, a `*.test.ts` file next to it, run by Vitest. A
+  test sends nothing: it gives the client a `fetch` of its own (`createApi`). What must not
+  compile is marked `@ts-expect-error` in a test, and `typecheck` fails when it compiles.
+- What takes a browser is a test in `apps/web/e2e/`, run by Playwright against the export as
+  the backend serves it. All tests share one Postfly with one admin and run one after the
+  other, so a test leaves what it finds: it creates what it needs and counts from what was
+  there. A test signs in through the API (`signIn`), each for itself, unless it is about the
+  sign-in page. It finds what it looks at as a user would, by role and name, and the parts of
+  the frame through `shell()`.
+- The Postfly of the end-to-end tests starts without an admin. The tests in
+  `admin.setup.ts` go through the setup page, in their order, before all others. Postfly
+  refuses an address after 10 sign-ins that failed, and every test comes from one address:
+  one test fails two sign-ins for real, and any other one gives the page an answer of its
+  own (`page.route`).
+- One test goes the whole way through the pages (`scenario.spec.ts`): the sign-in page, the
+  forms of a source, a destination and a connection, webhooks sent with the `curl` command of
+  the source, a destination that stops and starts again at its port (`startDestination(port)`),
+  the retries, and a replay.
+- A test makes what it looks at through the API (`e2e/support/data.ts`): sources, webhooks,
+  and deliveries to a destination on this machine (`startDestination`), which answers by the
+  path that it is asked at and keeps what it was sent (`received`). A test that waits for
+  time to pass moves the clock of the page (`page.clock`) and does not sleep. A request that
+  is on its way when the clock moves is not sent a second time, so a test that counts
+  requests moves the clock until the count is there (`toPass`).
+- A test clicks into a menu or a list of options only when that has stopped moving
+  (`atRest`). Playwright scrolls a long page to bring something that still moves into view,
+  and the menu then closes. A user cannot do that: an open menu holds the page still.
+- While a dialog is open, the page behind it is hidden from the roles: a test looks at the
+  page (`getByRole("main")`) when the dialog has closed. There, a check that something is gone
+  passes without looking. What a test must see behind an open dialog it finds without the
+  roles (`rowBehind`). The button of a `Select` has an arrow in its text, so what is chosen is
+  read from its value (`chosen`). Every `Field` is a `group` without a name, so a test finds a
+  group of its own by its name (`Rule 1`).
+- A test chooses from a `Select` with `chooseFrom`, which waits until no other list of
+  options is there: the list of the choice before closes with a movement, and two lists at
+  once fail a test that looks for one.
+- `e2e/support/browser.ts` has what the tests share about the browser. All tests have one
+  clipboard: a test puts something else there (`forget`) before it copies, so that what it
+  finds is what it copied.
+- `block-leftovers.test.ts` looks for the sample data of the shadcn blocks, and
+  `static-export.test.ts` for what needs a server of Next.js. CI fails on a warning of the
+  build of the export.
 
 ### Brand
 
@@ -394,6 +611,11 @@ Whole stack, built from the checkout:
   image in a guide is a file in the repository, and `DocsLinksTests` looks for each one.
 - No hard-coded hex colors in components. Use the theme tokens from
   `packages/ui/src/styles/globals.css` or Tailwind's `orange` and `stone` classes.
+- Orange is for Postfly and for what the admin does, never for a state. A state has a color
+  of its own from Tailwind (`DeliveryStateBadge`): stone for pending and filtered, sky for in
+  flight, amber for retrying, emerald for succeeded, red for failed. Text on a tint of its own
+  color takes the dark step (`text-red-800` on `bg-red-50`): the `destructive` token on its
+  tint has a contrast of 4:1, and text needs 4.5:1. The end-to-end tests measure it.
 - Orange fills use the `primary` token with dark text on top. Orange text and links use
   `text-orange-700 dark:text-orange-400`, because the primary orange is too light for text on
   a white background.

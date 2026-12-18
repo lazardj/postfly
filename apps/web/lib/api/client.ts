@@ -1,5 +1,6 @@
 import createClient, { type ClientOptions, type Middleware } from "openapi-fetch"
 
+import { cookieIn, pageCookies } from "../cookies"
 import type { components, paths } from "./schema"
 
 /** The one form of every error of the API, whatever its status. */
@@ -14,22 +15,6 @@ const CSRF_HEADER = "X-XSRF-TOKEN"
 const READS = new Set(["GET", "HEAD", "OPTIONS"])
 
 /**
- * The value of a cookie of this page, as the browser holds it. It is not decoded: the API
- * compares the header with the cookie as it came.
- */
-function cookie(name: string): string | undefined {
-  // No page, no cookies: while Next.js renders the static pages, for example.
-  const cookies = typeof document === "undefined" ? "" : document.cookie
-  for (const pair of cookies.split(";")) {
-    const equals = pair.indexOf("=")
-    if (equals >= 0 && pair.slice(0, equals).trim() === name) {
-      return pair.slice(equals + 1).trim()
-    }
-  }
-  return undefined
-}
-
-/**
  * Sends the CSRF token back with every request that changes something. The cookie is read when
  * the request is sent and its value is never kept, because a sign-in and a sign-out replace
  * the token.
@@ -39,7 +24,7 @@ export const csrfToken: Middleware = {
     if (READS.has(request.method)) {
       return undefined
     }
-    const token = cookie(CSRF_COOKIE)
+    const token = cookieIn(pageCookies(), CSRF_COOKIE)
     if (token) {
       request.headers.set(CSRF_HEADER, token)
     }

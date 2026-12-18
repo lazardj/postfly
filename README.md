@@ -17,8 +17,8 @@ services. It is built for receiving webhooks reliably, and it runs as one contai
 PostgreSQL: no Redis, no Kafka, no other services.
 
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
-> webhooks, and everything is set up and inspected through [its API](docs/api.md). The web UI
-> is being built: for now Postfly serves a placeholder page in its place.
+> webhooks. Everything is set up and inspected in its web UI, or through [its API](docs/api.md)
+> with an API key. Postfly does not delete old events yet, and there is no released image.
 
 ## What it does
 
@@ -27,8 +27,8 @@ PostgreSQL: no Redis, no Kafka, no other services.
 3. **Store** every request durably before acknowledging it.
 4. **Route** each event to one or more destinations, with optional filter rules.
 5. **Deliver** with retries, exponential backoff and jitter.
-6. Let you **inspect** every event and delivery attempt, and **replay** them: through the API
-   today, and from a web UI when that is built.
+6. Let you **inspect** every event and delivery attempt, and **replay** them, in the web UI or
+   through the API.
 
 ## Run it
 
@@ -51,11 +51,18 @@ the volume `postfly-data`. Back it up as well as the database: without the key t
 cannot be read (see [Encryption key](docs/configuration.md#encryption-key)). All settings are
 in [docs/configuration.md](docs/configuration.md).
 
-Until the web UI is there, Postfly is set up through its API. Give it an admin account with
-`POSTFLY_ADMIN_EMAIL` and `POSTFLY_ADMIN_PASSWORD` in `deploy/.env`
-(see [The admin account](docs/configuration.md#the-admin-account)), and create an API key as
-[docs/api.md](docs/api.md#the-first-key) shows. The same guide has the requests that create a
-source, a destination and the connection between them.
+A new instance has no admin. The page that opens creates the account, for whoever gets there
+first. For an instance that others can reach, set `POSTFLY_ADMIN_EMAIL` and
+`POSTFLY_ADMIN_PASSWORD` in `deploy/.env` instead, so that the account is yours from the start
+(see [The admin account](docs/configuration.md#the-admin-account)).
+
+The web UI has the sources: create one, and its page shows the URL that its webhooks go to and
+a `curl` command to try it with. It has the destinations, with their headers and signing
+secrets, and sends a test request to one. It connects a source to a destination, with the
+filter rules that pick the events and the retry policy of the deliveries. It lists the events
+that Postfly received, and shows each one with its headers, its body and its deliveries. It
+lists the destinations where deliveries failed, and sends them again. Its settings create
+and revoke the API keys, and show the version of Postfly.
 
 ## Development
 
@@ -123,6 +130,17 @@ pnpm exec turbo run lint typecheck test build
 
 The backend tests start PostgreSQL in a container, so Docker must be running. The project's
 conventions are in [AGENTS.md](AGENTS.md).
+
+CI also drives a browser through the web app, as the backend serves it:
+
+```sh
+pnpm --filter web exec playwright install chromium
+pnpm --filter web e2e
+```
+
+The first command downloads the browser, once. The second one builds the web app, starts the
+backend on port 18080 with a PostgreSQL container of its own, and runs the tests in
+`apps/web/e2e/`. It needs JDK 25 and Docker, and throws its data away when it is done.
 
 ### After a change of the API
 

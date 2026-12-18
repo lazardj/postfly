@@ -52,8 +52,8 @@ curl -H 'Authorization: Bearer pf_...' http://localhost:8080/api/sources
 
 ### The first key
 
-A key is created by the admin who is signed in. From a terminal, that takes a sign-in with
-`curl`:
+A key is created by the admin who is signed in. In the web UI, that is **Settings**, where
+the keys are listed and revoked too. From a terminal, it takes a sign-in with `curl`:
 
 ```sh
 POSTFLY=http://localhost:8080
@@ -409,6 +409,25 @@ A page has up to `limit` events: 50 by itself, 200 at most.
 | `POST /api/deliveries/{id}/retry` | Sends a failed delivery again, see [Sending again](deliveries.md#sending-again). |
 | `POST /api/deliveries/bulk-retry` | Does that for the failed deliveries to one destination, see [Retrying everything that failed at a destination](deliveries.md#retrying-everything-that-failed-at-a-destination). |
 | `GET /api/stats` | Says how many deliveries wait and how many failed, see [What waits and what failed](deliveries.md#what-waits-and-what-failed). |
+
+## The instance
+
+| Request | What it does |
+|---|---|
+| `GET /api/instance` | Says which Postfly this is. |
+
+```json
+{
+  "version": "0.1.0",
+  "publicUrl": "https://postfly.example.com"
+}
+```
+
+- `version` is the version of Postfly that answers.
+- `publicUrl` is the address at which Postfly is reached from outside, without a slash at its
+  end. It is what `POSTFLY_PUBLIC_URL` says, see
+  [The public URL](configuration.md#the-public-url). The webhooks of a source go to this
+  address, `/in/` and the slug of the source.
 
 ## The OpenAPI document
 

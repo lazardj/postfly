@@ -14,6 +14,10 @@
 #
 # The database is reachable only from the Postfly container. Its password is "postfly" unless
 # .env sets POSTFLY_DATABASE_PASSWORD before the first start.
+#
+# If Postfly is reached at another address than http://localhost:8080, say so in .env with
+# POSTFLY_PUBLIC_URL, for example POSTFLY_PUBLIC_URL=https://postfly.example.com. The web UI
+# shows the URLs of your sources with it.
 name: postfly
 
 services:
@@ -53,6 +57,7 @@ services:
       POSTFLY_DATABASE_URL: jdbc:postgresql://postgres:5432/postfly
       POSTFLY_DATABASE_USERNAME: postfly
       POSTFLY_DATABASE_PASSWORD: ${POSTFLY_DATABASE_PASSWORD:-postfly}
+      POSTFLY_PUBLIC_URL: ${POSTFLY_PUBLIC_URL:-http://localhost:8080}
     ports:
       - "8080:8080"
     volumes:
