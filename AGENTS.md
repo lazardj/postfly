@@ -616,7 +616,9 @@ Whole stack, built from the checkout:
   flight, amber for retrying, emerald for succeeded, red for failed. Text on a tint of its own
   color takes the dark step (`text-red-800` on `bg-red-50`): the `destructive` token on its
   tint has a contrast of 4:1, and text needs 4.5:1. The end-to-end tests measure it.
-- Orange fills use the `primary` token with dark text on top. Orange text and links use
+- Orange fills use the `primary` token: the orange of the website's buttons (`#EA580C`,
+  orange-600), with white text on top, in both themes. That is 3.6:1, below what WCAG asks of
+  text, and the maintainer's decision, as on the website. Orange text and links use
   `text-orange-700 dark:text-orange-400`, because the primary orange is too light for text on
   a white background.
 
