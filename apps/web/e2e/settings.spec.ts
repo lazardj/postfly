@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 
 import { send, signIn } from "./support/admin"
 import { bodiesTo, holdBack, refuse, requestsTo } from "./support/auth"
-import { copied, forget, inMemory, scrollsSideways } from "./support/browser"
+import { copied, forget, inMemory, scrollsSideways, SMALL_PHONE } from "./support/browser"
 import { unique } from "./support/data"
 import { allKeys, createKey, settingsPage, statusWith } from "./support/settings"
 import { shell } from "./support/shell"
@@ -117,7 +117,10 @@ test.describe("the list of API keys", () => {
 
   test("fits the width of a phone", async ({ page }) => {
     await createKey(page.request, unique("A key with a name that is far too long for a phone"))
-    await page.setViewportSize({ width: 375, height: 800 })
+    // The widest status, whatever the tests before have left.
+    const revoked = await createKey(page.request, unique("A revoked key with a name far too long"))
+    await send(page.request, "DELETE", `/api/api-keys/${revoked.id}`)
+    await page.setViewportSize(SMALL_PHONE)
     await page.goto(PATH)
     const settings = settingsPage(page)
 

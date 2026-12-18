@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test"
 
 import { send, signIn } from "./support/admin"
 import { bodiesTo, holdBack, refuse } from "./support/auth"
-import { comeBack, scrollsSideways } from "./support/browser"
+import { comeBack, scrollsSideways, SMALL_PHONE } from "./support/browser"
 import { createDestination, startDestination, unique } from "./support/data"
 import {
   failedAt,
@@ -185,7 +185,7 @@ test.describe("the list of failed deliveries", () => {
     const { destination } = await failingDestination(page.request, hook.url("/fail"), 1, {
       name: unique("A destination with a name that is far too long for the width of a phone"),
     })
-    await page.setViewportSize({ width: 375, height: 800 })
+    await page.setViewportSize(SMALL_PHONE)
     await page.goto(PATH)
     const list = failedPage(page)
 

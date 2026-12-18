@@ -30,6 +30,13 @@ export const copied = (page: Page) => page.evaluate(() => navigator.clipboard.re
 export const forget = (page: Page) =>
   page.evaluate(() => navigator.clipboard.writeText("something else"))
 
+/**
+ * The window of a small phone, 360 pixels wide, as many Android phones are. A row that has to
+ * fit whole is tried there: Chromium on Linux, where CI runs, draws text a few pixels wider than
+ * on a Mac, and a row that only just fits a wider phone on a Mac scrolls there.
+ */
+export const SMALL_PHONE = { width: 360, height: 800 }
+
 /** Whether the page is wider than its window, so that it scrolls sideways. */
 export const scrollsSideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)

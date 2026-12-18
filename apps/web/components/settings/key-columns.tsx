@@ -57,7 +57,7 @@ export const KEY_COLUMNS: DataColumn<KeyRow>[] = column.columns([
     header: "Name",
     cell: ({ row }) => (
       <span
-        className="block max-w-36 truncate font-medium sm:max-w-64"
+        className="block max-w-28 truncate font-medium sm:max-w-64"
         title={row.original.key.name}
       >
         {row.original.key.name}

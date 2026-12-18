@@ -522,6 +522,11 @@ Whole stack, built from the checkout:
   that is cut off instead (`truncate`) counts with all of its length too, so it has a width
   that fits a phone (`max-w-60`). A page is never wider than its window: `scrollsSideways` in
   a test at the width of a phone.
+- A list whose rows have a button at the end, such as the failed deliveries and the API keys,
+  fits a phone without scrolling sideways, so that every button is in view. Its test makes the
+  widest row the list can have and tries it at `SMALL_PHONE`, 360 pixels wide. Chromium on
+  Linux, where CI runs, draws text a few pixels wider than on a Mac. A row that only just fits
+  on a Mac scrolls there.
 - What copies a text is a `CopyButton`. `copyText` also copies where the browser gives a page
   no clipboard, which is every page that is not served over HTTPS, as a self-hosted Postfly
   often is.
