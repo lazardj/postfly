@@ -153,6 +153,14 @@ Whole stack, built from the checkout:
 - `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
   each other. CI starts the Compose files in a checkout that has no `.env` file.
 
+### Health
+
+- Of the actuator, only `/actuator/health` and its two groups are open, to anyone, and they
+  say no more than their status. Every other URL of the actuator is closed (`SecurityConfig`).
+- Liveness asks whether Postfly runs and never asks the database: a restart does not bring a
+  database back. Readiness asks the database too (`db`, in `application.yml`). The Compose file
+  checks readiness. `HealthTests` cuts a Postfly off its database and lets it in again.
+
 ### API
 
 - Everything under `/api/**` answers an error in one form:

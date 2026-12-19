@@ -67,7 +67,9 @@ services:
     # then for the requests that it is answering. Docker would kill it after 10 seconds.
     stop_grace_period: 70s
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      # Healthy when Postfly can take requests: it has started, and its database answers.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null",
+             "http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 10s
       timeout: 5s
       retries: 6

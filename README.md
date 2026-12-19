@@ -41,7 +41,8 @@ cd postfly
 docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build
 ```
 
-Then open <http://localhost:8080>. The health check is at `/actuator/health`.
+Then open <http://localhost:8080>. The [health checks](docs/configuration.md#health-checks) are
+at `/actuator/health/liveness` and `/actuator/health/readiness`.
 
 There is no released image yet, so the second file builds Postfly from the source.
 [deploy/compose.yml](deploy/compose.yml) alone is all it takes once there is one: it needs no

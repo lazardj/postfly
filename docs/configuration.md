@@ -522,6 +522,25 @@ The next start sets the database up with the key that Postfly has then, or makes
 After that, enter the secrets again: set the secret of each source, and for each destination
 take the headers away with `"headers": null` and set them and the signing secret again.
 
+## Health checks
+
+Postfly answers two health checks, to anyone and without a sign-in. Each answers `200` with
+`{"status":"UP"}`, or `503` with another status, and says nothing more.
+
+| URL | Says whether |
+|---|---|
+| `/actuator/health/liveness` | Postfly runs. It does not ask the database. |
+| `/actuator/health/readiness` | Postfly can take requests: it has started, and its database answers. |
+
+Postfly sets its database up, or brings it up to date for a new version, while it starts. If
+it cannot, it does not start. So a Postfly that is ready has a database that is up to date.
+
+A Postfly whose database stops answering is not ready until the database answers again, and it
+still runs: restarting it would not bring the database back. So restart Postfly when liveness
+fails, and send it no requests while readiness fails. The Compose file in `deploy/` checks
+readiness. `/actuator/health` asks what both of them ask, for a check that knows only that
+address.
+
 ## The log
 
 Postfly writes its log to the standard output of its container. As Postfly comes, the log has

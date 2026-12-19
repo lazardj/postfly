@@ -118,3 +118,13 @@ management:
     web:
       exposure:
         include: health
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness, also outside Kubernetes.
+      probes:
+        enabled: true
+      group:
+        # Ready means that Postfly can take requests, which it cannot without its database.
+        # Liveness asks only whether Postfly runs: a restart would not bring a database back.
+        readiness:
+          include: readinessState, db

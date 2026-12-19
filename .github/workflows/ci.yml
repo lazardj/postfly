@@ -147,6 +147,10 @@ jobs:
         run: |
           base=http://localhost:8080
           curl --fail --silent --show-error "$base/actuator/health" | grep '"status":"UP"'
+          for probe in liveness readiness; do
+            curl --fail --silent --show-error "$base/actuator/health/$probe" \
+              | grep --line-regexp '{"status":"UP"}'
+          done
           curl --fail --silent --show-error "$base/" | grep --quiet '<title>Postfly</title>'
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/nope")
           test "$status" = 404
