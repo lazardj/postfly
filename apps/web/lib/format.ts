@@ -60,3 +60,8 @@ export function formatDuration(milliseconds: number): string {
   const seconds = whole / 1000
   return `${seconds < 9.95 ? seconds.toFixed(1) : Math.round(seconds)} s`
 }
+
+/** A number of whole days, as people read it: `1 day`, `90 days`. */
+export function formatDays(days: number): string {
+  return days === 1 ? "1 day" : `${days} days`
+}

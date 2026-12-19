@@ -7,6 +7,7 @@ import static org.postfly.ApiAnswers.bodyOf;
 import static org.postfly.ApiAnswers.textOf;
 
 import jakarta.servlet.http.Cookie;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -17,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.postfly.IntegrationTest;
 import org.postfly.TestAdmin;
 import org.postfly.TestData;
+import org.postfly.retention.RetentionSettings;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -39,6 +41,8 @@ class InstanceEndpointTests {
 
     @Autowired private TestData data;
 
+    @Autowired private RetentionSettings retention;
+
     @Value("${postfly.version}")
     private String version;
 
@@ -56,7 +60,7 @@ class InstanceEndpointTests {
     }
 
     @Test
-    void answerHasTheVersionOfTheBuildAndTheAddressOfTheSettings() {
+    void answerHasTheVersionOfTheBuildAndTheSettings() {
         MvcTestResult result =
                 TestAdmin.signedIn(mvc.get().uri("/api/instance"), session).exchange();
 
@@ -64,21 +68,27 @@ class InstanceEndpointTests {
         JsonNode instance = bodyOf(result);
         List<String> fields = new ArrayList<>();
         instance.propertyNames().forEach(fields::add);
-        assertThat(fields).containsExactly("version", "publicUrl");
+        assertThat(fields).containsExactly("version", "publicUrl", "retentionDays");
         assertThat(instance.get("version").stringValue())
                 .isEqualTo(version)
                 .matches("\\d+\\.\\d+\\.\\d+(-SNAPSHOT)?");
         // Nothing sets the address for the tests, so it is the one of a start on this machine.
         assertThat(instance.get("publicUrl").stringValue()).isEqualTo("http://localhost:8080");
+        assertThat(instance.get("retentionDays").isInt()).isTrue();
+        assertThat(instance.get("retentionDays").intValue()).isEqualTo(retention.days());
     }
 
     @Test
-    void addressIsTheOneThatIsSetWithoutTheSlashAtItsEnd() {
+    void answerHasTheSettingsAsTheyAreSet() {
         InstanceController controller =
-                new InstanceController("1.2.3", PublicUrl.parse("https://postfly.example.test/"));
+                new InstanceController(
+                        "1.2.3",
+                        PublicUrl.parse("https://postfly.example.test/"),
+                        new RetentionSettings(7, LocalTime.of(4, 30)));
 
+        // The address without the slash at its end.
         assertThat(controller.getInstance())
-                .isEqualTo(new InstanceView("1.2.3", "https://postfly.example.test"));
+                .isEqualTo(new InstanceView("1.2.3", "https://postfly.example.test", 7));
     }
 
     /** The web app shows the URL of a source by putting {@code /in/} and its slug after it. */

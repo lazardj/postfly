@@ -618,6 +618,8 @@ export interface components {
     InstanceView: {
       version: string
       publicUrl: string
+      /** Format: int32 */
+      retentionDays: number
     }
     KeyList: {
       items: components["schemas"]["KeyView"][]
