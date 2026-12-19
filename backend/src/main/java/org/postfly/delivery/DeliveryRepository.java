@@ -204,6 +204,31 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
     int retryFailed(UUID destinationId, Instant since, Instant until);
 
     /**
+     * Keeps the events of the deliveries that {@link #retryFailed} would retry, with the same
+     * arguments, from being deleted until the calling transaction ends. Old events are deleted by
+     * themselves, without their source, and a retry of a delivery whose event is gone would fail.
+     *
+     * @return the ids of those events, each one once
+     */
+    @Query(
+            value =
+                    """
+                    SELECT id FROM events
+                    WHERE id IN (
+                      SELECT d.event_id
+                      FROM deliveries d
+                      WHERE d.destination_id = :destinationId
+                        AND d.state = 'FAILED'
+                        AND (CAST(:since AS timestamptz) IS NULL OR d.updated_at >= :since)
+                        AND (CAST(:until AS timestamptz) IS NULL OR d.updated_at < :until)
+                        AND NOT EXISTS (SELECT 1 FROM deliveries r WHERE r.replay_of = d.id))
+                    ORDER BY id
+                    FOR KEY SHARE
+                    """,
+            nativeQuery = true)
+    List<UUID> lockEventsOfFailed(UUID destinationId, Instant since, Instant until);
+
+    /**
      * Takes deliveries that are due off the queue for sending: the longest due first, at most
      * {@code limit} of them. Each one becomes {@code IN_FLIGHT} and its attempt count goes up by
      * one, so the count is the number of the attempt that the caller is about to make.

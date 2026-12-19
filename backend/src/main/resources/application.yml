@@ -78,6 +78,12 @@ postfly:
     concurrency: ${POSTFLY_WORKER_CONCURRENCY:64}
     # How often the worker looks at the queue when nothing tells it sooner, in milliseconds.
     poll-interval-ms: ${POSTFLY_WORKER_POLL_INTERVAL_MS:500}
+  retention:
+    # How many days Postfly keeps an event. Older events are deleted, with their deliveries.
+    days: ${POSTFLY_RETENTION_DAYS:90}
+    # The time of day at which they are deleted, every day, in UTC. The instances that send
+    # deliveries delete them; one with POSTFLY_WORKER_ENABLED=false does not.
+    time: "${POSTFLY_RETENTION_TIME:03:00}"
   destinations:
     # Whether Postfly sends to addresses that are not on the public internet: private networks,
     # this host. The addresses of cloud instance metadata are blocked either way.

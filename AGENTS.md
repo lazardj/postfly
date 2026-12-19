@@ -103,8 +103,9 @@ Whole stack, built from the checkout:
   `ON CONFLICT DO NOTHING`), the page of the list of events (it looks into the JSON of the
   headers and compares a pair of values), the delivery queue (`FOR UPDATE SKIP LOCKED`, guarded
   updates, the database's clock), the retries of failed deliveries (`INSERT ... SELECT` with
-  `ON CONFLICT DO NOTHING`), the lock reads (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a
-  source, a destination or a connection is changed), the lock for creating the first user
+  `ON CONFLICT DO NOTHING`), the lock reads (`FOR KEY SHARE`, `FOR NO KEY UPDATE` before a
+  source, a destination or a connection is changed, and `FOR UPDATE SKIP LOCKED` before old
+  events are deleted), the oldest events (`LIMIT`), the lock for creating the first user
   (`LOCK TABLE`), the note that a session was used (it must not fail when the session is gone),
   the count of failed sign-ins for an email address (a sum over groups) and the two changes of
   an API key (written back as an entity, the note of its use could undo its revocation). Don't
@@ -268,7 +269,8 @@ Whole stack, built from the checkout:
   `deliveries_failed`), and costs by what waits or failed. A number that takes reading every
   delivery, such as how many succeeded, does not go there: the web UI asks again and again.
   What counts as failed is what a bulk retry retries, a failed delivery that nothing repeats
-  (`countFailedByDestination` and `retryFailed` of `DeliveryRepository` go by one condition).
+  (`countFailedByDestination`, `retryFailed` and `lockEventsOfFailed` of `DeliveryRepository`
+  go by one condition).
 - Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
   delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
   in `replay_of`. The deliveries and the attempts that there were stay as they are.
@@ -284,7 +286,18 @@ Whole stack, built from the checkout:
   from being deleted, in the order in which a deletion takes it: the source
   (`lockAgainstDeletion`), then the event, then the connections. Deleting a source takes its
   events and its connections with it. A transaction that held one of those and waited for
-  another would wait for a deletion that waits for it.
+  another would wait for a deletion that waits for it. Old events are deleted without their
+  source, so a retry keeps its events too (`lockIfPresent`, `lockEventsOfFailed`).
+- Old events are deleted by `Retention`, 1,000 at a time, each batch in a transaction of its
+  own. A batch locks in the same order: the sources, the events (`lockForDeletion`, which
+  skips what something holds: a replay or a retry is not waited for, and the event waits for
+  the next day), then the connections through which they have deliveries (`lockByEventIds`).
+  A source or a connection that is deleted at the same moment is waited for before the batch
+  holds what that deletion takes.
+- `RetentionJob` deletes them every day at `POSTFLY_RETENTION_TIME`, in UTC, on the instances
+  that send deliveries (`POSTFLY_WORKER_ENABLED`). The tests, whose worker is off, never delete
+  by themselves: a test asks `Retention` with a moment of its own. Every instance checks the
+  settings when it starts.
 - A message for the caller is one or more whole sentences, with a full stop. It repeats a
   name that the request made up, such as that of an unknown field, only if the name is plain
   (`JsonFields.plainName`).

@@ -171,21 +171,23 @@ class RedeliveryServiceTests {
     // A retry
 
     @Test
-    void retryKeepsTheSourcesThenTheConnectionsBeforeItStoresTheRetry() {
+    void retryKeepsTheSourcesThenTheEventThenTheConnectionsBeforeItStoresTheRetry() {
         Delivery failed = delivery(FAILED, DeliveryState.FAILED, DeliveryOrigin.INGEST);
         when(deliveries.findById(FAILED)).thenReturn(Optional.of(failed));
         when(connections.findSourceIdsByDestinationId(DESTINATION)).thenReturn(List.of(SOURCE));
+        when(events.lockIfPresent(EVENT)).thenReturn(true);
         when(deliveries.retry(FAILED)).thenReturn(Optional.of(NEW));
         Delivery stored = delivery(NEW, DeliveryState.PENDING, DeliveryOrigin.MANUAL_RETRY);
         when(deliveries.findById(NEW)).thenReturn(Optional.of(stored));
 
         assertThat(service.retry(FAILED).orElseThrow().id()).isEqualTo(NEW);
 
-        InOrder order = inOrder(transactions, sources, connections, deliveries);
+        InOrder order = inOrder(transactions, sources, events, connections, deliveries);
         order.verify(transactions).getTransaction(any());
         order.verify(deliveries).findById(FAILED);
         order.verify(connections).findSourceIdsByDestinationId(DESTINATION);
         order.verify(sources).lockAgainstDeletion(List.of(SOURCE));
+        order.verify(events).lockIfPresent(EVENT);
         order.verify(connections).lockByDestinationId(DESTINATION);
         order.verify(deliveries).retry(FAILED);
         order.verify(deliveries).findById(NEW);
@@ -200,7 +202,7 @@ class RedeliveryServiceTests {
         assertThatThrownBy(() -> service.retry(FAILED)).isInstanceOf(ApiException.class);
 
         verify(deliveries, never()).retry(any());
-        verifyNoInteractions(sources, connections);
+        verifyNoInteractions(sources, events, connections);
     }
 
     /** The delivery went with its connection between the read and the insert. */
@@ -208,10 +210,25 @@ class RedeliveryServiceTests {
     void retryOfADeliveryThatIsGoneByTheTimeItIsStoredFindsNoDelivery() {
         Delivery failed = delivery(FAILED, DeliveryState.FAILED, DeliveryOrigin.INGEST);
         when(deliveries.findById(FAILED)).thenReturn(Optional.of(failed));
+        when(events.lockIfPresent(EVENT)).thenReturn(true);
         when(deliveries.retry(FAILED)).thenReturn(Optional.empty());
         when(deliveries.findFirstByReplayOfIdOrderByIdDesc(FAILED)).thenReturn(Optional.empty());
 
         assertThat(service.retry(FAILED)).isEmpty();
+
+        verify(deliveries).retry(FAILED);
+    }
+
+    /** The delivery went with its event, as an old one, between the read and the lock. */
+    @Test
+    void retryOfADeliveryWhoseEventIsGoneFindsNoDeliveryAndStoresNothing() {
+        Delivery failed = delivery(FAILED, DeliveryState.FAILED, DeliveryOrigin.INGEST);
+        when(deliveries.findById(FAILED)).thenReturn(Optional.of(failed));
+        when(events.lockIfPresent(EVENT)).thenReturn(false);
+
+        assertThat(service.retry(FAILED)).isEmpty();
+
+        verify(deliveries, never()).retry(any());
     }
 
     @Test
@@ -224,7 +241,7 @@ class RedeliveryServiceTests {
     // A bulk retry
 
     @Test
-    void bulkRetryKeepsTheSourcesThenTheConnectionsBeforeItStoresTheRetries() {
+    void bulkRetryKeepsTheSourcesThenTheEventsThenTheConnectionsBeforeItStoresTheRetries() {
         Instant from = Instant.parse("2026-03-01T12:00:00Z");
         Instant to = Instant.parse("2026-03-01T13:00:00Z");
         when(destinations.existsById(DESTINATION)).thenReturn(true);
@@ -246,6 +263,7 @@ class RedeliveryServiceTests {
         order.verify(destinations).existsById(DESTINATION);
         order.verify(connections).findSourceIdsByDestinationId(DESTINATION);
         order.verify(sources).lockAgainstDeletion(List.of(SOURCE));
+        order.verify(deliveries).lockEventsOfFailed(DESTINATION, from, to);
         order.verify(connections).lockByDestinationId(DESTINATION);
         order.verify(deliveries).retryFailed(DESTINATION, from, to);
         order.verify(transactions).commit(any());
@@ -304,8 +322,11 @@ class RedeliveryServiceTests {
     private static Delivery delivery(UUID id, DeliveryState state, DeliveryOrigin origin) {
         Connection connection = connection(true);
         Destination destination = connection.getDestination();
+        Event event = mock(Event.class);
+        when(event.getId()).thenReturn(EVENT);
         Delivery delivery = mock(Delivery.class);
         when(delivery.getId()).thenReturn(id);
+        when(delivery.getEvent()).thenReturn(event);
         when(delivery.getConnection()).thenReturn(connection);
         when(delivery.getDestination()).thenReturn(destination);
         when(delivery.getState()).thenReturn(state);

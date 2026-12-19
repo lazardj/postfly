@@ -353,6 +353,8 @@ so can a destination.
 ## Events
 
 An event is a webhook that a source stored. Nothing creates or changes one through the API.
+Postfly deletes an event with its deliveries once it is older than
+[the setting](configuration.md#old-events) says, 90 days unless it is changed.
 
 | Request | What it does |
 |---|---|

@@ -21,6 +21,8 @@ In a checkout of the repository that is `deploy/.env`.
 | `POSTFLY_WORKER_CONCURRENCY` | `64` | How many deliveries one instance sends at once, at most. See below. |
 | `POSTFLY_WORKER_POLL_INTERVAL_MS` | `500` | How often the delivery worker looks for deliveries that are due, in milliseconds. See below. |
 | `POSTFLY_WORKER_ENABLED` | `true` | Whether this instance sends deliveries. See below. |
+| `POSTFLY_RETENTION_DAYS` | `90` | How many days Postfly keeps an event. Older events are deleted. See below. |
+| `POSTFLY_RETENTION_TIME` | `03:00` | Time of day, in UTC, at which the older events are deleted, every day. See below. |
 | `POSTFLY_DESTINATIONS_ALLOW_PRIVATE` | `true` | Whether Postfly sends to addresses that are not on the public internet. See below. |
 | `POSTFLY_DESTINATIONS_ALLOWLIST` | empty | If set, the only hosts and addresses that Postfly sends to. See below. |
 
@@ -317,7 +319,7 @@ Both must be whole numbers, 1 or more. Postfly does not start otherwise.
 
 `POSTFLY_WORKER_ENABLED=false` gives an instance that receives events and sends none. Its
 events wait in the database for an instance that sends. If no instance sends, nothing is
-delivered.
+delivered. Such an instance does not delete [old events](#old-events) either.
 
 ### Stopping Postfly
 
@@ -329,6 +331,26 @@ may get that request twice. [Deliveries](deliveries.md#when-an-attempt-is-cut-of
 Give Postfly the time to do this. Docker kills a container that is still running 10 seconds
 after it was told to stop, unless it is told to wait longer. The Compose file in `deploy/`
 sets `stop_grace_period` for that.
+
+## Old events
+
+Postfly keeps an event for `POSTFLY_RETENTION_DAYS` days after it arrived, 90 unless you change
+it. Every day at `POSTFLY_RETENTION_TIME`, in UTC, it deletes the events that are older. An
+event goes with its deliveries and their attempts: also a delivery that waits for its next
+attempt or for a paused destination, and one that failed. Sources, destinations and
+connections stay.
+
+The events are deleted 1,000 at a time, the oldest first, each thousand in a transaction of
+its own. Webhooks keep arriving and deliveries keep going meanwhile. An event that is being
+replayed or retried at that moment is left for the next day.
+
+The instances that send deliveries delete the events. One with `POSTFLY_WORKER_ENABLED=false`
+does not. Several instances share the work. An instance that is not running at that time
+deletes nothing that day, and the next day it deletes all that is old by then.
+
+`POSTFLY_RETENTION_DAYS` must be a whole number, 1 or more. To keep events for long, set a
+large number, such as 3650 for ten years. `POSTFLY_RETENTION_TIME` is hours and minutes, such
+as `03:00` or `3:00`. Postfly does not start otherwise.
 
 ## Where Postfly may send
 

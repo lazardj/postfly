@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.postfly.common.ApiException;
 import org.postfly.common.InvalidInputException;
 import org.postfly.common.JsonFields;
@@ -197,7 +198,12 @@ public class RedeliveryService {
                         throw new InvalidInputException(
                                 DESTINATION_ID, NO_SUCH_DESTINATION_MESSAGE);
                     }
-                    keepWhatDeliveriesBelongTo(destinationId);
+                    keepWhatDeliveriesBelongTo(
+                            destinationId,
+                            () -> {
+                                deliveries.lockEventsOfFailed(destinationId, from, to);
+                                return true;
+                            });
                     return deliveries.retryFailed(destinationId, from, to);
                 });
         log.info("{} failed deliveries to destination {} were retried", retried, destinationId);
@@ -246,7 +252,12 @@ public class RedeliveryService {
                     NOT_FAILED_MESSAGE,
                     Map.of(STATE, failed.getState().name()));
         }
-        keepWhatDeliveriesBelongTo(failed.getDestination().getId());
+        UUID eventId = failed.getEvent().getId();
+        if (!keepWhatDeliveriesBelongTo(
+                failed.getDestination().getId(), () -> events.lockIfPresent(eventId))) {
+            // Deleted since it was read, as an old event, with the delivery.
+            return Optional.empty();
+        }
         Optional<UUID> retry = deliveries.retry(deliveryId);
         if (retry.isPresent()) {
             return retry.map(this::viewOfNew);
@@ -265,13 +276,20 @@ public class RedeliveryService {
     }
 
     /**
-     * Keeps the connections to a destination from being deleted until the calling transaction ends,
-     * and before them their sources, so that the deliveries which are retried cannot go while the
-     * retries of them are stored.
+     * Keeps what the retried deliveries belong to from being deleted until the calling transaction
+     * ends, so that they cannot go while the retries of them are stored. This goes in the order in
+     * which a deletion takes it: the sources of the connections to the destination, then the
+     * events, then those connections.
+     *
+     * @param lockEvents locks the events of the deliveries that are retried, and says whether they
+     *     are there
+     * @return what {@code lockEvents} said
      */
-    private void keepWhatDeliveriesBelongTo(UUID destinationId) {
+    private boolean keepWhatDeliveriesBelongTo(UUID destinationId, BooleanSupplier lockEvents) {
         sources.lockAgainstDeletion(connections.findSourceIdsByDestinationId(destinationId));
+        boolean there = lockEvents.getAsBoolean();
         connections.lockByDestinationId(destinationId);
+        return there;
     }
 
     /**

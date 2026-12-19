@@ -1,5 +1,6 @@
 package org.postfly.connections;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -88,6 +89,30 @@ public interface ConnectionRepository extends JpaRepository<Connection, UUID> {
                     """,
             nativeQuery = true)
     List<UUID> lockByDestinationId(UUID destinationId);
+
+    /**
+     * Keeps the connections through which the events have deliveries from being deleted until the
+     * calling transaction ends. Whoever deletes the events, and with them their deliveries, calls
+     * this first: deleting a connection takes its deliveries too, and two deletions that met
+     * half-way in the deliveries would wait for each other.
+     *
+     * @return the ids of the connections, oldest first
+     */
+    default List<UUID> lockByEventIds(Collection<UUID> eventIds) {
+        return eventIds.isEmpty() ? List.of() : lockForKeyShareByEventIds(eventIds);
+    }
+
+    /** The statement behind {@link #lockByEventIds}, which is the one to call. */
+    @Query(
+            value =
+                    """
+                    SELECT id FROM connections
+                    WHERE id IN (SELECT connection_id FROM deliveries WHERE event_id IN (:eventIds))
+                    ORDER BY id
+                    FOR KEY SHARE
+                    """,
+            nativeQuery = true)
+    List<UUID> lockForKeyShareByEventIds(Collection<UUID> eventIds);
 
     /** The ids of the sources that have a connection to the destination, each one once. */
     @Query("select distinct c.source.id from Connection c where c.destination.id = :destinationId")

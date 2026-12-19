@@ -18,7 +18,8 @@ PostgreSQL: no Redis, no Kafka, no other services.
 
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
 > webhooks. Everything is set up and inspected in its web UI, or through [its API](docs/api.md)
-> with an API key. Postfly does not delete old events yet, and there is no released image.
+> with an API key. It deletes events after 90 days, or as long as
+> [you set](docs/configuration.md#old-events). There is no released image yet.
 
 ## What it does
 

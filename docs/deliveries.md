@@ -261,8 +261,9 @@ them, and a program can watch them with an API key.
   first attempt, an `inFlight` one is being sent, and a `retrying` one waits for another
   attempt after one that failed.
 - **`failed` counts the deliveries that failed and were not sent again.** A failed delivery
-  counts until a retry or a replay repeats it. If that one fails too, it is the one that
-  counts. So `count` is how many deliveries a
+  counts until a retry or a replay repeats it, or until its event is deleted as an
+  [old one](configuration.md#old-events). If the repeat fails too, it is the one that counts.
+  So `count` is how many deliveries a
   [bulk retry](#retrying-everything-that-failed-at-a-destination) of the destination retries.
 - **`byDestination` has the destinations where something failed,** the one with the most
   first. `firstFailedAt` and `lastFailedAt` say when the first and the last of these
