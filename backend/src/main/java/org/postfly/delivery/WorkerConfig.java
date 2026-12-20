@@ -31,12 +31,13 @@ class WorkerConfig {
     @ConditionalOnProperty(name = "postfly.worker.enabled", matchIfMissing = true)
     DeliveryWorker deliveryWorker(
             DeliveryRepository deliveries,
+            DeliveryMetrics metrics,
             AttemptRunner runner,
             @Value("${postfly.worker.concurrency:64}") int concurrency,
             @Value("${postfly.worker.poll-interval-ms:500}") long pollIntervalMs,
             @Value("${spring.lifecycle.timeout-per-shutdown-phase:30s}") Duration shutdownWait) {
         WorkerSettings settings =
                 new WorkerSettings(concurrency, Duration.ofMillis(pollIntervalMs), shutdownWait);
-        return new DeliveryWorker(deliveries, runner::run, settings);
+        return new DeliveryWorker(deliveries, metrics, runner::run, settings);
     }
 }

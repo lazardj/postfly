@@ -27,6 +27,7 @@ public class AttemptRunner {
     private final DeliveryRepository deliveries;
     private final DeliverySender sender;
     private final AttemptRecorder recorder;
+    private final DeliveryMetrics metrics;
     private final Clock clock;
     private final DoubleSupplier roll;
 
@@ -35,8 +36,15 @@ public class AttemptRunner {
             DeliveryRepository deliveries,
             DeliverySender sender,
             AttemptRecorder recorder,
+            DeliveryMetrics metrics,
             Clock clock) {
-        this(deliveries, sender, recorder, clock, () -> ThreadLocalRandom.current().nextDouble());
+        this(
+                deliveries,
+                sender,
+                recorder,
+                metrics,
+                clock,
+                () -> ThreadLocalRandom.current().nextDouble());
     }
 
     /**
@@ -47,11 +55,13 @@ public class AttemptRunner {
             DeliveryRepository deliveries,
             DeliverySender sender,
             AttemptRecorder recorder,
+            DeliveryMetrics metrics,
             Clock clock,
             DoubleSupplier roll) {
         this.deliveries = deliveries;
         this.sender = sender;
         this.recorder = recorder;
+        this.metrics = metrics;
         this.clock = clock;
         this.roll = roll;
     }
@@ -74,6 +84,7 @@ public class AttemptRunner {
         Delivery delivery = found.get();
         AttemptResult result =
                 sender.send(delivery, delivery.getEvent(), delivery.getDestination());
+        metrics.attemptTook(result);
         DeliveryOutcome outcome =
                 RetryRules.decide(
                         result,
@@ -82,6 +93,9 @@ public class AttemptRunner {
                         clock.instant(),
                         roll.getAsDouble());
         AttemptRecorder.Recording recording = recorder.record(delivery, result, outcome);
+        if (recording == AttemptRecorder.Recording.STORED) {
+            metrics.entered(stateAfter(outcome), 1);
+        }
         if (recording == AttemptRecorder.Recording.CLAIM_LOST) {
             log.warn(
                     "Attempt {} of delivery {} ended after its claim had run out, so the"
@@ -95,6 +109,14 @@ public class AttemptRunner {
                 delivery.getAttemptCount(),
                 result,
                 outcome);
+    }
+
+    private static DeliveryState stateAfter(DeliveryOutcome outcome) {
+        return switch (outcome) {
+            case DeliveryOutcome.Succeeded _ -> DeliveryState.SUCCEEDED;
+            case DeliveryOutcome.Retry _ -> DeliveryState.RETRYING;
+            case DeliveryOutcome.Failed _ -> DeliveryState.FAILED;
+        };
     }
 
     private static RetryPolicy retryPolicy(Connection connection) {

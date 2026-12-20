@@ -61,6 +61,7 @@ class IngestController {
         }
         byte[] body = RequestCapture.readBody(request, maxBodyBytes);
         if (body == null) {
+            ingest.refuseTooLarge(source.get(), maxBodyBytes);
             return error(
                     HttpStatus.CONTENT_TOO_LARGE,
                     "body_too_large",

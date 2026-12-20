@@ -46,6 +46,8 @@ class DeliveryEndToEndTests {
 
     @Autowired private AttemptRunner runner;
 
+    @Autowired private DeliveryMetrics metrics;
+
     @Autowired private ConnectionRepository connections;
 
     @Autowired private DestinationRepository destinations;
@@ -236,6 +238,7 @@ class DeliveryEndToEndTests {
         worker =
                 new DeliveryWorker(
                         deliveries,
+                        metrics,
                         runner::run,
                         new WorkerSettings(8, Duration.ofMillis(25), SOON));
         worker.start();

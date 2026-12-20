@@ -58,6 +58,7 @@ class RedeliveryServiceTests {
                     sources,
                     connections,
                     destinations,
+                    mock(DeliveryMetrics.class),
                     new TransactionTemplate(transactions));
 
     private final JsonMapper json = JsonMapper.shared();

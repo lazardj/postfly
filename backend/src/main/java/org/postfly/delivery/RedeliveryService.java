@@ -114,6 +114,7 @@ public class RedeliveryService {
     private final SourceRepository sources;
     private final ConnectionRepository connections;
     private final DestinationRepository destinations;
+    private final DeliveryMetrics metrics;
     private final TransactionTemplate transaction;
 
     RedeliveryService(
@@ -122,12 +123,14 @@ public class RedeliveryService {
             SourceRepository sources,
             ConnectionRepository connections,
             DestinationRepository destinations,
+            DeliveryMetrics metrics,
             TransactionTemplate transaction) {
         this.deliveries = deliveries;
         this.events = events;
         this.sources = sources;
         this.connections = connections;
         this.destinations = destinations;
+        this.metrics = metrics;
         this.transaction = transaction;
     }
 
@@ -204,7 +207,9 @@ public class RedeliveryService {
                                 deliveries.lockEventsOfFailed(destinationId, from, to);
                                 return true;
                             });
-                    return deliveries.retryFailed(destinationId, from, to);
+                    int stored = deliveries.retryFailed(destinationId, from, to);
+                    metrics.entered(DeliveryState.PENDING, stored);
+                    return stored;
                 });
         log.info("{} failed deliveries to destination {} were retried", retried, destinationId);
         return retried;
@@ -224,17 +229,20 @@ public class RedeliveryService {
         FilterSubject subject = new FilterSubject(event.getHeaders(), event.getBody());
         List<UUID> stored = new ArrayList<>();
         for (Connection connection : through) {
+            DeliveryState state =
+                    ConnectionFilter.matches(connection, subject)
+                            ? DeliveryState.PENDING
+                            : DeliveryState.FILTERED;
             stored.add(
                     deliveries.insert(
                             new NewDelivery(
                                     eventId,
                                     connection.getId(),
                                     connection.getDestination().getId(),
-                                    ConnectionFilter.matches(connection, subject)
-                                            ? DeliveryState.PENDING
-                                            : DeliveryState.FILTERED,
+                                    state,
                                     DeliveryOrigin.REPLAY,
                                     latest.get(connection.getId()))));
+            metrics.entered(state, 1);
         }
         return Optional.of(stored.stream().map(this::viewOfNew).toList());
     }
@@ -260,6 +268,7 @@ public class RedeliveryService {
         }
         Optional<UUID> retry = deliveries.retry(deliveryId);
         if (retry.isPresent()) {
+            metrics.entered(DeliveryState.PENDING, 1);
             return retry.map(this::viewOfNew);
         }
         // Nothing was stored. A failed delivery stays failed, so either another delivery repeats

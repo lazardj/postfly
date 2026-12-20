@@ -153,13 +153,30 @@ Whole stack, built from the checkout:
 - `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
   each other. CI starts the Compose files in a checkout that has no `.env` file.
 
-### Health
+### Health and metrics
 
-- Of the actuator, only `/actuator/health` and its two groups are open, to anyone, and they
-  say no more than their status. Every other URL of the actuator is closed (`SecurityConfig`).
+- Of the actuator, `/actuator/health` and its two groups are open, to anyone, and they say no
+  more than their status. The metrics (`/actuator/prometheus`) are open to the token of
+  `POSTFLY_METRICS_TOKEN` alone (`MetricsToken`), and closed while it is not set: neither a
+  sign-in nor an API key reads them. Every other URL of the actuator is closed
+  (`SecurityConfig`).
+- A secret that is a setting, such as that token or the admin's password, is read as it is
+  (`RawSettings`) and not through `application.yml`, where Spring would replace a `${...}` in
+  it.
 - Liveness asks whether Postfly runs and never asks the database: a restart does not bring a
   database back. Readiness asks the database too (`db`, in `application.yml`). The Compose file
   checks readiness. `HealthTests` cuts a Postfly off its database and lets it in again.
+- A label of a metric names a source by its id, never by its slug, and has no URL and nothing
+  that a request brought.
+- A delivery is counted in the state that it enters (`DeliveryMetrics.entered`), by what puts
+  it there, when the transaction that stores it commits. What stores deliveries or changes
+  their state, as a new statement of `DeliveryRepository` can, counts them.
+- The queue (`postfly_queue_due`, `postfly_queue_oldest_due_seconds`) is asked of the database
+  at every scrape and never kept, as the stats are, so every instance answers for the whole
+  queue.
+- `@IntegrationTest` has the metrics of a real instance (`@AutoConfigureMetrics`): Spring
+  Boot's tests would otherwise keep them in memory, and `/actuator/prometheus` would be
+  missing.
 
 ### API
 

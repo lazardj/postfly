@@ -3,6 +3,7 @@ package org.postfly.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.SQLException;
@@ -58,6 +59,10 @@ class DeliveryWorkerTests {
 
     @Autowired private DeliveryRepository deliveries;
 
+    @Autowired private DeliveryMetrics metrics;
+
+    @Autowired private MeterRegistry meters;
+
     @Autowired private DestinationRepository destinations;
 
     @Autowired private TestData data;
@@ -85,6 +90,7 @@ class DeliveryWorkerTests {
             created.addAll(deliveriesTo(destination(5), 5));
         }
         List<UUID> attempted = new CopyOnWriteArrayList<>();
+        double inFlightBefore = entered("in_flight");
 
         DeliveryWorker worker =
                 started(
@@ -99,6 +105,7 @@ class DeliveryWorkerTests {
         assertThat(attempted).containsExactlyInAnyOrderElementsOf(created);
         assertThat(count("attempt_count = 1")).isEqualTo(20);
         await(() -> worker.inFlight() == 0, "nothing is in flight any more");
+        assertThat(entered("in_flight") - inFlightBefore).as("claimed").isEqualTo(20);
     }
 
     @Test
@@ -505,6 +512,7 @@ class DeliveryWorkerTests {
         DeliveryWorker worker =
                 new DeliveryWorker(
                         deliveries,
+                        metrics,
                         claimed -> {
                             attempted.add(claimed.getId());
                             succeed(claimed);
@@ -757,11 +765,13 @@ class DeliveryWorkerTests {
         pause(300);
         assertThat(state(id)).as("while its claim holds").isEqualTo("IN_FLIGHT");
         assertThat(output.getAll()).doesNotContain("Deliveries put back in the queue");
+        double retryingBefore = entered("retrying");
 
         data.letTheClaimRunOut(id);
 
         await(() -> state(id).equals("SUCCEEDED"), "the delivery is delivered");
         assertThat(attempted).containsExactly(1, 2);
+        assertThat(entered("retrying") - retryingBefore).as("put back").isEqualTo(1);
     }
 
     @Test
@@ -942,7 +952,7 @@ class DeliveryWorkerTests {
 
     private DeliveryWorker started(
             DeliveryRepository queue, WorkerSettings settings, Consumer<Delivery> attempt) {
-        return started(new DeliveryWorker(queue, attempt, settings));
+        return started(new DeliveryWorker(queue, metrics, attempt, settings));
     }
 
     /**
@@ -954,7 +964,7 @@ class DeliveryWorkerTests {
             WorkerSettings settings,
             Consumer<Delivery> attempt,
             Duration putBackInterval) {
-        return started(new DeliveryWorker(queue, attempt, settings, putBackInterval));
+        return started(new DeliveryWorker(queue, metrics, attempt, settings, putBackInterval));
     }
 
     private DeliveryWorker started(DeliveryWorker worker) {
@@ -979,6 +989,11 @@ class DeliveryWorkerTests {
         return jdbc.sql("SELECT count(*) FROM deliveries WHERE " + condition)
                 .query(Long.class)
                 .single();
+    }
+
+    /** How many deliveries entered the state at this instance, as the metrics count them. */
+    private double entered(String state) {
+        return meters.get("postfly.deliveries").tag("state", state).counter().count();
     }
 
     private static void await(BooleanSupplier condition, String what) {

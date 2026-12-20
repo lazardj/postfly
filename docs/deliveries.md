@@ -269,7 +269,8 @@ them, and a program can watch them with an API key.
   first. `firstFailedAt` and `lastFailedAt` say when the first and the last of these
   deliveries failed.
 - **The numbers are counted when you ask.** Postfly keeps no totals, so there is no number of
-  all deliveries that ever succeeded. What became of one event shows at the event.
+  all deliveries that ever succeeded. What became of one event shows at the event. The
+  [metrics](configuration.md#metrics) count, for each instance, what it did since it started.
 
 ## Sending again
 

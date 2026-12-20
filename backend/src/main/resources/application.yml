@@ -65,9 +65,10 @@ postfly:
     ${POSTFLY_REDACTED_HEADERS:Authorization,Proxy-Authorization,Cookie,Set-Cookie,
     X-Hub-Signature,X-Hub-Signature-256,Stripe-Signature,Postfly-Signature}
   # The admin account has three settings that are not in this file: POSTFLY_ADMIN_EMAIL,
-  # POSTFLY_ADMIN_PASSWORD and POSTFLY_ADMIN_PASSWORD_RESET. Postfly reads them as they are
-  # (see AdminSettings). In a value that passes through this file, Spring replaces "${...}",
-  # and that must not happen to a password. docs/configuration.md says what they do.
+  # POSTFLY_ADMIN_PASSWORD and POSTFLY_ADMIN_PASSWORD_RESET. Neither is POSTFLY_METRICS_TOKEN.
+  # Postfly reads them as they are (see RawSettings). In a value that passes through this file,
+  # Spring replaces "${...}", and that must not happen to a secret. docs/configuration.md says
+  # what they do.
   ingest:
     # The largest webhook body that is accepted, in bytes. Larger requests get a 413 response.
     max-body-bytes: ${POSTFLY_INGEST_MAX_BODY_BYTES:1048576}
@@ -117,7 +118,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # The metrics are open to the token of POSTFLY_METRICS_TOKEN only (SecurityConfig).
+        include: health, prometheus
   endpoint:
     health:
       # /actuator/health/liveness and /actuator/health/readiness, also outside Kubernetes.

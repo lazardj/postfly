@@ -67,7 +67,7 @@ public class DestinationService {
     /** The shortest and the longest time that an attempt may be given, in milliseconds. */
     static final int TIMEOUT_MS_MIN = 100;
 
-    static final int TIMEOUT_MS_MAX = 60_000;
+    public static final int TIMEOUT_MS_MAX = 60_000;
 
     /** The most deliveries that may be under way to one destination at once. */
     static final int MAX_CONCURRENCY_MAX = 1000;

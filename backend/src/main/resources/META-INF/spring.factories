@@ -6,4 +6,5 @@ org.postfly.crypto.InvalidEncryptionKeyFailureAnalyzer,\
 org.postfly.delivery.InvalidWorkerSettingFailureAnalyzer,\
 org.postfly.destinations.guard.InvalidAllowlistFailureAnalyzer,\
 org.postfly.instance.InvalidPublicUrlFailureAnalyzer,\
+org.postfly.metrics.InvalidMetricsTokenFailureAnalyzer,\
 org.postfly.retention.InvalidRetentionSettingFailureAnalyzer

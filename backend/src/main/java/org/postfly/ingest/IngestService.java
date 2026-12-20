@@ -129,6 +129,14 @@ public class IngestService {
         throw new IllegalStateException("The event could be neither stored nor found");
     }
 
+    /**
+     * Notes a webhook whose body is larger than Postfly takes, which is not stored. It counts as
+     * rejected.
+     */
+    public void refuseTooLarge(Source source, int maxBodyBytes) {
+        reject(source, "The body is larger than " + maxBodyBytes + " bytes.");
+    }
+
     private IngestResult reject(Source source, String reason) {
         // The reason comes from the verifier and the source's settings, never from the request.
         // By its id: the slug is the address that the webhooks of the source are sent to.
@@ -141,7 +149,8 @@ public class IngestService {
         return source.getSecret() == null ? null : cipher.decrypt(source.getSecret());
     }
 
+    /** By the id of the source, as the log names it: never by its slug. */
     private void count(Source source, String result) {
-        received.withTags("source", source.getSlug(), "result", result).increment();
+        received.withTags("source", source.getId().toString(), "result", result).increment();
     }
 }

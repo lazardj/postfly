@@ -318,7 +318,7 @@ class IngestServiceTests {
 
     @Test
     void countsWhatBecameOfEachRequest() {
-        hmacSource("metrics-check", DedupeMode.BODY_HASH);
+        Source source = hmacSource("metrics-check", DedupeMode.BODY_HASH);
         Header signature = new Header("X-Signature", sign(BODY));
 
         send("metrics-check", request(BODY, signature));
@@ -326,9 +326,38 @@ class IngestServiceTests {
         send("metrics-check", request(BODY, signature));
         send("metrics-check", request(BODY));
 
-        assertThat(received("metrics-check", "accepted")).isEqualTo(1);
-        assertThat(received("metrics-check", "duplicate")).isEqualTo(2);
-        assertThat(received("metrics-check", "rejected")).isEqualTo(1);
+        assertThat(received(source, "accepted")).isEqualTo(1);
+        assertThat(received(source, "duplicate")).isEqualTo(2);
+        assertThat(received(source, "rejected")).isEqualTo(1);
+    }
+
+    /** A slug is the address that the webhooks of a source are sent to: no label has it. */
+    @Test
+    void countsBySourceIdAndNeverBySlug() {
+        hmacSource("metrics-slug-to-hide", DedupeMode.BODY_HASH);
+
+        send("metrics-slug-to-hide", request(BODY, new Header("X-Signature", sign(BODY))));
+        send("metrics-slug-to-hide", request(BODY));
+
+        assertThat(meters.find("postfly.events.received").counters())
+                .flatMap(counter -> counter.getId().getTags())
+                .noneMatch(tag -> tag.getValue().contains("metrics-slug-to-hide"));
+    }
+
+    @Test
+    void bodyThatIsTooLargeIsCountedAndLoggedAsRejected(CapturedOutput output) {
+        Source source = hmacSource("too-large-to-take", DedupeMode.NONE);
+
+        ingest.refuseTooLarge(source, 1024);
+
+        assertThat(received(source, "rejected")).isEqualTo(1);
+        assertThat(received(source, "accepted")).isZero();
+        assertThat(output.getOut())
+                .contains(
+                        "A webhook was rejected (source id %s): The body is larger than 1024 bytes."
+                                .formatted(source.getId()))
+                .doesNotContain("too-large-to-take");
+        assertThat(countEvents(source)).isZero();
     }
 
     @Test
@@ -416,10 +445,10 @@ class IngestServiceTests {
                 .single();
     }
 
-    private double received(String slug, String result) {
+    private double received(Source source, String result) {
         Counter counter =
                 meters.find("postfly.events.received")
-                        .tags("source", slug, "result", result)
+                        .tags("source", source.getId().toString(), "result", result)
                         .counter();
         return counter == null ? 0 : counter.count();
     }

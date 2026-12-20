@@ -25,6 +25,7 @@ In a checkout of the repository that is `deploy/.env`.
 | `POSTFLY_RETENTION_TIME` | `03:00` | Time of day, in UTC, at which the older events are deleted, every day. See below. |
 | `POSTFLY_DESTINATIONS_ALLOW_PRIVATE` | `true` | Whether Postfly sends to addresses that are not on the public internet. See below. |
 | `POSTFLY_DESTINATIONS_ALLOWLIST` | empty | If set, the only hosts and addresses that Postfly sends to. See below. |
+| `POSTFLY_METRICS_TOKEN` | empty | Token with which Prometheus reads the metrics. Without it, they are closed. See below. |
 
 Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself on startup.
 
@@ -239,7 +240,8 @@ next. The database of the Compose file in `deploy/` has this setting.
 ## Webhook body size
 
 `POSTFLY_INGEST_MAX_BODY_BYTES` limits the body of a webhook request. A request with a larger
-body gets a `413` response and is not stored. The limit counts the bytes of the body only, not
+body gets a `413` response and is not stored. The log says so, with the id of the source, and
+the [metrics](#metrics) count it as rejected. The limit counts the bytes of the body only, not
 the headers or the URL.
 
 Postfly stores every body in the database, so raise the limit only as far as your providers
@@ -540,6 +542,75 @@ still runs: restarting it would not bring the database back. So restart Postfly 
 fails, and send it no requests while readiness fails. The Compose file in `deploy/` checks
 readiness. `/actuator/health` asks what both of them ask, for a check that knows only that
 address.
+
+## Metrics
+
+Postfly answers its metrics at `/actuator/prometheus`, in the text format of Prometheus. They
+are closed until you set `POSTFLY_METRICS_TOKEN`. Then they are open to a request with that
+token, and to nothing else: neither a sign-in nor an API key reads them.
+
+The token is a random text that you make, as `openssl rand -hex 32` prints it. Keep it as a
+secret. It must have 32 characters or more: letters, digits and punctuation, and no spaces.
+Postfly does not start otherwise. It says in its log, when it starts, whether the metrics are
+open. Postfly takes the token as it is. A token with a `$` goes in single quotes in the `.env`
+file, as [the password of the admin](#the-admin-account) does.
+
+Prometheus sends the token as a bearer token. Put it in a file of its own, and name the file
+in the scrape config:
+
+```yaml
+scrape_configs:
+  - job_name: postfly
+    metrics_path: /actuator/prometheus
+    authorization:
+      credentials_file: /etc/prometheus/postfly-metrics-token
+    static_configs:
+      - targets: ["postfly:8080"]
+```
+
+Every instance answers for itself, so scrape each of them. The token opens nothing else of the
+actuator.
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `postfly_events_received_total` | `source`, `result` | Webhooks that a source received, by what became of them. |
+| `postfly_deliveries_total` | `state` | Deliveries that entered a state. |
+| `postfly_delivery_duration_seconds` | none | How long the attempts took, a histogram. |
+| `postfly_queue_due` | none | How many deliveries are due now. |
+| `postfly_queue_oldest_due_seconds` | none | For how long the delivery that waited the longest has been due. |
+
+- **`source` is the id of the source,** as the API and the log name it. It is never the slug:
+  the slug is the address that the webhooks of the source go to. A webhook to a slug that
+  has no source, or whose source is disabled, is not counted.
+- **`result` is `accepted`, `duplicate` or `rejected`.** A duplicate is a webhook that the
+  source had already. A rejected one did not pass the check of its signature, or had a body
+  that was too large.
+- **`state` is `pending`, `filtered`, `in_flight`, `retrying`, `succeeded` or `failed`.** A
+  delivery is counted in a state when it enters it: when it is stored, as `pending`, or as
+  `filtered` when the filter rules of its connection leave the event out; as `in_flight` when
+  an attempt starts; and when the attempt ends, in the state that it leaves the delivery in.
+  A replay and a retry store new deliveries, which are counted the same way. A delivery whose
+  attempt was cut off is counted as `retrying` when it is taken back into the queue.
+- **The counts are those of each instance since it started.** An instance counts what it did
+  itself, so add the instances up: `sum(rate(postfly_deliveries_total{state="failed"}[5m]))`.
+- **The histogram has the attempts that reached out to their destination,** from the request
+  to the answer or the error. An attempt that Postfly did not send, because the address is
+  one that it does not send to, is not in it. Its buckets go from 5 milliseconds to 60
+  seconds, the longest timeout that a destination can have.
+- **The queue is asked of the database at every scrape.** A delivery is due when it waits for
+  an attempt, pending or retrying, and its time has come, at a destination that is not
+  paused. Every instance answers for the whole queue, so take the largest of the instances
+  and do not add them up: `max(postfly_queue_oldest_due_seconds)`. With nothing due, both are
+  `0`. When the database does not answer, they are `NaN`.
+
+A queue that grows, or a delivery that is due for long, means that the workers do not keep up
+or that a destination takes them no faster: a destination has a limit on the requests under
+way to it at the same time ([Deliveries](deliveries.md#when-a-delivery-is-sent)).
+
+Spring Boot adds metrics of its own: of the JVM, of the process, of the connections to the
+database (`hikaricp_`), of the log (`logback_events_total`) and of the requests that Postfly
+answers (`http_server_requests_seconds`). A request is labelled by its route, such as
+`/in/{slug}`, and not by its address.
 
 ## The log
 

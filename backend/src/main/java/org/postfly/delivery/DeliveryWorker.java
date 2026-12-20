@@ -48,6 +48,7 @@ public class DeliveryWorker implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(DeliveryWorker.class);
 
     private final DeliveryRepository deliveries;
+    private final DeliveryMetrics metrics;
     private final Consumer<Delivery> attempt;
     private final WorkerSettings settings;
     private final Duration putBackInterval;
@@ -67,8 +68,11 @@ public class DeliveryWorker implements SmartLifecycle {
      *     AttemptRunner#run} does
      */
     public DeliveryWorker(
-            DeliveryRepository deliveries, Consumer<Delivery> attempt, WorkerSettings settings) {
-        this(deliveries, attempt, settings, PUT_BACK_INTERVAL);
+            DeliveryRepository deliveries,
+            DeliveryMetrics metrics,
+            Consumer<Delivery> attempt,
+            WorkerSettings settings) {
+        this(deliveries, metrics, attempt, settings, PUT_BACK_INTERVAL);
     }
 
     /**
@@ -76,10 +80,12 @@ public class DeliveryWorker implements SmartLifecycle {
      */
     DeliveryWorker(
             DeliveryRepository deliveries,
+            DeliveryMetrics metrics,
             Consumer<Delivery> attempt,
             WorkerSettings settings,
             Duration putBackInterval) {
         this.deliveries = deliveries;
+        this.metrics = metrics;
         this.attempt = attempt;
         this.settings = settings;
         this.putBackInterval = putBackInterval;
@@ -192,6 +198,7 @@ public class DeliveryWorker implements SmartLifecycle {
 
     private void putBackWhatWasAbandoned() {
         int putBack = deliveries.putBackAbandoned();
+        metrics.entered(DeliveryState.RETRYING, putBack);
         if (putBack > 0) {
             log.warn(
                     "Deliveries put back in the queue: {}. Their attempts were cut off when"
@@ -207,6 +214,7 @@ public class DeliveryWorker implements SmartLifecycle {
             return;
         }
         List<Delivery> claimed = deliveries.claimDue(room, LEASE_MARGIN, inFlight);
+        metrics.entered(DeliveryState.IN_FLIGHT, claimed.size());
         for (Delivery delivery : claimed) {
             start(delivery);
         }
