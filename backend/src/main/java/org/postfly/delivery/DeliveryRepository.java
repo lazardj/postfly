@@ -72,6 +72,42 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
     long countInFlight();
 
     /**
+     * How many deliveries are due: waiting, with their time come, to a destination that is not
+     * paused. These are what {@link #claimDue} takes as the destinations have room, and by the same
+     * clock, the database's. Through the index {@code deliveries_due}, so it costs by what waits.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT count(*)
+                    FROM deliveries d
+                    JOIN destinations dst ON dst.id = d.destination_id
+                    WHERE d.state IN ('PENDING', 'RETRYING')
+                      AND d.next_attempt_at <= now()
+                      AND NOT dst.paused
+                    """,
+            nativeQuery = true)
+    long countDue();
+
+    /**
+     * How many seconds the delivery that has been due the longest has been due, as {@link
+     * #countDue} counts them, or 0 when none is.
+     */
+    @Query(
+            value =
+                    """
+                    SELECT CAST(COALESCE(EXTRACT(EPOCH FROM now() - min(d.next_attempt_at)), 0)
+                                AS double precision)
+                    FROM deliveries d
+                    JOIN destinations dst ON dst.id = d.destination_id
+                    WHERE d.state IN ('PENDING', 'RETRYING')
+                      AND d.next_attempt_at <= now()
+                      AND NOT dst.paused
+                    """,
+            nativeQuery = true)
+    double secondsDueTheLongest();
+
+    /**
      * How many deliveries to each destination failed and were not sent again, with the moments at
      * which the first and the last of them failed. These are the deliveries that {@link
      * #retryFailed} retries: a failed one counts until a delivery repeats it. A destination without
@@ -202,6 +238,31 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
                     """,
             nativeQuery = true)
     int retryFailed(UUID destinationId, Instant since, Instant until);
+
+    /**
+     * Keeps the events of the deliveries that {@link #retryFailed} would retry, with the same
+     * arguments, from being deleted until the calling transaction ends. Old events are deleted by
+     * themselves, without their source, and a retry of a delivery whose event is gone would fail.
+     *
+     * @return the ids of those events, each one once
+     */
+    @Query(
+            value =
+                    """
+                    SELECT id FROM events
+                    WHERE id IN (
+                      SELECT d.event_id
+                      FROM deliveries d
+                      WHERE d.destination_id = :destinationId
+                        AND d.state = 'FAILED'
+                        AND (CAST(:since AS timestamptz) IS NULL OR d.updated_at >= :since)
+                        AND (CAST(:until AS timestamptz) IS NULL OR d.updated_at < :until)
+                        AND NOT EXISTS (SELECT 1 FROM deliveries r WHERE r.replay_of = d.id))
+                    ORDER BY id
+                    FOR KEY SHARE
+                    """,
+            nativeQuery = true)
+    List<UUID> lockEventsOfFailed(UUID destinationId, Instant since, Instant until);
 
     /**
      * Takes deliveries that are due off the queue for sending: the longest due first, at most

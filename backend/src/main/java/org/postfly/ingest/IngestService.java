@@ -9,6 +9,7 @@ import org.postfly.connections.filter.FilterSubject;
 import org.postfly.crypto.SecretCipher;
 import org.postfly.events.EventRepository;
 import org.postfly.events.NewEvent;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.postfly.sources.SourceSlug;
@@ -118,6 +119,7 @@ public class IngestService {
         for (int attempt = 0; attempt < 2; attempt++) {
             Optional<UUID> stored = events.insertUnlessDuplicate(event);
             if (stored.isPresent()) {
+                LogContext.event(stored.get());
                 router.route(stored.get(), event.sourceId(), subject);
                 return new IngestResult.Accepted(stored.get());
             }
@@ -127,6 +129,14 @@ public class IngestService {
             }
         }
         throw new IllegalStateException("The event could be neither stored nor found");
+    }
+
+    /**
+     * Notes a webhook whose body is larger than Postfly takes, which is not stored. It counts as
+     * rejected.
+     */
+    public void refuseTooLarge(Source source, int maxBodyBytes) {
+        reject(source, "The body is larger than " + maxBodyBytes + " bytes.");
     }
 
     private IngestResult reject(Source source, String reason) {
@@ -141,7 +151,8 @@ public class IngestService {
         return source.getSecret() == null ? null : cipher.decrypt(source.getSecret());
     }
 
+    /** By the id of the source, as the log names it: never by its slug. */
     private void count(Source source, String result) {
-        received.withTags("source", source.getSlug(), "result", result).increment();
+        received.withTags("source", source.getId().toString(), "result", result).increment();
     }
 }

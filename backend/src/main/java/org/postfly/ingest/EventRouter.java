@@ -5,6 +5,7 @@ import org.postfly.connections.Connection;
 import org.postfly.connections.ConnectionFilter;
 import org.postfly.connections.ConnectionRepository;
 import org.postfly.connections.filter.FilterSubject;
+import org.postfly.delivery.DeliveryMetrics;
 import org.postfly.delivery.DeliveryOrigin;
 import org.postfly.delivery.DeliveryRepository;
 import org.postfly.delivery.DeliveryState;
@@ -17,10 +18,15 @@ class EventRouter {
 
     private final ConnectionRepository connections;
     private final DeliveryRepository deliveries;
+    private final DeliveryMetrics metrics;
 
-    EventRouter(ConnectionRepository connections, DeliveryRepository deliveries) {
+    EventRouter(
+            ConnectionRepository connections,
+            DeliveryRepository deliveries,
+            DeliveryMetrics metrics) {
         this.connections = connections;
         this.deliveries = deliveries;
+        this.metrics = metrics;
     }
 
     /**
@@ -46,6 +52,7 @@ class EventRouter {
                             state,
                             DeliveryOrigin.INGEST,
                             null));
+            metrics.entered(state, 1);
         }
     }
 }

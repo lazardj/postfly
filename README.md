@@ -18,7 +18,8 @@ PostgreSQL: no Redis, no Kafka, no other services.
 
 > **Status: early development.** Postfly receives, verifies, stores, routes and delivers
 > webhooks. Everything is set up and inspected in its web UI, or through [its API](docs/api.md)
-> with an API key. Postfly does not delete old events yet, and there is no released image.
+> with an API key. It deletes events after 90 days, or as long as
+> [you set](docs/configuration.md#old-events). There is no released image yet.
 
 ## What it does
 
@@ -40,7 +41,11 @@ cd postfly
 docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build
 ```
 
-Then open <http://localhost:8080>. The health check is at `/actuator/health`.
+Then open <http://localhost:8080>. The [health checks](docs/configuration.md#health-checks) are
+at `/actuator/health/liveness` and `/actuator/health/readiness`, and the
+[metrics](docs/configuration.md#metrics), for Prometheus, at `/actuator/prometheus` once you
+set a token for them. With `POSTFLY_LOG_FORMAT=json`, the [log](docs/configuration.md#the-log)
+is a JSON object on each line, for the tools that collect logs.
 
 There is no released image yet, so the second file builds Postfly from the source.
 [deploy/compose.yml](deploy/compose.yml) alone is all it takes once there is one: it needs no

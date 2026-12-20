@@ -3,15 +3,20 @@ package org.postfly.auth;
 import org.postfly.common.ApiBodyLimitFilter;
 import org.postfly.common.ApiErrorResolver;
 import org.postfly.common.ApiQueryFilter;
+import org.postfly.metrics.MetricsToken;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
@@ -29,7 +34,8 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
  *   <li>{@code /api/**} is the admin API. It needs a signed-in user, apart from the few requests
  *       that lead to a sign-in.
  *   <li>Everything else: the files of the web UI, which are public, and the actuator, of which only
- *       the health check is open.
+ *       the health check is open, and the metrics to the token of the metrics ({@link
+ *       MetricsToken}).
  * </ul>
  *
  * <p>None of them starts a servlet session. A user is signed in by a session of Postfly's own,
@@ -129,12 +135,15 @@ class SecurityConfig {
 
     @Bean
     @Order(3)
-    SecurityFilterChain otherSecurity(HttpSecurity http, CsrfTokenRepository csrfTokens)
+    SecurityFilterChain otherSecurity(
+            HttpSecurity http, CsrfTokenRepository csrfTokens, MetricsToken metricsToken)
             throws Exception {
         return withoutServletSession(http)
                 .authorizeHttpRequests(requests ->
                         requests.requestMatchers("/actuator/health/**")
                                 .permitAll()
+                                .requestMatchers("/actuator/prometheus")
+                                .access(byTheToken(metricsToken))
                                 .requestMatchers("/actuator/**")
                                 .denyAll()
                                 .anyRequest()
@@ -147,6 +156,17 @@ class SecurityConfig {
                         handling.authenticationEntryPoint(
                                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .build();
+    }
+
+    /**
+     * Lets a request in by the token of the metrics in its {@code Authorization} header, and by
+     * nothing else: neither a sign-in nor an API key reads the metrics.
+     */
+    private static AuthorizationManager<RequestAuthorizationContext> byTheToken(
+            MetricsToken token) {
+        return (authentication, context) ->
+                new AuthorizationDecision(
+                        token.opens(context.getRequest().getHeader(HttpHeaders.AUTHORIZATION)));
     }
 
     /**

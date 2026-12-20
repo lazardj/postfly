@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { formatBytes, formatDuration, formatTime, shortId } from "./format"
+import { formatBytes, formatDays, formatDuration, formatTime, shortId } from "./format"
 
 describe("a short id", () => {
   test("has the start and the end of the id", () => {
@@ -111,5 +111,16 @@ describe("how long something took", () => {
     [60_000, "60 s"],
   ])("%d ms is %s", (milliseconds, expected) => {
     expect(formatDuration(milliseconds)).toBe(expected)
+  })
+})
+
+describe("a number of days", () => {
+  test.each([
+    [1, "1 day"],
+    [2, "2 days"],
+    [90, "90 days"],
+    [3650, "3650 days"],
+  ])("%d is %s", (days, expected) => {
+    expect(formatDays(days)).toBe(expected)
   })
 })

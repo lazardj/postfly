@@ -353,6 +353,8 @@ so can a destination.
 ## Events
 
 An event is a webhook that a source stored. Nothing creates or changes one through the API.
+Postfly deletes an event with its deliveries once it is older than
+[the setting](configuration.md#old-events) says, 90 days unless it is changed.
 
 | Request | What it does |
 |---|---|
@@ -419,7 +421,8 @@ A page has up to `limit` events: 50 by itself, 200 at most.
 ```json
 {
   "version": "0.1.0",
-  "publicUrl": "https://postfly.example.com"
+  "publicUrl": "https://postfly.example.com",
+  "retentionDays": 90
 }
 ```
 
@@ -428,6 +431,9 @@ A page has up to `limit` events: 50 by itself, 200 at most.
   end. It is what `POSTFLY_PUBLIC_URL` says, see
   [The public URL](configuration.md#the-public-url). The webhooks of a source go to this
   address, `/in/` and the slug of the source.
+- `retentionDays` is how many days Postfly keeps an event. After that it deletes the event with
+  its deliveries. It is what `POSTFLY_RETENTION_DAYS` says, see
+  [Old events](configuration.md#old-events).
 
 ## The OpenAPI document
 

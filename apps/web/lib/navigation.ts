@@ -65,6 +65,9 @@ export const RETRY_GUIDE = `${DOCS_URL}/deliveries.md#sending-again`
 /** Where the guides say what an API key is, and what it can do. */
 export const API_KEY_GUIDE = `${DOCS_URL}/api.md#an-api-key`
 
+/** Where the guides say how long Postfly keeps an event, and how to change it. */
+export const OLD_EVENTS_GUIDE = `${DOCS_URL}/configuration.md#old-events`
+
 /** The guides that the pages link to, for a test to look for their headings. */
 export const GUIDES = [
   PUBLIC_URL_GUIDE,
@@ -75,6 +78,7 @@ export const GUIDES = [
   RETRY_POLICY_GUIDE,
   RETRY_GUIDE,
   API_KEY_GUIDE,
+  OLD_EVENTS_GUIDE,
 ]
 
 /**

@@ -21,8 +21,12 @@ In a checkout of the repository that is `deploy/.env`.
 | `POSTFLY_WORKER_CONCURRENCY` | `64` | How many deliveries one instance sends at once, at most. See below. |
 | `POSTFLY_WORKER_POLL_INTERVAL_MS` | `500` | How often the delivery worker looks for deliveries that are due, in milliseconds. See below. |
 | `POSTFLY_WORKER_ENABLED` | `true` | Whether this instance sends deliveries. See below. |
+| `POSTFLY_RETENTION_DAYS` | `90` | How many days Postfly keeps an event. Older events are deleted. See below. |
+| `POSTFLY_RETENTION_TIME` | `03:00` | Time of day, in UTC, at which the older events are deleted, every day. See below. |
 | `POSTFLY_DESTINATIONS_ALLOW_PRIVATE` | `true` | Whether Postfly sends to addresses that are not on the public internet. See below. |
 | `POSTFLY_DESTINATIONS_ALLOWLIST` | empty | If set, the only hosts and addresses that Postfly sends to. See below. |
+| `POSTFLY_METRICS_TOKEN` | empty | Token with which Prometheus reads the metrics. Without it, they are closed. See below. |
+| `POSTFLY_LOG_FORMAT` | `text` | Form of the log: `text`, or `json` for a JSON object on each line. See below. |
 
 Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself on startup.
 
@@ -237,7 +241,8 @@ next. The database of the Compose file in `deploy/` has this setting.
 ## Webhook body size
 
 `POSTFLY_INGEST_MAX_BODY_BYTES` limits the body of a webhook request. A request with a larger
-body gets a `413` response and is not stored. The limit counts the bytes of the body only, not
+body gets a `413` response and is not stored. The log says so, with the id of the source, and
+the [metrics](#metrics) count it as rejected. The limit counts the bytes of the body only, not
 the headers or the URL.
 
 Postfly stores every body in the database, so raise the limit only as far as your providers
@@ -317,7 +322,7 @@ Both must be whole numbers, 1 or more. Postfly does not start otherwise.
 
 `POSTFLY_WORKER_ENABLED=false` gives an instance that receives events and sends none. Its
 events wait in the database for an instance that sends. If no instance sends, nothing is
-delivered.
+delivered. Such an instance does not delete [old events](#old-events) either.
 
 ### Stopping Postfly
 
@@ -329,6 +334,26 @@ may get that request twice. [Deliveries](deliveries.md#when-an-attempt-is-cut-of
 Give Postfly the time to do this. Docker kills a container that is still running 10 seconds
 after it was told to stop, unless it is told to wait longer. The Compose file in `deploy/`
 sets `stop_grace_period` for that.
+
+## Old events
+
+Postfly keeps an event for `POSTFLY_RETENTION_DAYS` days after it arrived, 90 unless you change
+it. Every day at `POSTFLY_RETENTION_TIME`, in UTC, it deletes the events that are older. An
+event goes with its deliveries and their attempts: also a delivery that waits for its next
+attempt or for a paused destination, and one that failed. Sources, destinations and
+connections stay.
+
+The events are deleted 1,000 at a time, the oldest first, each thousand in a transaction of
+its own. Webhooks keep arriving and deliveries keep going meanwhile. An event that is being
+replayed or retried at that moment is left for the next day.
+
+The instances that send deliveries delete the events. One with `POSTFLY_WORKER_ENABLED=false`
+does not. Several instances share the work. An instance that is not running at that time
+deletes nothing that day, and the next day it deletes all that is old by then.
+
+`POSTFLY_RETENTION_DAYS` must be a whole number, 1 or more. To keep events for long, set a
+large number, such as 3650 for ten years. `POSTFLY_RETENTION_TIME` is hours and minutes, such
+as `03:00` or `3:00`. Postfly does not start otherwise.
 
 ## Where Postfly may send
 
@@ -500,12 +525,134 @@ The next start sets the database up with the key that Postfly has then, or makes
 After that, enter the secrets again: set the secret of each source, and for each destination
 take the headers away with `"headers": null` and set them and the signing secret again.
 
+## Health checks
+
+Postfly answers two health checks, to anyone and without a sign-in. Each answers `200` with
+`{"status":"UP"}`, or `503` with another status, and says nothing more.
+
+| URL | Says whether |
+|---|---|
+| `/actuator/health/liveness` | Postfly runs. It does not ask the database. |
+| `/actuator/health/readiness` | Postfly can take requests: it has started, and its database answers. |
+
+Postfly sets its database up, or brings it up to date for a new version, while it starts. If
+it cannot, it does not start. So a Postfly that is ready has a database that is up to date.
+
+A Postfly whose database stops answering is not ready until the database answers again, and it
+still runs: restarting it would not bring the database back. So restart Postfly when liveness
+fails, and send it no requests while readiness fails. The Compose file in `deploy/` checks
+readiness. `/actuator/health` asks what both of them ask, for a check that knows only that
+address.
+
+## Metrics
+
+Postfly answers its metrics at `/actuator/prometheus`, in the text format of Prometheus. They
+are closed until you set `POSTFLY_METRICS_TOKEN`. Then they are open to a request with that
+token, and to nothing else: neither a sign-in nor an API key reads them.
+
+The token is a random text that you make, as `openssl rand -hex 32` prints it. Keep it as a
+secret. It must have 32 characters or more: letters, digits and punctuation, and no spaces.
+Postfly does not start otherwise. It says in its log, when it starts, whether the metrics are
+open. Postfly takes the token as it is. A token with a `$` goes in single quotes in the `.env`
+file, as [the password of the admin](#the-admin-account) does.
+
+Prometheus sends the token as a bearer token. Put it in a file of its own, and name the file
+in the scrape config:
+
+```yaml
+scrape_configs:
+  - job_name: postfly
+    metrics_path: /actuator/prometheus
+    authorization:
+      credentials_file: /etc/prometheus/postfly-metrics-token
+    static_configs:
+      - targets: ["postfly:8080"]
+```
+
+Every instance answers for itself, so scrape each of them. The token opens nothing else of the
+actuator.
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `postfly_events_received_total` | `source`, `result` | Webhooks that a source received, by what became of them. |
+| `postfly_deliveries_total` | `state` | Deliveries that entered a state. |
+| `postfly_delivery_duration_seconds` | none | How long the attempts took, a histogram. |
+| `postfly_queue_due` | none | How many deliveries are due now. |
+| `postfly_queue_oldest_due_seconds` | none | For how long the delivery that waited the longest has been due. |
+
+- **`source` is the id of the source,** as the API and the log name it. It is never the slug:
+  the slug is the address that the webhooks of the source go to. A webhook to a slug that
+  has no source, or whose source is disabled, is not counted.
+- **`result` is `accepted`, `duplicate` or `rejected`.** A duplicate is a webhook that the
+  source had already. A rejected one did not pass the check of its signature, or had a body
+  that was too large.
+- **`state` is `pending`, `filtered`, `in_flight`, `retrying`, `succeeded` or `failed`.** A
+  delivery is counted in a state when it enters it: when it is stored, as `pending`, or as
+  `filtered` when the filter rules of its connection leave the event out; as `in_flight` when
+  an attempt starts; and when the attempt ends, in the state that it leaves the delivery in.
+  A replay and a retry store new deliveries, which are counted the same way. A delivery whose
+  attempt was cut off is counted as `retrying` when it is taken back into the queue.
+- **The counts are those of each instance since it started.** An instance counts what it did
+  itself, so add the instances up: `sum(rate(postfly_deliveries_total{state="failed"}[5m]))`.
+- **The histogram has the attempts that reached out to their destination,** from the request
+  to the answer or the error. An attempt that Postfly did not send, because the address is
+  one that it does not send to, is not in it. Its buckets go from 5 milliseconds to 60
+  seconds, the longest timeout that a destination can have.
+- **The queue is asked of the database at every scrape.** A delivery is due when it waits for
+  an attempt, pending or retrying, and its time has come, at a destination that is not
+  paused. Every instance answers for the whole queue, so take the largest of the instances
+  and do not add them up: `max(postfly_queue_oldest_due_seconds)`. With nothing due, both are
+  `0`. When the database does not answer, they are `NaN`.
+
+A queue that grows, or a delivery that is due for long, means that the workers do not keep up
+or that a destination takes them no faster: a destination has a limit on the requests under
+way to it at the same time ([Deliveries](deliveries.md#when-a-delivery-is-sent)).
+
+Spring Boot adds metrics of its own: of the JVM, of the process, of the connections to the
+database (`hikaricp_`), of the log (`logback_events_total`) and of the requests that Postfly
+answers (`http_server_requests_seconds`). A request is labelled by its route, such as
+`/in/{slug}`, and not by its address.
+
 ## The log
 
 Postfly writes its log to the standard output of its container. As Postfly comes, the log has
 no secret, no body of a webhook and no token or signature that a webhook came with. It names a
 source and a destination by their ids: a slug is the address that the webhooks of a source go
 to, and a URL can have a token in it.
+
+With `POSTFLY_LOG_FORMAT=json`, Postfly writes each entry of the log as a JSON object, on a line
+of its own, from the first line on. The fields are those of the Elastic Common Schema (ECS), as
+Spring Boot writes them, which tools that collect logs, such as Elasticsearch, Grafana Loki,
+Datadog and Vector, read as they are. Here is the line of a webhook that was rejected, spread
+over several lines so that it can be read:
+
+```json
+{
+  "@timestamp": "2026-12-20T09:41:07.513297Z",
+  "log": {"level": "INFO", "logger": "org.postfly.ingest.IngestService"},
+  "process": {"pid": 1, "thread": {"name": "tomcat-handler-3"}},
+  "service": {"name": "postfly", "version": "0.1.0"},
+  "message": "A webhook was rejected (source id 0193f2a8-7c1e-7b4d-9a6f-3e2d1c0b9a87): The body is larger than 1048576 bytes.",
+  "sourceId": "0193f2a8-7c1e-7b4d-9a6f-3e2d1c0b9a87",
+  "ecs": {"version": "8.11"}
+}
+```
+
+A line that is about a source, an event, a delivery or a destination has their ids as fields of
+their own: `sourceId`, `eventId`, `deliveryId` and `destinationId`. A search for one
+`deliveryId` finds every line of that delivery, and one for a `destinationId` every line of the
+attempts to send to that destination.
+
+- The lines of a webhook have its `sourceId`, and its `eventId` once the event is stored.
+- The lines of an attempt to send a delivery have its `deliveryId`, `eventId`, `destinationId`
+  and `sourceId`.
+- The lines of a request of the API have the id in its URL: the `sourceId` of
+  `/api/sources/{id}`, the `eventId` of `/api/events/{id}`, the `deliveryId` of
+  `/api/deliveries/{id}` and the `destinationId` of `/api/destinations/{id}`. Those of a bulk
+  retry have the `destinationId` of its body.
+
+An entry with an error has it in `error.type`, `error.message` and `error.stack_trace`. The text
+log, which is the default, has the same messages, and they name the ids that matter.
 
 That holds for what Postfly writes itself. The libraries that it is built with can write much
 more, and they do when their log level is turned up with the settings that Spring Boot has for

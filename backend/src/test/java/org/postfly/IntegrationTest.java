@@ -5,6 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import org.postfly.openapi.DocumentCheckConfiguration;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -25,6 +26,9 @@ import org.springframework.context.annotation.Import;
  * <p>The application also listens on a random port ({@code @LocalServerPort}), for tests that must
  * go through the real HTTP server. Such a test cannot run in a rolled-back transaction, because the
  * server would not see its rows; it cleans up with {@link TestData#deleteEverything}.
+ *
+ * <p>The metrics are those of a real instance, at {@code /actuator/prometheus}: Spring Boot's tests
+ * would otherwise keep them in memory only.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
@@ -35,5 +39,6 @@ import org.springframework.context.annotation.Import;
             "postfly.worker.enabled=false"
         })
 @AutoConfigureMockMvc
+@AutoConfigureMetrics
 @Import({TestcontainersConfiguration.class, TestData.class, DocumentCheckConfiguration.class})
 public @interface IntegrationTest {}

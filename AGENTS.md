@@ -103,8 +103,9 @@ Whole stack, built from the checkout:
   `ON CONFLICT DO NOTHING`), the page of the list of events (it looks into the JSON of the
   headers and compares a pair of values), the delivery queue (`FOR UPDATE SKIP LOCKED`, guarded
   updates, the database's clock), the retries of failed deliveries (`INSERT ... SELECT` with
-  `ON CONFLICT DO NOTHING`), the lock reads (`FOR KEY SHARE`, and `FOR NO KEY UPDATE` before a
-  source, a destination or a connection is changed), the lock for creating the first user
+  `ON CONFLICT DO NOTHING`), the lock reads (`FOR KEY SHARE`, `FOR NO KEY UPDATE` before a
+  source, a destination or a connection is changed, and `FOR UPDATE SKIP LOCKED` before old
+  events are deleted), the oldest events (`LIMIT`), the lock for creating the first user
   (`LOCK TABLE`), the note that a session was used (it must not fail when the session is gone),
   the count of failed sign-ins for an email address (a sum over groups) and the two changes of
   an API key (written back as an entity, the note of its use could undo its revocation). Don't
@@ -151,6 +152,44 @@ Whole stack, built from the checkout:
   declares no `VOLUME`. The Compose file mounts the volume `postfly-data` there.
 - `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
   each other. CI starts the Compose files in a checkout that has no `.env` file.
+
+### Health, metrics and the log
+
+- Of the actuator, `/actuator/health` and its two groups are open, to anyone, and they say no
+  more than their status. The metrics (`/actuator/prometheus`) are open to the token of
+  `POSTFLY_METRICS_TOKEN` alone (`MetricsToken`), and closed while it is not set: neither a
+  sign-in nor an API key reads them. Every other URL of the actuator is closed
+  (`SecurityConfig`).
+- A secret that is a setting, such as that token or the admin's password, is read as it is
+  (`RawSettings`) and not through `application.yml`, where Spring would replace a `${...}` in
+  it.
+- Liveness asks whether Postfly runs and never asks the database: a restart does not bring a
+  database back. Readiness asks the database too (`db`, in `application.yml`). The Compose file
+  checks readiness. `HealthTests` cuts a Postfly off its database and lets it in again.
+- A label of a metric names a source by its id, never by its slug, and has no URL and nothing
+  that a request brought.
+- A delivery is counted in the state that it enters (`DeliveryMetrics.entered`), by what puts
+  it there, when the transaction that stores it commits. What stores deliveries or changes
+  their state, as a new statement of `DeliveryRepository` can, counts them.
+- The queue (`postfly_queue_due`, `postfly_queue_oldest_due_seconds`) is asked of the database
+  at every scrape and never kept, as the stats are, so every instance answers for the whole
+  queue.
+- `@IntegrationTest` has the metrics of a real instance (`@AutoConfigureMetrics`): Spring
+  Boot's tests would otherwise keep them in memory, and `/actuator/prometheus` would be
+  missing.
+- `POSTFLY_LOG_FORMAT=json` writes the log as Spring Boot's ECS JSON, from the first line on:
+  `LogFormatPostProcessor` turns it on while the settings are read, before the log starts. A
+  value that it does not know leaves the log as text, and `LogConfig` stops the start, once the
+  log can say why.
+- A line of the log has the ids that it is about in its log context (`LogContext`, the MDC of
+  SLF4J), and the JSON log has them as fields: `sourceId`, `eventId`, `deliveryId` and
+  `destinationId`. Nothing else goes there: no slug and nothing that a request brought. A
+  webhook puts its source and its event, the worker the ids of the delivery that it sends, and
+  a request of the API the id in its URL (`LogContextInterceptor`). `LogContextFilter` takes
+  them away before and after every request. An attempt has a thread of its own.
+- The log is set up once for a whole JVM, and the tests share theirs. `JsonLogTests` starts a
+  Postfly as a process of its own to read its JSON log. A test reads the log context of a line
+  with `LogLines`.
 
 ### API
 
@@ -258,8 +297,9 @@ Whole stack, built from the checkout:
 - A request that only reads asks the database one question after the other, with no
   transaction around them, so that it holds one database connection at a time. What it shows
   can be a moment apart. An event that is deleted between two questions is left out.
-- `GET /api/instance` says what the web app has to know of the instance: its version and its
-  public URL (`POSTFLY_PUBLIC_URL`, `PublicUrl`). Postfly only shows that address, as the
+- `GET /api/instance` says what the web app has to know of the instance: its version, its
+  public URL (`POSTFLY_PUBLIC_URL`, `PublicUrl`) and how many days it keeps an event
+  (`POSTFLY_RETENTION_DAYS`, `RetentionSettings`). Postfly only shows that address, as the
   start of the URL of a source. Nothing sends to it, redirects to it or holds a request
   against it, and no message repeats the setting: an address can have a password in it.
 - The stats (`/api/stats`) are counted when they are asked for and never kept, so that they
@@ -268,7 +308,8 @@ Whole stack, built from the checkout:
   `deliveries_failed`), and costs by what waits or failed. A number that takes reading every
   delivery, such as how many succeeded, does not go there: the web UI asks again and again.
   What counts as failed is what a bulk retry retries, a failed delivery that nothing repeats
-  (`countFailedByDestination` and `retryFailed` of `DeliveryRepository` go by one condition).
+  (`countFailedByDestination`, `retryFailed` and `lockEventsOfFailed` of `DeliveryRepository`
+  go by one condition).
 - Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
   delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
   in `replay_of`. The deliveries and the attempts that there were stay as they are.
@@ -284,7 +325,18 @@ Whole stack, built from the checkout:
   from being deleted, in the order in which a deletion takes it: the source
   (`lockAgainstDeletion`), then the event, then the connections. Deleting a source takes its
   events and its connections with it. A transaction that held one of those and waited for
-  another would wait for a deletion that waits for it.
+  another would wait for a deletion that waits for it. Old events are deleted without their
+  source, so a retry keeps its events too (`lockIfPresent`, `lockEventsOfFailed`).
+- Old events are deleted by `Retention`, 1,000 at a time, each batch in a transaction of its
+  own. A batch locks in the same order: the sources, the events (`lockForDeletion`, which
+  skips what something holds: a replay or a retry is not waited for, and the event waits for
+  the next day), then the connections through which they have deliveries (`lockByEventIds`).
+  A source or a connection that is deleted at the same moment is waited for before the batch
+  holds what that deletion takes.
+- `RetentionJob` deletes them every day at `POSTFLY_RETENTION_TIME`, in UTC, on the instances
+  that send deliveries (`POSTFLY_WORKER_ENABLED`). The tests, whose worker is off, never delete
+  by themselves: a test asks `Retention` with a moment of its own. Every instance checks the
+  settings when it starts.
 - A message for the caller is one or more whole sentences, with a full stop. It repeats a
   name that the request made up, such as that of an unknown field, only if the name is plain
   (`JsonFields.plainName`).

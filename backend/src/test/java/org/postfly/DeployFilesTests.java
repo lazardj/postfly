@@ -156,6 +156,19 @@ class DeployFilesTests {
         assertThat(postgres).containsKey("healthcheck");
     }
 
+    /** Docker calls Postfly healthy when it can take requests, which its readiness says. */
+    @Test
+    void composeFileChecksWhetherPostflyIsReady() {
+        assertThat(list(map(postfly.get("healthcheck")).get("test")))
+                .containsExactly(
+                        "CMD",
+                        "wget",
+                        "-q",
+                        "-O",
+                        "/dev/null",
+                        "http://127.0.0.1:8080/actuator/health/readiness");
+    }
+
     /** The password of the database is one that everybody knows, unless it is set. */
     @Test
     void databaseIsReachableFromThePostflyContainerOnly() {

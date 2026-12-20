@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.postfly.common.Faults;
+import org.postfly.logging.LogContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -48,6 +49,7 @@ public class DeliveryWorker implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(DeliveryWorker.class);
 
     private final DeliveryRepository deliveries;
+    private final DeliveryMetrics metrics;
     private final Consumer<Delivery> attempt;
     private final WorkerSettings settings;
     private final Duration putBackInterval;
@@ -67,8 +69,11 @@ public class DeliveryWorker implements SmartLifecycle {
      *     AttemptRunner#run} does
      */
     public DeliveryWorker(
-            DeliveryRepository deliveries, Consumer<Delivery> attempt, WorkerSettings settings) {
-        this(deliveries, attempt, settings, PUT_BACK_INTERVAL);
+            DeliveryRepository deliveries,
+            DeliveryMetrics metrics,
+            Consumer<Delivery> attempt,
+            WorkerSettings settings) {
+        this(deliveries, metrics, attempt, settings, PUT_BACK_INTERVAL);
     }
 
     /**
@@ -76,10 +81,12 @@ public class DeliveryWorker implements SmartLifecycle {
      */
     DeliveryWorker(
             DeliveryRepository deliveries,
+            DeliveryMetrics metrics,
             Consumer<Delivery> attempt,
             WorkerSettings settings,
             Duration putBackInterval) {
         this.deliveries = deliveries;
+        this.metrics = metrics;
         this.attempt = attempt;
         this.settings = settings;
         this.putBackInterval = putBackInterval;
@@ -192,6 +199,7 @@ public class DeliveryWorker implements SmartLifecycle {
 
     private void putBackWhatWasAbandoned() {
         int putBack = deliveries.putBackAbandoned();
+        metrics.entered(DeliveryState.RETRYING, putBack);
         if (putBack > 0) {
             log.warn(
                     "Deliveries put back in the queue: {}. Their attempts were cut off when"
@@ -207,6 +215,7 @@ public class DeliveryWorker implements SmartLifecycle {
             return;
         }
         List<Delivery> claimed = deliveries.claimDue(room, LEASE_MARGIN, inFlight);
+        metrics.entered(DeliveryState.IN_FLIGHT, claimed.size());
         for (Delivery delivery : claimed) {
             start(delivery);
         }
@@ -226,6 +235,11 @@ public class DeliveryWorker implements SmartLifecycle {
     }
 
     private void attempt(Delivery claimed, UUID destinationId) {
+        // For the lines of the attempt, the fault too. The attempt has a thread of its own, and the
+        // ids go with it.
+        LogContext.delivery(claimed.getId());
+        LogContext.event(claimed.getEvent().getId());
+        LogContext.destination(destinationId);
         try {
             attempt.accept(claimed);
         } catch (RuntimeException e) {

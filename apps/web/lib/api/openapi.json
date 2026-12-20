@@ -2477,10 +2477,15 @@
           },
           "publicUrl": {
             "type": "string"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "required": [
           "publicUrl",
+          "retentionDays",
           "version"
         ]
       },

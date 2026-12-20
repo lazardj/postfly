@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -56,6 +57,8 @@ class RedeliveryLockTests {
     @Autowired private EventRepository events;
 
     @Autowired private ConnectionRepository connections;
+
+    @Autowired private DeliveryRepository deliveries;
 
     @Autowired private TransactionTemplate transaction;
 
@@ -355,6 +358,99 @@ class RedeliveryLockTests {
 
         assertThat(retry.get(PATIENCE.toSeconds(), TimeUnit.SECONDS)).isEmpty();
         assertThat(rows.deliveries()).isZero();
+    }
+
+    /** As the deletion of old events deletes an event, without its source and its connection. */
+    @Test
+    void retryThatMeetsTheDeletionOfItsEventWaitsAndThenFindsNoDelivery() throws Exception {
+        Connection connection = data.connection(source, destination("a"));
+        Event event = data.event(source);
+        UUID failed = rows.failed(event.getId(), connection);
+
+        Future<Optional<DeliveryView>> retry =
+                whileItIsDeleted("events", event, () -> service.retry(failed));
+
+        assertThat(retry.get(PATIENCE.toSeconds(), TimeUnit.SECONDS)).isEmpty();
+        assertThat(rows.deliveries()).isZero();
+    }
+
+    @Test
+    void bulkRetryThatMeetsTheDeletionOfAnEventWaitsAndThenRetriesTheRest() throws Exception {
+        Destination destination = destination("a");
+        Connection connection = data.connection(source, destination);
+        Event going = data.event(source);
+        rows.failed(going.getId(), connection);
+        UUID left = rows.failed(data.event(source).getId(), connection);
+
+        Future<Integer> bulkRetry =
+                whileItIsDeleted("events", going, () -> service.retryFailed(failedAt(destination)));
+
+        assertThat(bulkRetry.get(PATIENCE.toSeconds(), TimeUnit.SECONDS)).isEqualTo(1);
+        assertThat(rows.repeatsOf(left)).hasSize(1);
+        assertThat(rows.deliveries()).isEqualTo(2);
+    }
+
+    @Test
+    void eventsOfDeliveriesThatFailedAtTheEndOfTheLimitsOrLaterAreNotKept() {
+        Connection connection = data.connection(source, destination("a"));
+        Instant noon = Instant.parse("2026-12-01T12:00:00Z");
+        Event before = data.event(source);
+        Event atTheEnd = data.event(source);
+        rows.failed(before.getId(), connection, noon.minusMillis(1));
+        rows.failed(atTheEnd.getId(), connection, noon);
+
+        List<UUID> kept =
+                transaction.execute(status ->
+                        deliveries.lockEventsOfFailed(
+                                connection.getDestination().getId(), null, noon));
+
+        assertThat(kept).containsExactly(before.getId());
+    }
+
+    /** The events of the deliveries that a bulk retry retries, and no others. */
+    @Test
+    void eventsOfTheFailedDeliveriesThatABulkRetryRetriesAreKept() throws Exception {
+        Destination destination = destination("a");
+        Connection connection = data.connection(source, destination);
+        Connection toAnother = data.connection(source, destination("b"));
+        Instant noon = Instant.parse("2026-12-01T12:00:00Z");
+        Event retried = data.event(source);
+        Event retriedAgain = data.event(source);
+        Event repeated = data.event(source);
+        Event tooEarly = data.event(source);
+        Event elsewhere = data.event(source);
+        Event pending = data.event(source);
+        rows.failed(retried.getId(), connection, noon);
+        rows.failed(retried.getId(), connection, noon.plusSeconds(1));
+        // A retry that failed again, now: within the limits below, which have no end.
+        rows.repeatOf(
+                rows.failed(retriedAgain.getId(), connection, noon), "manual_retry", "FAILED");
+        rows.repeatOf(rows.failed(repeated.getId(), connection, noon), "manual_retry", "PENDING");
+        rows.failed(tooEarly.getId(), connection, noon.minusSeconds(3600));
+        rows.failed(elsewhere.getId(), toAnother, noon);
+        data.delivery(pending, connection);
+
+        List<Future<Integer>> deletions =
+                transaction.execute(status -> {
+                    assertThat(
+                                    deliveries.lockEventsOfFailed(
+                                            destination.getId(), noon.minusSeconds(60), null))
+                            .as("each event once, in the order of their ids")
+                            .containsExactly(retried.getId(), retriedAgain.getId());
+                    Future<Integer> ofTheRetried = others.submit(() -> delete("events", retried));
+                    data.awaitThatItWaits(ofTheRetried);
+                    Future<Integer> ofTheRetriedAgain =
+                            others.submit(() -> delete("events", retriedAgain));
+                    for (Event free : List.of(repeated, tooEarly, elsewhere, pending)) {
+                        assertThat(delete("events", free)).as("an event that is not kept").isOne();
+                    }
+                    return List.of(ofTheRetried, ofTheRetriedAgain);
+                });
+
+        for (Future<Integer> deletion : deletions) {
+            assertThat(deletion.get(PATIENCE.toSeconds(), TimeUnit.SECONDS)).isEqualTo(1);
+        }
+        assertThat(events.count()).isZero();
     }
 
     @Test

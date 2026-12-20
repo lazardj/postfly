@@ -5,7 +5,8 @@ import { Skeleton } from "@workspace/ui/components/skeleton"
 import { GuideLink } from "@/components/guide-link"
 import { Problem } from "@/components/problem"
 import { $api } from "@/lib/api/query"
-import { PUBLIC_URL_GUIDE } from "@/lib/navigation"
+import { formatDays } from "@/lib/format"
+import { OLD_EVENTS_GUIDE, PUBLIC_URL_GUIDE } from "@/lib/navigation"
 
 /** One fact about the instance: what it is called, and what it is. */
 function Fact({ name, children }: { name: string; children: React.ReactNode }) {
@@ -17,7 +18,10 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   )
 }
 
-/** What the instance is: the version of Postfly, and the address that it is reached at. */
+/**
+ * What the instance is: the version of Postfly, the address that it is reached at, and how long
+ * it keeps an event.
+ */
 export function InstanceFacts() {
   const instance = $api.useQuery("get", "/api/instance")
   const facts = instance.data
@@ -29,6 +33,7 @@ export function InstanceFacts() {
       <div role="status" aria-label="Loading the instance" className="grid gap-3">
         <Skeleton className="h-6 w-1/3" />
         <Skeleton className="h-6 w-1/2" />
+        <Skeleton className="h-6 w-1/3" />
       </div>
     )
   }
@@ -49,6 +54,13 @@ export function InstanceFacts() {
         <p className="mt-1 text-xs text-muted-foreground">
           The start of the URL of every source. See{" "}
           <GuideLink href={PUBLIC_URL_GUIDE}>how to set it</GuideLink>.
+        </p>
+      </Fact>
+      <Fact name="Old events">
+        <span className="tabular-nums">Deleted after {formatDays(facts.retentionDays)}</span>
+        <p className="mt-1 text-xs text-muted-foreground">
+          With their deliveries, once a day. See{" "}
+          <GuideLink href={OLD_EVENTS_GUIDE}>how to change it</GuideLink>.
         </p>
       </Fact>
     </dl>

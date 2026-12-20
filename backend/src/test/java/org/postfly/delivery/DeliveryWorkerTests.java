@@ -3,6 +3,7 @@ package org.postfly.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.sql.SQLException;
@@ -28,11 +29,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.postfly.IntegrationTest;
+import org.postfly.LogLines;
 import org.postfly.TestData;
 import org.postfly.connections.Connection;
 import org.postfly.destinations.Destination;
 import org.postfly.destinations.DestinationRepository;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.Source;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -57,6 +61,10 @@ class DeliveryWorkerTests {
     private static final Duration OFTEN = Duration.ofMillis(20);
 
     @Autowired private DeliveryRepository deliveries;
+
+    @Autowired private DeliveryMetrics metrics;
+
+    @Autowired private MeterRegistry meters;
 
     @Autowired private DestinationRepository destinations;
 
@@ -85,6 +93,7 @@ class DeliveryWorkerTests {
             created.addAll(deliveriesTo(destination(5), 5));
         }
         List<UUID> attempted = new CopyOnWriteArrayList<>();
+        double inFlightBefore = entered("in_flight");
 
         DeliveryWorker worker =
                 started(
@@ -99,6 +108,7 @@ class DeliveryWorkerTests {
         assertThat(attempted).containsExactlyInAnyOrderElementsOf(created);
         assertThat(count("attempt_count = 1")).isEqualTo(20);
         await(() -> worker.inFlight() == 0, "nothing is in flight any more");
+        assertThat(entered("in_flight") - inFlightBefore).as("claimed").isEqualTo(20);
     }
 
     @Test
@@ -347,6 +357,39 @@ class DeliveryWorkerTests {
                 .doesNotContain("Failing row");
     }
 
+    /** The lines of an attempt have the ids of its delivery, those of its fault too. */
+    @Test
+    void attemptHasTheIdsOfItsDeliveryInItsLogContext() {
+        Destination destination = destination(5);
+        UUID id = deliveriesTo(destination, 1).getFirst();
+        AtomicReference<Map<String, String>> seen = new AtomicReference<>();
+
+        try (LogLines lines = LogLines.open()) {
+            started(
+                    1,
+                    OFTEN,
+                    claimed -> {
+                        seen.set(MDC.getCopyOfContextMap());
+                        throw new IllegalStateException("the fault of this test");
+                    });
+
+            Map<String, String> fault = lines.contextOf("delivery " + id + " was not completed");
+            Map<String, String> expected =
+                    Map.of(
+                            LogContext.DELIVERY_ID,
+                            id.toString(),
+                            LogContext.EVENT_ID,
+                            jdbc.sql("SELECT event_id FROM deliveries WHERE id = ?")
+                                    .param(id)
+                                    .query(String.class)
+                                    .single(),
+                            LogContext.DESTINATION_ID,
+                            destination.getId().toString());
+            assertThat(seen.get()).as("during the attempt").isEqualTo(expected);
+            assertThat(fault).as("the fault").isEqualTo(expected);
+        }
+    }
+
     @Test
     void workerGoesOnWhenTheQueueCannotBeReadForAWhile(CapturedOutput output) {
         deliveriesTo(destination(5), 1);
@@ -505,6 +548,7 @@ class DeliveryWorkerTests {
         DeliveryWorker worker =
                 new DeliveryWorker(
                         deliveries,
+                        metrics,
                         claimed -> {
                             attempted.add(claimed.getId());
                             succeed(claimed);
@@ -757,11 +801,13 @@ class DeliveryWorkerTests {
         pause(300);
         assertThat(state(id)).as("while its claim holds").isEqualTo("IN_FLIGHT");
         assertThat(output.getAll()).doesNotContain("Deliveries put back in the queue");
+        double retryingBefore = entered("retrying");
 
         data.letTheClaimRunOut(id);
 
         await(() -> state(id).equals("SUCCEEDED"), "the delivery is delivered");
         assertThat(attempted).containsExactly(1, 2);
+        assertThat(entered("retrying") - retryingBefore).as("put back").isEqualTo(1);
     }
 
     @Test
@@ -942,7 +988,7 @@ class DeliveryWorkerTests {
 
     private DeliveryWorker started(
             DeliveryRepository queue, WorkerSettings settings, Consumer<Delivery> attempt) {
-        return started(new DeliveryWorker(queue, attempt, settings));
+        return started(new DeliveryWorker(queue, metrics, attempt, settings));
     }
 
     /**
@@ -954,7 +1000,7 @@ class DeliveryWorkerTests {
             WorkerSettings settings,
             Consumer<Delivery> attempt,
             Duration putBackInterval) {
-        return started(new DeliveryWorker(queue, attempt, settings, putBackInterval));
+        return started(new DeliveryWorker(queue, metrics, attempt, settings, putBackInterval));
     }
 
     private DeliveryWorker started(DeliveryWorker worker) {
@@ -979,6 +1025,11 @@ class DeliveryWorkerTests {
         return jdbc.sql("SELECT count(*) FROM deliveries WHERE " + condition)
                 .query(Long.class)
                 .single();
+    }
+
+    /** How many deliveries entered the state at this instance, as the metrics count them. */
+    private double entered(String state) {
+        return meters.get("postfly.deliveries").tag("state", state).counter().count();
     }
 
     private static void await(BooleanSupplier condition, String what) {

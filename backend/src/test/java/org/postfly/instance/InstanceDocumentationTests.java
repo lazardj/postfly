@@ -33,6 +33,7 @@ class InstanceDocumentationTests {
 
     private String settings;
     private String byItself;
+    private String daysByThemselves;
 
     @BeforeEach
     void readTheGuideAndTheSettings() throws IOException {
@@ -44,6 +45,7 @@ class InstanceDocumentationTests {
                 .load("application", new ClassPathResource("application.yml"))
                 .forEach(nothingSet.getPropertySources()::addLast);
         byItself = nothingSet.getProperty("postfly.public-url");
+        daysByThemselves = nothingSet.getProperty("postfly.retention.days");
     }
 
     @Test
@@ -92,6 +94,9 @@ class InstanceDocumentationTests {
         String publicUrl = example.get("publicUrl").stringValue();
         assertThat(PublicUrl.parse(publicUrl).value()).isEqualTo(publicUrl);
         assertThat(example.get("version").stringValue()).matches("\\d+\\.\\d+\\.\\d+");
+        // The days of an instance where nothing is set.
+        assertThat(example.get("retentionDays").isInt()).isTrue();
+        assertThat(example.get("retentionDays").asString()).isEqualTo(daysByThemselves);
     }
 
     @Test

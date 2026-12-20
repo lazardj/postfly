@@ -2,8 +2,8 @@ package org.postfly.auth;
 
 import java.util.Locale;
 import org.postfly.common.InvalidInputException;
+import org.postfly.common.RawSettings;
 import org.springframework.core.env.ConfigurableEnvironment;
-import org.springframework.core.env.PropertySource;
 
 /**
  * What the environment says about the admin account.
@@ -49,20 +49,16 @@ record AdminSettings(String email, String password, boolean passwordReset) {
     }
 
     /**
-     * Reads the three variables.
-     *
-     * <p>They are read as they are, and not through {@code application.yml} like the other
-     * settings. Spring would look for placeholders in a value that takes that way. A password with
-     * <code>${...}</code> or <code>#{...}</code> in it would then become another password without a
-     * word, or stop the start with an error message that shows it.
+     * Reads the three variables, as they are ({@link RawSettings}): a password can have anything in
+     * it.
      *
      * @throws InvalidAdminSettingException if the values cannot be used, or do not fit together
      */
     static AdminSettings from(ConfigurableEnvironment environment) {
         return new AdminSettings(
-                read(environment, EMAIL),
-                read(environment, PASSWORD),
-                trueOrFalse(read(environment, PASSWORD_RESET)));
+                RawSettings.read(environment, EMAIL),
+                RawSettings.read(environment, PASSWORD),
+                trueOrFalse(RawSettings.read(environment, PASSWORD_RESET)));
     }
 
     /** Whether the environment names an admin account. */
@@ -75,16 +71,6 @@ record AdminSettings(String email, String password, boolean passwordReset) {
     public String toString() {
         return "AdminSettings[email=%s, password=%s, passwordReset=%s]"
                 .formatted(email, password == null ? null : "(not shown)", passwordReset);
-    }
-
-    private static String read(ConfigurableEnvironment environment, String name) {
-        for (PropertySource<?> source : environment.getPropertySources()) {
-            Object value = source.getProperty(name);
-            if (value != null) {
-                return value.toString();
-            }
-        }
-        return null;
     }
 
     private static boolean trueOrFalse(String value) {

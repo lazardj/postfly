@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.postfly.common.HeadersConverter;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface EventRepository extends JpaRepository<Event, UUID> {
@@ -169,4 +170,54 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
             where e.id = :id
             """)
     Optional<EventBody> findBody(UUID id);
+
+    /**
+     * The events that were received before the moment, the oldest first, with their sources. No row
+     * is locked: this says what to lock, so that the sources can be locked before the events.
+     *
+     * @param limit how many events at most
+     */
+    @Query(
+            value =
+                    """
+                    SELECT e.id AS "id", e.source_id AS "sourceId"
+                    FROM events e
+                    WHERE e.received_at < :before
+                    ORDER BY e.received_at
+                    LIMIT :limit
+                    """,
+            nativeQuery = true)
+    List<EventOfSource> findReceivedBefore(Instant before, int limit);
+
+    /**
+     * Locks the events with these ids for deleting them, until the calling transaction ends. An
+     * event that something else holds is left out, and not waited for: a replay that stores
+     * deliveries of it, a retry, or the deletion of its source.
+     *
+     * @return the ids of the events that are now locked
+     */
+    default List<UUID> lockForDeletion(Collection<UUID> ids) {
+        return ids.isEmpty() ? List.of() : lockForUpdateSkipLocked(ids);
+    }
+
+    /** The statement behind {@link #lockForDeletion}, which is the one to call. */
+    @Query(
+            value =
+                    """
+                    SELECT id FROM events WHERE id IN (:ids)
+                    ORDER BY id
+                    FOR UPDATE SKIP LOCKED
+                    """,
+            nativeQuery = true)
+    List<UUID> lockForUpdateSkipLocked(Collection<UUID> ids);
+
+    /**
+     * Deletes the events with their deliveries and the attempts of those. This is one statement,
+     * and the database takes the deliveries and the attempts with the events.
+     *
+     * @return how many events were deleted
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("delete from Event e where e.id in :ids")
+    int deleteWithIds(Collection<UUID> ids);
 }

@@ -106,6 +106,9 @@ class SecretSweepTests {
     @Value("${postfly.encryption-key}")
     private String encryptionKey;
 
+    @Value("${POSTFLY_METRICS_TOKEN}")
+    private String metricsToken;
+
     private final StubDestination stub = new StubDestination();
     private final List<Exchange> exchanges = new ArrayList<>();
     private final List<Secret> secrets = new ArrayList<>();
@@ -227,6 +230,7 @@ class SecretSweepTests {
      */
     private void fill() {
         secret("the key that the secrets are encrypted with", encryptionKey);
+        secret("the token that the metrics are read with", metricsToken);
         secret("the password of the admin", PASSWORD);
         secret("a password that someone guessed", WRONG_PASSWORD);
 
@@ -419,6 +423,12 @@ class SecretSweepTests {
         answerText.shownBy(withKey(mvc.get().uri("/api/events/" + eventId), key), Part.BODY);
         admin(mvc.get().uri("/api/events/" + ownHeaderEventId));
         withKey(mvc.get().uri("/api/events/" + ownHeaderEventId), key);
+
+        // What a scraper reads of all this.
+        ask(
+                mvc.get()
+                        .uri("/actuator/prometheus")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + metricsToken));
         checkThatTheRestWasTaken();
     }
 

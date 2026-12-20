@@ -347,10 +347,14 @@ test.describe("a revocation", () => {
 })
 
 test.describe("what the instance is", () => {
-  test("is its version and its public URL", async ({ page, baseURL }) => {
+  test("is its version, its public URL and how long it keeps an event", async ({
+    page,
+    baseURL,
+  }) => {
     const instance = (await (await page.request.get("/api/instance")).json()) as {
       version: string
       publicUrl: string
+      retentionDays: number
     }
     await page.goto(PATH)
     const settings = settingsPage(page)
@@ -360,6 +364,13 @@ test.describe("what the instance is", () => {
     await expect(settings.fact("Public URL").getByRole("link")).toHaveAttribute(
       "href",
       /\/docs\/configuration\.md#the-public-url$/
+    )
+    // Nothing sets the days for the tests.
+    expect(instance.retentionDays).toBe(90)
+    await expect(settings.fact("Old events").locator("span")).toHaveText("Deleted after 90 days")
+    await expect(settings.fact("Old events").getByRole("link")).toHaveAttribute(
+      "href",
+      /\/docs\/configuration\.md#old-events$/
     )
   })
 

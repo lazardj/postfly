@@ -7,6 +7,7 @@ import static org.postfly.StubDestination.never;
 import static org.postfly.StubDestination.status;
 
 import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.postfly.IntegrationTest;
+import org.postfly.LogLines;
 import org.postfly.StubDestination;
 import org.postfly.TestData;
 import org.postfly.common.Header;
@@ -36,7 +38,9 @@ import org.postfly.destinations.DestinationRepository;
 import org.postfly.destinations.guard.HostResolver;
 import org.postfly.destinations.guard.TestGuards;
 import org.postfly.events.Event;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.Source;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -56,6 +60,10 @@ class AttemptRunnerTests {
     private static final byte[] BODY = "{\"type\": \"test\"}".getBytes(StandardCharsets.UTF_8);
 
     @Autowired private DeliveryRepository deliveries;
+
+    @Autowired private DeliveryMetrics metrics;
+
+    @Autowired private MeterRegistry meters;
 
     @Autowired private DeliveryAttemptRepository attempts;
 
@@ -89,7 +97,7 @@ class AttemptRunnerTests {
 
     @BeforeEach
     void setUp() {
-        runner = new AttemptRunner(deliveries, sender, recorder, clock, () -> 0.5);
+        runner = new AttemptRunner(deliveries, sender, recorder, metrics, clock, () -> 0.5);
         source = data.source("orders");
         destination = data.destination(stub.url("/hooks"));
         connection = data.connection(source, destination);
@@ -293,7 +301,12 @@ class AttemptRunnerTests {
         Instant now = Instant.parse("2030-01-01T12:00:00Z");
         AttemptRunner at2030 =
                 new AttemptRunner(
-                        deliveries, sender, recorder, Clock.fixed(now, ZoneOffset.UTC), () -> 0.5);
+                        deliveries,
+                        sender,
+                        recorder,
+                        metrics,
+                        Clock.fixed(now, ZoneOffset.UTC),
+                        () -> 0.5);
         String in20Seconds =
                 DateTimeFormatter.RFC_1123_DATE_TIME.format(
                         now.plusSeconds(20).atOffset(ZoneOffset.UTC));
@@ -330,7 +343,7 @@ class AttemptRunnerTests {
         DeliverySender publicOnly =
                 new DeliverySender(TestGuards.guard(false, HostResolver.system()), cipher, clock);
         toClose.add(publicOnly);
-        AttemptRunner guarded = new AttemptRunner(deliveries, publicOnly, recorder, clock);
+        AttemptRunner guarded = new AttemptRunner(deliveries, publicOnly, recorder, metrics, clock);
         Delivery delivery = delivery();
 
         guarded.run(data.claim(delivery.getId()));
@@ -344,11 +357,76 @@ class AttemptRunnerTests {
         assertThat(stub.connections()).isZero();
     }
 
+    // What the metrics count
+
+    @Test
+    void attemptIsCountedByTheStateThatItLeavesTheDeliveryIn() {
+        stub.answer(answer(500, "down for a moment"), status(204));
+        Delivery delivery = delivery();
+        Counted before = counted();
+
+        runner.run(data.claim(delivery.getId()));
+        makeDue(delivery);
+        runner.run(data.claim(delivery.getId()));
+
+        assertThat(counted().minus(before)).isEqualTo(new Counted(1, 1, 0, 2));
+    }
+
+    @Test
+    void attemptAfterWhichTheDeliveryFailsIsCountedAsFailed() {
+        stub.answer(answer(400, "bad request"));
+        Delivery delivery = delivery();
+        Counted before = counted();
+
+        runner.run(data.claim(delivery.getId()));
+
+        assertThat(counted().minus(before)).isEqualTo(new Counted(0, 0, 1, 1));
+    }
+
+    /** It ended before Postfly reached out, so it took no time that says anything. */
+    @Test
+    void attemptToAnAddressThatPostflyMayNotSendToHasNoDuration() {
+        DeliverySender publicOnly =
+                new DeliverySender(TestGuards.guard(false, HostResolver.system()), cipher, clock);
+        toClose.add(publicOnly);
+        AttemptRunner guarded = new AttemptRunner(deliveries, publicOnly, recorder, metrics, clock);
+        Delivery delivery = delivery();
+        Counted before = counted();
+
+        guarded.run(data.claim(delivery.getId()));
+
+        assertThat(counted().minus(before)).isEqualTo(new Counted(0, 0, 1, 0));
+    }
+
+    /** The delivery is in the state that the claim that ran out left it in. */
+    @Test
+    void attemptThatEndsAfterItsClaimRanOutCountsNoState() {
+        Delivery delivery = delivery();
+        stub.answer(out -> {
+            jdbc.sql(
+                            """
+                            UPDATE deliveries
+                            SET state = 'RETRYING', locked_until = NULL,
+                                next_attempt_at = now() + interval '1 hour'
+                            WHERE id = ?
+                            """)
+                    .param(delivery.getId())
+                    .update();
+            status(200).write(out);
+        });
+        Counted before = counted();
+
+        runner.run(data.claim(delivery.getId()));
+
+        assertThat(counted().minus(before)).isEqualTo(new Counted(0, 0, 0, 1));
+    }
+
     // The wait
 
     @Test
     void waitIsPlacedWithinTheJitterByTheRoll() {
-        AttemptRunner shortest = new AttemptRunner(deliveries, sender, recorder, clock, () -> 0.0);
+        AttemptRunner shortest =
+                new AttemptRunner(deliveries, sender, recorder, metrics, clock, () -> 0.0);
         stub.answer(status(500));
         Delivery delivery = delivery();
 
@@ -410,6 +488,28 @@ class AttemptRunnerTests {
                                 + connection.getId()
                                 + " has a retry policy that cannot be used, so the default one"
                                 + " applies: \"maxAttempts\" must be a whole number");
+    }
+
+    /**
+     * Once the event is loaded, the lines of the attempt have its source too, here that of the
+     * policy that cannot be used. The worker puts the other ids, and it is not here.
+     */
+    @Test
+    void linesOfAnAttemptHaveItsSource() {
+        jdbc.sql("UPDATE connections SET retry_policy = '{\"maxAttempts\": \"many\"}' WHERE id = ?")
+                .param(connection.getId())
+                .update();
+        stub.answer(status(500));
+        Delivery delivery = delivery();
+
+        try (LogLines lines = LogLines.open()) {
+            runner.run(data.claim(delivery.getId()));
+
+            assertThat(lines.contextOf("has a retry policy that cannot be used"))
+                    .isEqualTo(Map.of(LogContext.SOURCE_ID, source.getId().toString()));
+        } finally {
+            MDC.clear();
+        }
     }
 
     // A claim that is no longer held
@@ -612,7 +712,31 @@ class AttemptRunnerTests {
     }
 
     private AttemptRunner applicationRunner() {
-        return new AttemptRunner(deliveries, sender, recorder, clock);
+        return new AttemptRunner(deliveries, sender, recorder, metrics, clock);
+    }
+
+    private Counted counted() {
+        return new Counted(
+                entered("retrying"),
+                entered("succeeded"),
+                entered("failed"),
+                meters.get("postfly.delivery.duration").timer().count());
+    }
+
+    private double entered(String state) {
+        return meters.get("postfly.deliveries").tag("state", state).counter().count();
+    }
+
+    /** What the metrics counted: the deliveries that entered three states, and the attempts. */
+    private record Counted(double retrying, double succeeded, double failed, double timed) {
+
+        Counted minus(Counted other) {
+            return new Counted(
+                    retrying - other.retrying,
+                    succeeded - other.succeeded,
+                    failed - other.failed,
+                    timed - other.timed);
+        }
     }
 
     private void makeDue(Delivery delivery) {

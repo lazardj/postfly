@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import org.postfly.common.ApiException;
 import org.postfly.common.InvalidInputException;
 import org.postfly.common.JsonFields;
@@ -20,6 +21,7 @@ import org.postfly.destinations.DestinationRepository;
 import org.postfly.events.Event;
 import org.postfly.events.EventDeliveries.DeliveryView;
 import org.postfly.events.EventRepository;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.SourceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -113,6 +115,7 @@ public class RedeliveryService {
     private final SourceRepository sources;
     private final ConnectionRepository connections;
     private final DestinationRepository destinations;
+    private final DeliveryMetrics metrics;
     private final TransactionTemplate transaction;
 
     RedeliveryService(
@@ -121,12 +124,14 @@ public class RedeliveryService {
             SourceRepository sources,
             ConnectionRepository connections,
             DestinationRepository destinations,
+            DeliveryMetrics metrics,
             TransactionTemplate transaction) {
         this.deliveries = deliveries;
         this.events = events;
         this.sources = sources;
         this.connections = connections;
         this.destinations = destinations;
+        this.metrics = metrics;
         this.transaction = transaction;
     }
 
@@ -189,6 +194,8 @@ public class RedeliveryService {
      */
     public int retryFailed(JsonFields fields) {
         UUID destinationId = destinationId(fields);
+        // In the body, so not in the URL, from where the other requests get their ids.
+        LogContext.destination(destinationId);
         Instant from = fields.time(FROM);
         Instant to = fields.time(TO);
         int retried =
@@ -197,8 +204,15 @@ public class RedeliveryService {
                         throw new InvalidInputException(
                                 DESTINATION_ID, NO_SUCH_DESTINATION_MESSAGE);
                     }
-                    keepWhatDeliveriesBelongTo(destinationId);
-                    return deliveries.retryFailed(destinationId, from, to);
+                    keepWhatDeliveriesBelongTo(
+                            destinationId,
+                            () -> {
+                                deliveries.lockEventsOfFailed(destinationId, from, to);
+                                return true;
+                            });
+                    int stored = deliveries.retryFailed(destinationId, from, to);
+                    metrics.entered(DeliveryState.PENDING, stored);
+                    return stored;
                 });
         log.info("{} failed deliveries to destination {} were retried", retried, destinationId);
         return retried;
@@ -218,17 +232,20 @@ public class RedeliveryService {
         FilterSubject subject = new FilterSubject(event.getHeaders(), event.getBody());
         List<UUID> stored = new ArrayList<>();
         for (Connection connection : through) {
+            DeliveryState state =
+                    ConnectionFilter.matches(connection, subject)
+                            ? DeliveryState.PENDING
+                            : DeliveryState.FILTERED;
             stored.add(
                     deliveries.insert(
                             new NewDelivery(
                                     eventId,
                                     connection.getId(),
                                     connection.getDestination().getId(),
-                                    ConnectionFilter.matches(connection, subject)
-                                            ? DeliveryState.PENDING
-                                            : DeliveryState.FILTERED,
+                                    state,
                                     DeliveryOrigin.REPLAY,
                                     latest.get(connection.getId()))));
+            metrics.entered(state, 1);
         }
         return Optional.of(stored.stream().map(this::viewOfNew).toList());
     }
@@ -246,9 +263,15 @@ public class RedeliveryService {
                     NOT_FAILED_MESSAGE,
                     Map.of(STATE, failed.getState().name()));
         }
-        keepWhatDeliveriesBelongTo(failed.getDestination().getId());
+        UUID eventId = failed.getEvent().getId();
+        if (!keepWhatDeliveriesBelongTo(
+                failed.getDestination().getId(), () -> events.lockIfPresent(eventId))) {
+            // Deleted since it was read, as an old event, with the delivery.
+            return Optional.empty();
+        }
         Optional<UUID> retry = deliveries.retry(deliveryId);
         if (retry.isPresent()) {
+            metrics.entered(DeliveryState.PENDING, 1);
             return retry.map(this::viewOfNew);
         }
         // Nothing was stored. A failed delivery stays failed, so either another delivery repeats
@@ -265,13 +288,20 @@ public class RedeliveryService {
     }
 
     /**
-     * Keeps the connections to a destination from being deleted until the calling transaction ends,
-     * and before them their sources, so that the deliveries which are retried cannot go while the
-     * retries of them are stored.
+     * Keeps what the retried deliveries belong to from being deleted until the calling transaction
+     * ends, so that they cannot go while the retries of them are stored. This goes in the order in
+     * which a deletion takes it: the sources of the connections to the destination, then the
+     * events, then those connections.
+     *
+     * @param lockEvents locks the events of the deliveries that are retried, and says whether they
+     *     are there
+     * @return what {@code lockEvents} said
      */
-    private void keepWhatDeliveriesBelongTo(UUID destinationId) {
+    private boolean keepWhatDeliveriesBelongTo(UUID destinationId, BooleanSupplier lockEvents) {
         sources.lockAgainstDeletion(connections.findSourceIdsByDestinationId(destinationId));
+        boolean there = lockEvents.getAsBoolean();
         connections.lockByDestinationId(destinationId);
+        return there;
     }
 
     /**

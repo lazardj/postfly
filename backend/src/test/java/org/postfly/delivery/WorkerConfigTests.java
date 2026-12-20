@@ -2,6 +2,7 @@ package org.postfly.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
@@ -30,8 +31,11 @@ class WorkerConfigTests {
                     .withUserConfiguration(WorkerConfig.class)
                     .withBean(DeliveryRepository.class, WorkerConfigTests::emptyQueue)
                     .withBean(
+                            DeliveryMetrics.class,
+                            () -> new DeliveryMetrics(new SimpleMeterRegistry(), emptyQueue()))
+                    .withBean(
                             AttemptRunner.class,
-                            () -> new AttemptRunner(null, null, null, null, () -> 0.5));
+                            () -> new AttemptRunner(null, null, null, null, null, () -> 0.5));
 
     @Test
     void workerRunsWithTheApplicationAndStopsWithIt(CapturedOutput output) {

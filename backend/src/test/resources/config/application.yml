@@ -3,3 +3,7 @@
 postfly:
   # A fixed, public key ("postfly-test-key-not-for-prod!!!"). Never use it for real data.
   encryption-key: cG9zdGZseS10ZXN0LWtleS1ub3QtZm9yLXByb2QhISE=
+
+# A fixed, public token, for the tests of the metrics. Never use it for a real instance. By the
+# name of the variable, which Postfly reads as it is.
+POSTFLY_METRICS_TOKEN: postfly-test-metrics-token-not-for-prod

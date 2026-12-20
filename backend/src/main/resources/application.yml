@@ -65,9 +65,10 @@ postfly:
     ${POSTFLY_REDACTED_HEADERS:Authorization,Proxy-Authorization,Cookie,Set-Cookie,
     X-Hub-Signature,X-Hub-Signature-256,Stripe-Signature,Postfly-Signature}
   # The admin account has three settings that are not in this file: POSTFLY_ADMIN_EMAIL,
-  # POSTFLY_ADMIN_PASSWORD and POSTFLY_ADMIN_PASSWORD_RESET. Postfly reads them as they are
-  # (see AdminSettings). In a value that passes through this file, Spring replaces "${...}",
-  # and that must not happen to a password. docs/configuration.md says what they do.
+  # POSTFLY_ADMIN_PASSWORD and POSTFLY_ADMIN_PASSWORD_RESET. Neither is POSTFLY_METRICS_TOKEN.
+  # Postfly reads them as they are (see RawSettings). In a value that passes through this file,
+  # Spring replaces "${...}", and that must not happen to a secret. docs/configuration.md says
+  # what they do.
   ingest:
     # The largest webhook body that is accepted, in bytes. Larger requests get a 413 response.
     max-body-bytes: ${POSTFLY_INGEST_MAX_BODY_BYTES:1048576}
@@ -78,6 +79,12 @@ postfly:
     concurrency: ${POSTFLY_WORKER_CONCURRENCY:64}
     # How often the worker looks at the queue when nothing tells it sooner, in milliseconds.
     poll-interval-ms: ${POSTFLY_WORKER_POLL_INTERVAL_MS:500}
+  retention:
+    # How many days Postfly keeps an event. Older events are deleted, with their deliveries.
+    days: ${POSTFLY_RETENTION_DAYS:90}
+    # The time of day at which they are deleted, every day, in UTC. The instances that send
+    # deliveries delete them; one with POSTFLY_WORKER_ENABLED=false does not.
+    time: "${POSTFLY_RETENTION_TIME:03:00}"
   destinations:
     # Whether Postfly sends to addresses that are not on the public internet: private networks,
     # this host. The addresses of cloud instance metadata are blocked either way.
@@ -85,6 +92,10 @@ postfly:
     # Host names, IP addresses and address blocks, with commas between them. If set, Postfly
     # sends to nothing else.
     allowlist: ${POSTFLY_DESTINATIONS_ALLOWLIST:}
+  log:
+    # text, or json for a JSON object on each line (Spring Boot's ECS format), with the ids that
+    # a line is about as fields of their own. LogFormatPostProcessor turns it on.
+    format: ${POSTFLY_LOG_FORMAT:text}
 
 # The OpenAPI document of the admin API. org.postfly.openapi says what is in it.
 springdoc:
@@ -106,9 +117,26 @@ logging:
     # values of the row that caused it. The error still reaches the code as an exception, and
     # that code decides what is safe to log.
     org.hibernate.orm.jdbc.error: "off"
+  structured:
+    ecs:
+      service:
+        # In the JSON log (POSTFLY_LOG_FORMAT=json), next to the name of the application, however
+        # Postfly is started.
+        version: ${postfly.version}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health
+        # The metrics are open to the token of POSTFLY_METRICS_TOKEN only (SecurityConfig).
+        include: health, prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness, also outside Kubernetes.
+      probes:
+        enabled: true
+      group:
+        # Ready means that Postfly can take requests, which it cannot without its database.
+        # Liveness asks only whether Postfly runs: a restart would not bring a database back.
+        readiness:
+          include: readinessState, db
