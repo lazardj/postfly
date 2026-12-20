@@ -36,7 +36,7 @@ PostgreSQL: no Redis, no Kafka, no other services.
 You need Docker.
 
 ```sh
-git clone https://github.com/lazardj/postfly.git
+git clone https://github.com/postflyhq/postfly.git
 cd postfly
 docker compose -f deploy/compose.yml -f deploy/compose.build.yml up --build
 ```

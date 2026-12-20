@@ -115,6 +115,9 @@ class DeployFilesTests {
 
         assertThat(postfly.get("image"))
                 .isEqualTo("ghcr.io/" + repository.group(1) + "/postfly:latest");
+        assertThat(composeText)
+                .as("the Compose file says where the guide to the settings is")
+                .contains("https://github.com/" + repository.group(1) + "/postfly.");
         assertThat(postgres.get("image")).isEqualTo("postgres:18");
         assertThat(Files.readString(GUIDE)).contains("Postfly needs PostgreSQL 18 or newer.");
     }
@@ -359,7 +362,7 @@ class DeployFilesTests {
 
         assertThat(commands.lines())
                 .containsExactly(
-                        "git clone https://github.com/lazardj/postfly.git",
+                        "git clone https://github.com/postflyhq/postfly.git",
                         "cd postfly",
                         "docker compose -f deploy/compose.yml -f deploy/compose.build.yml up"
                                 + " --build");

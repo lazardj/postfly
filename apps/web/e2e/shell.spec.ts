@@ -5,7 +5,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import { ADMIN, ADMIN_INITIALS, send, signIn } from "./support/admin"
 import { atRest, PAGES, shell } from "./support/shell"
 
-const DOCS = "https://github.com/lazardj/postfly/tree/main/docs"
+const DOCS = "https://github.com/postflyhq/postfly/tree/main/docs"
 
 /** A port of this machine that nothing listens on: it was free a moment ago. */
 async function closedPort(): Promise<number> {

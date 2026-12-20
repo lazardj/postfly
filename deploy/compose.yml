@@ -10,7 +10,7 @@
 #
 # Settings go in a file named .env next to this one, one NAME=value on a line. Every line of it
 # reaches Postfly. The guide to the settings is docs/configuration.md in Postfly's repository,
-# https://github.com/lazardj/postfly.
+# https://github.com/postflyhq/postfly.
 #
 # The database is reachable only from the Postfly container. Its password is "postfly" unless
 # .env sets POSTFLY_DATABASE_PASSWORD before the first start.
@@ -44,7 +44,7 @@ services:
       retries: 12
 
   postfly:
-    image: ghcr.io/lazardj/postfly:latest
+    image: ghcr.io/postflyhq/postfly:latest
     restart: unless-stopped
     depends_on:
       postgres:

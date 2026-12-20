@@ -42,12 +42,13 @@ const filesOf = (folder: URL) =>
 const fillsOf = (svg: string) => [...svg.matchAll(/fill="(#[0-9A-Fa-f]{6})"/g)].map((m) => m[1])
 
 describe("the logo files in brand/", () => {
-  test("are the two logos, one mark for both themes, and the icons", () => {
+  test("are the two logos, one mark for both themes, the icons and the avatar", () => {
     expect(filesOf(BRAND)).toEqual([
       "apple-icon.png",
       "favicon.ico",
       "postfly-app-icon-512.png",
       "postfly-app-icon.svg",
+      "postfly-avatar-1024.png",
       "postfly-logo-dark.svg",
       "postfly-logo-light.svg",
       "postfly-mark.svg",
@@ -75,22 +76,33 @@ describe("the logo files in brand/", () => {
     expect(fillsOf(icon)).toEqual([SQUARE, ...BIRD])
   })
 
-  // The two pictures are made of the app icon: one as it is drawn, one for the home screen of
-  // a phone, which cuts the corners itself and shows black where a picture is transparent.
+  // The pictures are made of the app icon: one as it is drawn, one for the home screen of a
+  // phone, which cuts the corners itself and shows black where a picture is transparent, and
+  // one for the picture of the organization on GitHub, which a site cuts to a shape of its own.
   test("show that bird in the pictures of the app icon", () => {
     const inTheIcon = placesIn(text(BRAND, "postfly-app-icon.svg"))
     const appIcon = png(bytes(BRAND, "postfly-app-icon-512.png"))
     const appleIcon = png(bytes(BRAND, "apple-icon.png"))
+    const avatar = png(bytes(BRAND, "postfly-avatar-1024.png"))
 
-    expect([appIcon.size, appleIcon.size]).toEqual([512, 180])
-    for (const picture of [appIcon, appleIcon]) {
+    expect([appIcon.size, appleIcon.size, avatar.size]).toEqual([512, 180, 1024])
+    for (const picture of [appIcon, appleIcon, avatar]) {
       const seen = PLACES.map((place) => picture.at(...pixelOf(picture.size, inTheIcon(place))))
 
       expect(seen).toEqual(BIRD)
       expect(picture.at(...pixelOf(picture.size, [61, -4]))).toBe(SQUARE)
     }
     expect(appIcon.at(0, 0)).toBe("transparent")
-    expect(appleIcon.at(0, 0)).toBe(SQUARE)
+    for (const square of [appleIcon, avatar]) {
+      const last = square.size - 1
+
+      expect([
+        square.at(0, 0),
+        square.at(last, 0),
+        square.at(0, last),
+        square.at(last, last),
+      ]).toEqual([SQUARE, SQUARE, SQUARE, SQUARE])
+    }
   })
 
   test("show that bird in the favicon", () => {
