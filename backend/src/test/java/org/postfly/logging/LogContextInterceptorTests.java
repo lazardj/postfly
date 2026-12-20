@@ -54,7 +54,8 @@ class LogContextInterceptorTests {
                 "/api/connections/{id}",
                 "/api/api-keys/{id}",
                 "/api/sources/{source}/{id}",
-                "/api/stats"
+                "/api/stats",
+                "/api/stats/activity"
             })
     void otherUrlsPutNothing(String pattern) {
         handle(pattern, Map.of("id", ID));

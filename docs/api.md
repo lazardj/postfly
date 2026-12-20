@@ -411,6 +411,14 @@ A page has up to `limit` events: 50 by itself, 200 at most.
 | `POST /api/deliveries/{id}/retry` | Sends a failed delivery again, see [Sending again](deliveries.md#sending-again). |
 | `POST /api/deliveries/bulk-retry` | Does that for the failed deliveries to one destination, see [Retrying everything that failed at a destination](deliveries.md#retrying-everything-that-failed-at-a-destination). |
 | `GET /api/stats` | Says how many deliveries wait and how many failed, see [What waits and what failed](deliveries.md#what-waits-and-what-failed). |
+| `GET /api/stats/activity` | Counts the webhooks and the attempts of a period, see [What came in and how it went](deliveries.md#what-came-in-and-how-it-went). |
+
+### The activity
+
+| Parameter | What it says |
+|---|---|
+| `period` | `24h`, `7d` or `30d`: the last 24 hours by the hour, the last 7 days by 6 hours, or the last 30 days by the day. `24h` by itself. |
+| `timeZone` | The time zone whose hours and days the parts of the period begin at, such as `Europe/Berlin`. `UTC` by itself. |
 
 ## The instance
 

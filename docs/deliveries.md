@@ -272,6 +272,48 @@ them, and a program can watch them with an API key.
   all deliveries that ever succeeded. What became of one event shows at the event. The
   [metrics](configuration.md#metrics) count, for each instance, what it did since it started.
 
+## What came in and how it went
+
+`GET /api/stats/activity` counts the webhooks that arrived and the attempts that were made in a
+period, part by part: the last 24 hours by the hour, the last 7 days by 6 hours, or the last 30
+days by the day. The dashboard of the web UI draws them. [The API](api.md#the-activity) has the
+parameters. This is the answer for the last 24 hours, with one of its 24 parts:
+
+```json
+{
+  "period": "24h",
+  "timeZone": "Europe/Berlin",
+  "parts": [
+    {
+      "start": "2026-03-01T11:00:00Z",
+      "end": "2026-03-01T12:00:00Z",
+      "events": [
+        {"sourceId": "019b1f6c-7d2a-7c40-9e1b-3a4b5c6d7e8f", "count": 42},
+        {"sourceId": "019b1f6c-8e1f-7b20-a3d5-6e7f8091a2b3", "count": 3}
+      ],
+      "attempts": {"succeeded": 51, "otherStatus": 4, "noAnswer": 1}
+    }
+  ]
+}
+```
+
+- **`parts` covers the period, the earliest part first.** The last part has the moment of the
+  request in it, and ends after it. A part begins at a whole hour of the clock of `timeZone`:
+  every hour, at 0, 6, 12 and 18 o'clock, or at midnight. When that clock is put forward or
+  back, a part with the hour that it skips or has twice is an hour shorter or longer.
+- **`events` counts the webhooks that each source stored in the part,** the source with the
+  most first. A source that stored none is left out, and so is a duplicate, which Postfly does
+  not store.
+- **`attempts` counts the attempts to send a delivery that were made in the part.** The
+  destination answered `succeeded` ones with a 2xx status and `otherStatus` ones with another
+  status. `noAnswer` ones got none, because of a timeout, a refused connection or an address
+  that [Postfly does not send to](#where-postfly-sends). A delivery that is retried has an
+  attempt for each time that it is sent.
+- **The numbers are counted when you ask.** A request reads the webhooks and the attempts of
+  the period, so the longer the period and the more arrived in it, the longer it takes. Postfly
+  deletes [old events](configuration.md#old-events) with their attempts, so a period that goes
+  back further than that has nothing in its first parts.
+
 ## Sending again
 
 A delivery that has ended is final: Postfly never sends it again by itself. You can ask for

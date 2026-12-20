@@ -190,6 +190,32 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
     List<EventOfSource> findReceivedBefore(Instant before, int limit);
 
     /**
+     * How many events each source received in each part of a period. A part without an event of a
+     * source has no row for it.
+     *
+     * <p>This is SQL, because JPA cannot put a moment into one of several parts of a period. It
+     * reads the events of the period by their time, through the index {@code events_time} or {@code
+     * events_source_time}, so it costs by what arrived in the period.
+     *
+     * @param bounds where the parts of the period begin, the earliest first, and where the last one
+     *     ends. The first part is number 1.
+     * @param since the first of the bounds
+     * @param until the last of them
+     */
+    @Query(
+            value =
+                    """
+                    SELECT width_bucket(e.received_at, CAST(:bounds AS timestamptz[])) AS "part",
+                           e.source_id AS "sourceId",
+                           count(*) AS "count"
+                    FROM events e
+                    WHERE e.received_at >= :since AND e.received_at < :until
+                    GROUP BY 1, 2
+                    """,
+            nativeQuery = true)
+    List<EventCount> countBySourceInParts(Instant[] bounds, Instant since, Instant until);
+
+    /**
      * Locks the events with these ids for deleting them, until the calling transaction ends. An
      * event that something else holds is left out, and not waited for: a replay that stores
      * deliveries of it, a retry, or the deletion of its source.

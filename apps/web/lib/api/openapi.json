@@ -1635,10 +1635,93 @@
           }
         ]
       }
+    },
+    "/api/stats/activity": {
+      "get": {
+        "tags": [
+          "stats"
+        ],
+        "operationId": "getActivity",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "24h",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "UTC"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "An error. Every error of the API has this form, whatever its status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "Activity": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            }
+          }
+        },
+        "required": [
+          "parts",
+          "period",
+          "timeZone"
+        ]
+      },
       "ApiError": {
         "type": "object",
         "additionalProperties": false,
@@ -1756,6 +1839,28 @@
           "responseHeaders",
           "responseSnippet",
           "statusCode"
+        ]
+      },
+      "Attempts": {
+        "type": "object",
+        "properties": {
+          "succeeded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "otherStatus": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "noAnswer": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "noAnswer",
+          "otherStatus",
+          "succeeded"
         ]
       },
       "BulkRetried": {
@@ -2759,6 +2864,34 @@
           "verifier"
         ]
       },
+      "Part": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceEvents"
+            }
+          },
+          "attempts": {
+            "$ref": "#/components/schemas/Attempts"
+          }
+        },
+        "required": [
+          "attempts",
+          "end",
+          "events",
+          "start"
+        ]
+      },
       "Queue": {
         "type": "object",
         "properties": {
@@ -2906,6 +3039,23 @@
             "type": "boolean"
           }
         }
+      },
+      "SourceEvents": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "count",
+          "sourceId"
+        ]
       },
       "SourceList": {
         "type": "object",

@@ -419,6 +419,7 @@ class SecretSweepTests {
         admin(mvc.get().uri("/api/events?q={q}", "Bearer " + SENDER_TOKEN));
         admin(mvc.get().uri("/api/events?q={q}", ownSignature));
         admin(mvc.get().uri("/api/stats"));
+        admin(mvc.get().uri("/api/stats/activity?period=7d&timeZone=Europe/Berlin"));
         admin(mvc.get().uri("/api/instance"));
         answerText.shownBy(withKey(mvc.get().uri("/api/events/" + eventId), key), Part.BODY);
         admin(mvc.get().uri("/api/events/" + ownHeaderEventId));

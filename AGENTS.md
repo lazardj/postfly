@@ -107,9 +107,10 @@ Whole stack, built from the checkout:
   source, a destination or a connection is changed, and `FOR UPDATE SKIP LOCKED` before old
   events are deleted), the oldest events (`LIMIT`), the lock for creating the first user
   (`LOCK TABLE`), the note that a session was used (it must not fail when the session is gone),
-  the count of failed sign-ins for an email address (a sum over groups) and the two changes of
-  an API key (written back as an entity, the note of its use could undo its revocation). Don't
-  turn one into changes of an entity.
+  the count of failed sign-ins for an email address (a sum over groups), the counts of the
+  activity (`width_bucket`, the parts of a period) and the two changes of an API key (written
+  back as an entity, the note of its use could undo its revocation). Don't turn one into
+  changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
   `DeliveryAttempt`, `Session`, `SignInAttempt`, `ApiKey` and `InstanceSetting`. A delivery
   changes only through the statements in `DeliveryRepository`, a session only through those in
@@ -310,6 +311,13 @@ Whole stack, built from the checkout:
   What counts as failed is what a bulk retry retries, a failed delivery that nothing repeats
   (`countFailedByDestination`, `retryFailed` and `lockEventsOfFailed` of `DeliveryRepository`
   go by one condition).
+- The activity (`/api/stats/activity`) counts the webhooks and the attempts of a period, in
+  parts that begin at the hours and the days of the time zone that the request names
+  (`Period`). It is counted when it is asked for and never kept, like the stats. Each count
+  finds the rows of the period by their time, through an index (`events_time`, and
+  `attempts_time`, which has the status too), and costs by what arrived and was tried in the
+  period. `ActivityServiceTests` holds both counts to an index: a count that cannot use one,
+  such as one that wraps the time in a function, fails there.
 - Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
   delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
   in `replay_of`. The deliveries and the attempts that there were stay as they are.
