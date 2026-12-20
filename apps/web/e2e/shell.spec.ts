@@ -99,6 +99,41 @@ test.describe("the sidebar", () => {
     await expect(page).toHaveURL(/\/events$/)
   })
 
+  test("gets no background under the pointer, unlike the items of the pages", async ({ page }) => {
+    await page.goto("/settings")
+    const { sidebar, trigger, item } = shell(page)
+    const backgroundOf = (locator: Locator) =>
+      locator.evaluate((element) => getComputedStyle(element).backgroundColor)
+    const none = "rgba(0, 0, 0, 0)"
+    // An item gets one, so a logo without one is not a test that cannot see it.
+    await expect(item("Sources")).not.toHaveAttribute("data-active")
+    await item("Sources").hover()
+    await expect.poll(() => backgroundOf(item("Sources"))).not.toBe(none)
+
+    for (const state of ["expanded", "collapsed"]) {
+      if (state === "collapsed") {
+        await trigger.click()
+      }
+      await expect(sidebar).toHaveAttribute("data-state", state)
+      const logo = sidebar.getByRole("link", { name: "Postfly" })
+
+      await logo.hover()
+      expect(await backgroundOf(logo), state).toBe(none)
+      await page.mouse.down()
+      expect(await backgroundOf(logo), state).toBe(none)
+      await page.mouse.move(0, 0)
+      await page.mouse.up()
+    }
+
+    // Who comes with the keyboard still sees where the focus is.
+    const logo = sidebar.getByRole("link", { name: "Postfly" })
+    await logo.focus()
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(logo).toBeFocused()
+    expect(await logo.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe("none")
+  })
+
   test("shows the logo for the theme", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" })
     await page.goto("/events")
