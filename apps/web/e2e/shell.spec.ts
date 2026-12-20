@@ -383,6 +383,23 @@ test.describe("the user menu", () => {
     await expect(html).toHaveClass(/dark/)
   })
 
+  test("is the one way to switch the theme: no key does it", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.goto("/events")
+    const { heading, sidebar } = shell(page)
+    await expect(heading).toHaveText("Events")
+
+    await page.keyboard.press("d")
+    await page.keyboard.press("Shift+D")
+    // The keys of the sidebar come after them, so that the page has had both when it collapses.
+    await page.keyboard.press("ControlOrMeta+b")
+    await expect(sidebar).toHaveAttribute("data-state", "collapsed")
+
+    // A key that switched would switch twice and end where it began, but it stores a choice.
+    await expect(page.locator("html")).not.toHaveClass(/dark/)
+    expect(await page.evaluate(() => localStorage.getItem("theme"))).toBeNull()
+  })
+
   test("marks the theme that is chosen", async ({ page }) => {
     await page.goto("/events")
 
