@@ -21,6 +21,7 @@ import org.postfly.destinations.DestinationRepository;
 import org.postfly.events.Event;
 import org.postfly.events.EventDeliveries.DeliveryView;
 import org.postfly.events.EventRepository;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.SourceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -193,6 +194,8 @@ public class RedeliveryService {
      */
     public int retryFailed(JsonFields fields) {
         UUID destinationId = destinationId(fields);
+        // In the body, so not in the URL, from where the other requests get their ids.
+        LogContext.destination(destinationId);
         Instant from = fields.time(FROM);
         Instant to = fields.time(TO);
         int retried =

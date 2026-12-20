@@ -7,6 +7,7 @@ import java.util.function.DoubleSupplier;
 import org.postfly.common.InvalidInputException;
 import org.postfly.connections.Connection;
 import org.postfly.connections.RetryPolicy;
+import org.postfly.logging.LogContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,6 +83,8 @@ public class AttemptRunner {
             return;
         }
         Delivery delivery = found.get();
+        // The worker has put the other ids. The source is known once the event is loaded.
+        LogContext.source(delivery.getEvent().getSource().getId());
         AttemptResult result =
                 sender.send(delivery, delivery.getEvent(), delivery.getDestination());
         metrics.attemptTook(result);

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.Source;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -59,6 +60,7 @@ class IngestController {
                     "source_not_found",
                     "No source receives webhooks at this URL.");
         }
+        LogContext.source(source.get().getId());
         byte[] body = RequestCapture.readBody(request, maxBodyBytes);
         if (body == null) {
             ingest.refuseTooLarge(source.get(), maxBodyBytes);

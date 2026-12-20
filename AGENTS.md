@@ -153,7 +153,7 @@ Whole stack, built from the checkout:
 - `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
   each other. CI starts the Compose files in a checkout that has no `.env` file.
 
-### Health and metrics
+### Health, metrics and the log
 
 - Of the actuator, `/actuator/health` and its two groups are open, to anyone, and they say no
   more than their status. The metrics (`/actuator/prometheus`) are open to the token of
@@ -177,6 +177,19 @@ Whole stack, built from the checkout:
 - `@IntegrationTest` has the metrics of a real instance (`@AutoConfigureMetrics`): Spring
   Boot's tests would otherwise keep them in memory, and `/actuator/prometheus` would be
   missing.
+- `POSTFLY_LOG_FORMAT=json` writes the log as Spring Boot's ECS JSON, from the first line on:
+  `LogFormatPostProcessor` turns it on while the settings are read, before the log starts. A
+  value that it does not know leaves the log as text, and `LogConfig` stops the start, once the
+  log can say why.
+- A line of the log has the ids that it is about in its log context (`LogContext`, the MDC of
+  SLF4J), and the JSON log has them as fields: `sourceId`, `eventId`, `deliveryId` and
+  `destinationId`. Nothing else goes there: no slug and nothing that a request brought. A
+  webhook puts its source and its event, the worker the ids of the delivery that it sends, and
+  a request of the API the id in its URL (`LogContextInterceptor`). `LogContextFilter` takes
+  them away before and after every request. An attempt has a thread of its own.
+- The log is set up once for a whole JVM, and the tests share theirs. `JsonLogTests` starts a
+  Postfly as a process of its own to read its JSON log. A test reads the log context of a line
+  with `LogLines`.
 
 ### API
 

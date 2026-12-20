@@ -29,11 +29,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.postfly.IntegrationTest;
+import org.postfly.LogLines;
 import org.postfly.TestData;
 import org.postfly.connections.Connection;
 import org.postfly.destinations.Destination;
 import org.postfly.destinations.DestinationRepository;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.Source;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -352,6 +355,39 @@ class DeliveryWorkerTests {
                                 + " when its claim has run out. The database failed:"
                                 + " DataIntegrityViolationException, SQL state 23514")
                 .doesNotContain("Failing row");
+    }
+
+    /** The lines of an attempt have the ids of its delivery, those of its fault too. */
+    @Test
+    void attemptHasTheIdsOfItsDeliveryInItsLogContext() {
+        Destination destination = destination(5);
+        UUID id = deliveriesTo(destination, 1).getFirst();
+        AtomicReference<Map<String, String>> seen = new AtomicReference<>();
+
+        try (LogLines lines = LogLines.open()) {
+            started(
+                    1,
+                    OFTEN,
+                    claimed -> {
+                        seen.set(MDC.getCopyOfContextMap());
+                        throw new IllegalStateException("the fault of this test");
+                    });
+
+            Map<String, String> fault = lines.contextOf("delivery " + id + " was not completed");
+            Map<String, String> expected =
+                    Map.of(
+                            LogContext.DELIVERY_ID,
+                            id.toString(),
+                            LogContext.EVENT_ID,
+                            jdbc.sql("SELECT event_id FROM deliveries WHERE id = ?")
+                                    .param(id)
+                                    .query(String.class)
+                                    .single(),
+                            LogContext.DESTINATION_ID,
+                            destination.getId().toString());
+            assertThat(seen.get()).as("during the attempt").isEqualTo(expected);
+            assertThat(fault).as("the fault").isEqualTo(expected);
+        }
     }
 
     @Test

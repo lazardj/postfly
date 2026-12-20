@@ -92,6 +92,10 @@ postfly:
     # Host names, IP addresses and address blocks, with commas between them. If set, Postfly
     # sends to nothing else.
     allowlist: ${POSTFLY_DESTINATIONS_ALLOWLIST:}
+  log:
+    # text, or json for a JSON object on each line (Spring Boot's ECS format), with the ids that
+    # a line is about as fields of their own. LogFormatPostProcessor turns it on.
+    format: ${POSTFLY_LOG_FORMAT:text}
 
 # The OpenAPI document of the admin API. org.postfly.openapi says what is in it.
 springdoc:
@@ -113,6 +117,12 @@ logging:
     # values of the row that caused it. The error still reaches the code as an exception, and
     # that code decides what is safe to log.
     org.hibernate.orm.jdbc.error: "off"
+  structured:
+    ecs:
+      service:
+        # In the JSON log (POSTFLY_LOG_FORMAT=json), next to the name of the application, however
+        # Postfly is started.
+        version: ${postfly.version}
 
 management:
   endpoints:

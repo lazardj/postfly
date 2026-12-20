@@ -9,6 +9,7 @@ import org.postfly.connections.filter.FilterSubject;
 import org.postfly.crypto.SecretCipher;
 import org.postfly.events.EventRepository;
 import org.postfly.events.NewEvent;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.Source;
 import org.postfly.sources.SourceRepository;
 import org.postfly.sources.SourceSlug;
@@ -118,6 +119,7 @@ public class IngestService {
         for (int attempt = 0; attempt < 2; attempt++) {
             Optional<UUID> stored = events.insertUnlessDuplicate(event);
             if (stored.isPresent()) {
+                LogContext.event(stored.get());
                 router.route(stored.get(), event.sourceId(), subject);
                 return new IngestResult.Accepted(stored.get());
             }

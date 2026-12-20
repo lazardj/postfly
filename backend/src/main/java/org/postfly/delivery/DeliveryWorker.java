@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.postfly.common.Faults;
+import org.postfly.logging.LogContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -234,6 +235,11 @@ public class DeliveryWorker implements SmartLifecycle {
     }
 
     private void attempt(Delivery claimed, UUID destinationId) {
+        // For the lines of the attempt, the fault too. The attempt has a thread of its own, and the
+        // ids go with it.
+        LogContext.delivery(claimed.getId());
+        LogContext.event(claimed.getEvent().getId());
+        LogContext.destination(destinationId);
         try {
             attempt.accept(claimed);
         } catch (RuntimeException e) {

@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.postfly.IntegrationTest;
+import org.postfly.LogLines;
 import org.postfly.StubDestination;
 import org.postfly.TestData;
 import org.postfly.common.Header;
@@ -37,7 +38,9 @@ import org.postfly.destinations.DestinationRepository;
 import org.postfly.destinations.guard.HostResolver;
 import org.postfly.destinations.guard.TestGuards;
 import org.postfly.events.Event;
+import org.postfly.logging.LogContext;
 import org.postfly.sources.Source;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -485,6 +488,28 @@ class AttemptRunnerTests {
                                 + connection.getId()
                                 + " has a retry policy that cannot be used, so the default one"
                                 + " applies: \"maxAttempts\" must be a whole number");
+    }
+
+    /**
+     * Once the event is loaded, the lines of the attempt have its source too, here that of the
+     * policy that cannot be used. The worker puts the other ids, and it is not here.
+     */
+    @Test
+    void linesOfAnAttemptHaveItsSource() {
+        jdbc.sql("UPDATE connections SET retry_policy = '{\"maxAttempts\": \"many\"}' WHERE id = ?")
+                .param(connection.getId())
+                .update();
+        stub.answer(status(500));
+        Delivery delivery = delivery();
+
+        try (LogLines lines = LogLines.open()) {
+            runner.run(data.claim(delivery.getId()));
+
+            assertThat(lines.contextOf("has a retry policy that cannot be used"))
+                    .isEqualTo(Map.of(LogContext.SOURCE_ID, source.getId().toString()));
+        } finally {
+            MDC.clear();
+        }
     }
 
     // A claim that is no longer held

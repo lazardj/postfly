@@ -26,6 +26,7 @@ In a checkout of the repository that is `deploy/.env`.
 | `POSTFLY_DESTINATIONS_ALLOW_PRIVATE` | `true` | Whether Postfly sends to addresses that are not on the public internet. See below. |
 | `POSTFLY_DESTINATIONS_ALLOWLIST` | empty | If set, the only hosts and addresses that Postfly sends to. See below. |
 | `POSTFLY_METRICS_TOKEN` | empty | Token with which Prometheus reads the metrics. Without it, they are closed. See below. |
+| `POSTFLY_LOG_FORMAT` | `text` | Form of the log: `text`, or `json` for a JSON object on each line. See below. |
 
 Postfly needs PostgreSQL 18 or newer. It creates and updates its tables itself on startup.
 
@@ -618,6 +619,40 @@ Postfly writes its log to the standard output of its container. As Postfly comes
 no secret, no body of a webhook and no token or signature that a webhook came with. It names a
 source and a destination by their ids: a slug is the address that the webhooks of a source go
 to, and a URL can have a token in it.
+
+With `POSTFLY_LOG_FORMAT=json`, Postfly writes each entry of the log as a JSON object, on a line
+of its own, from the first line on. The fields are those of the Elastic Common Schema (ECS), as
+Spring Boot writes them, which tools that collect logs, such as Elasticsearch, Grafana Loki,
+Datadog and Vector, read as they are. Here is the line of a webhook that was rejected, spread
+over several lines so that it can be read:
+
+```json
+{
+  "@timestamp": "2026-12-20T09:41:07.513297Z",
+  "log": {"level": "INFO", "logger": "org.postfly.ingest.IngestService"},
+  "process": {"pid": 1, "thread": {"name": "tomcat-handler-3"}},
+  "service": {"name": "postfly", "version": "0.1.0"},
+  "message": "A webhook was rejected (source id 0193f2a8-7c1e-7b4d-9a6f-3e2d1c0b9a87): The body is larger than 1048576 bytes.",
+  "sourceId": "0193f2a8-7c1e-7b4d-9a6f-3e2d1c0b9a87",
+  "ecs": {"version": "8.11"}
+}
+```
+
+A line that is about a source, an event, a delivery or a destination has their ids as fields of
+their own: `sourceId`, `eventId`, `deliveryId` and `destinationId`. A search for one
+`deliveryId` finds every line of that delivery, and one for a `destinationId` every line of the
+attempts to send to that destination.
+
+- The lines of a webhook have its `sourceId`, and its `eventId` once the event is stored.
+- The lines of an attempt to send a delivery have its `deliveryId`, `eventId`, `destinationId`
+  and `sourceId`.
+- The lines of a request of the API have the id in its URL: the `sourceId` of
+  `/api/sources/{id}`, the `eventId` of `/api/events/{id}`, the `deliveryId` of
+  `/api/deliveries/{id}` and the `destinationId` of `/api/destinations/{id}`. Those of a bulk
+  retry have the `destinationId` of its body.
+
+An entry with an error has it in `error.type`, `error.message` and `error.stack_trace`. The text
+log, which is the default, has the same messages, and they name the ids that matter.
 
 That holds for what Postfly writes itself. The libraries that it is built with can write much
 more, and they do when their log level is turned up with the settings that Spring Boot has for
