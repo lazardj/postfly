@@ -99,6 +99,41 @@ test.describe("the sidebar", () => {
     await expect(page).toHaveURL(/\/events$/)
   })
 
+  test("gets no background under the pointer, unlike the items of the pages", async ({ page }) => {
+    await page.goto("/settings")
+    const { sidebar, trigger, item } = shell(page)
+    const backgroundOf = (locator: Locator) =>
+      locator.evaluate((element) => getComputedStyle(element).backgroundColor)
+    const none = "rgba(0, 0, 0, 0)"
+    // An item gets one, so a logo without one is not a test that cannot see it.
+    await expect(item("Sources")).not.toHaveAttribute("data-active")
+    await item("Sources").hover()
+    await expect.poll(() => backgroundOf(item("Sources"))).not.toBe(none)
+
+    for (const state of ["expanded", "collapsed"]) {
+      if (state === "collapsed") {
+        await trigger.click()
+      }
+      await expect(sidebar).toHaveAttribute("data-state", state)
+      const logo = sidebar.getByRole("link", { name: "Postfly" })
+
+      await logo.hover()
+      expect(await backgroundOf(logo), state).toBe(none)
+      await page.mouse.down()
+      expect(await backgroundOf(logo), state).toBe(none)
+      await page.mouse.move(0, 0)
+      await page.mouse.up()
+    }
+
+    // Who comes with the keyboard still sees where the focus is.
+    const logo = sidebar.getByRole("link", { name: "Postfly" })
+    await logo.focus()
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Shift+Tab")
+    await expect(logo).toBeFocused()
+    expect(await logo.evaluate((element) => getComputedStyle(element).boxShadow)).not.toBe("none")
+  })
+
   test("shows the logo for the theme", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" })
     await page.goto("/events")
@@ -132,6 +167,50 @@ test.describe("the sidebar", () => {
     await expect(sidebar).toHaveAttribute("data-state", "expanded")
     await expect(logo).toHaveCount(1)
     await expect(mark).toHaveCount(0)
+  })
+
+  test("has an edge that is no handle: no cursor of a resize, and a click does nothing", async ({
+    page,
+  }) => {
+    await page.goto("/events")
+    const { sidebar, trigger } = shell(page)
+    const container = sidebar.locator('[data-slot="sidebar-container"]')
+
+    for (const state of ["expanded", "collapsed"]) {
+      if (state === "collapsed") {
+        await trigger.click()
+      }
+      await expect(sidebar).toHaveAttribute("data-state", state)
+      // Wait until it has its width, so that its edge is where it stays.
+      let width = -1
+      await expect
+        .poll(async () => {
+          const before = width
+          width = (await container.boundingBox())?.width ?? 0
+          return width === before
+        })
+        .toBe(true)
+      const box = await container.boundingBox()
+      const edge = (box?.x ?? 0) + (box?.width ?? 0)
+      const middle = (box?.y ?? 0) + (box?.height ?? 0) / 2
+
+      // Just inside the edge, on it, and just outside it.
+      for (const x of [edge - 4, edge, edge + 4]) {
+        await page.mouse.move(x, middle)
+        const cursor = await page.evaluate(
+          ({ x, y }) => {
+            const under = document.elementFromPoint(x, y)
+            return under ? getComputedStyle(under).cursor : "nothing there"
+          },
+          { x, y: middle }
+        )
+        expect(cursor, `${state}, at ${x - edge} from the edge`).not.toMatch(/resize/)
+
+        await page.mouse.click(x, middle)
+        await expect(sidebar).toHaveAttribute("data-state", state)
+        await expect(page).toHaveURL(/\/events$/)
+      }
+    }
   })
 
   for (const key of ["Control+b", "Meta+b"]) {
@@ -302,6 +381,23 @@ test.describe("the user menu", () => {
     await expect(html).not.toHaveClass(/dark/)
     await page.emulateMedia({ colorScheme: "dark" })
     await expect(html).toHaveClass(/dark/)
+  })
+
+  test("is the one way to switch the theme: no key does it", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.goto("/events")
+    const { heading, sidebar } = shell(page)
+    await expect(heading).toHaveText("Events")
+
+    await page.keyboard.press("d")
+    await page.keyboard.press("Shift+D")
+    // The keys of the sidebar come after them, so that the page has had both when it collapses.
+    await page.keyboard.press("ControlOrMeta+b")
+    await expect(sidebar).toHaveAttribute("data-state", "collapsed")
+
+    // A key that switched would switch twice and end where it began, but it stores a choice.
+    await expect(page.locator("html")).not.toHaveClass(/dark/)
+    expect(await page.evaluate(() => localStorage.getItem("theme"))).toBeNull()
   })
 
   test("marks the theme that is chosen", async ({ page }) => {

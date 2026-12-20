@@ -11,7 +11,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from "@workspace/ui/components/sidebar"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -23,7 +22,11 @@ import { $api, REFRESH_INTERVAL } from "@/lib/api/query"
 import { HOME_PATH, type User } from "@/lib/auth/guard"
 import { countLabel, FAILED_DELIVERIES_PATH, MAIN_NAV, SETTINGS_NAV } from "@/lib/navigation"
 
-/** The head of the sidebar: the logo, and the bird alone when the sidebar is down to icons. */
+/**
+ * The head of the sidebar: the logo, and the bird alone when the sidebar is down to icons. It
+ * leads to the start. Unlike the items of the pages, it gets no background when the pointer is
+ * on it or presses it. The ring of the keyboard's focus stays.
+ */
 function Brand() {
   const { setOpenMobile } = useSidebar()
 
@@ -32,6 +35,7 @@ function Brand() {
       <SidebarMenuItem>
         <SidebarMenuButton
           size="lg"
+          className="hover:bg-transparent active:bg-transparent"
           render={<Link href={HOME_PATH} onClick={() => setOpenMobile(false)} />}
         >
           <span className="px-1 group-data-[collapsible=icon]:hidden">
@@ -96,7 +100,8 @@ function UserSkeleton() {
 }
 
 /**
- * The sidebar of the app. It collapses to icons.
+ * The sidebar of the app. It collapses to icons, by the button in the header and by the keys.
+ * Its edge is no handle: it has no rail, with its cursor of a resize and its click.
  *
  * @param user the admin who is signed in, or `null` while that is not known. The sidebar then
  *     shows gray bars in the place of the pages, and asks the API nothing.
@@ -109,7 +114,6 @@ export function AppSidebar({ user }: { user: User | null }) {
       </SidebarHeader>
       <SidebarContent>{user ? <Pages /> : <PagesSkeleton />}</SidebarContent>
       <SidebarFooter>{user ? <NavUser user={user} /> : <UserSkeleton />}</SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   )
 }

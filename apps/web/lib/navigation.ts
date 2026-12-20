@@ -1,11 +1,11 @@
 import {
-  ArrowDownToLineIcon,
   InboxIcon,
   type LucideIcon,
   SendIcon,
   SettingsIcon,
   TriangleAlertIcon,
   WaypointsIcon,
+  WebhookIcon,
 } from "lucide-react"
 
 import { shortId } from "./format"
@@ -22,7 +22,8 @@ export type NavItem = {
 export const MAIN_NAV: readonly NavItem[] = [
   { title: "Events", href: "/events", icon: InboxIcon },
   { title: "Failed deliveries", href: "/failed-deliveries", icon: TriangleAlertIcon },
-  { title: "Sources", href: "/sources", icon: ArrowDownToLineIcon },
+  // A source is where the webhooks of a sender arrive, so it has the sign of a webhook.
+  { title: "Sources", href: "/sources", icon: WebhookIcon },
   { title: "Destinations", href: "/destinations", icon: SendIcon },
   { title: "Connections", href: "/connections", icon: WaypointsIcon },
 ]
