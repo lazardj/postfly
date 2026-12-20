@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowDownToLineIcon } from "lucide-react"
+import { WebhookIcon } from "lucide-react"
 import { useMemo } from "react"
 
 import {
@@ -58,7 +58,7 @@ export function SourceList() {
       <Empty className="border">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <ArrowDownToLineIcon aria-hidden="true" />
+            <WebhookIcon aria-hidden="true" />
           </EmptyMedia>
           <EmptyTitle>No sources yet</EmptyTitle>
           <EmptyDescription>

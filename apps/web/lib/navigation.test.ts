@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 
+import { WebhookIcon } from "lucide-react"
 import { describe, expect, test } from "vitest"
 
 import * as navigation from "./navigation"
@@ -51,9 +52,14 @@ describe("the sidebar", () => {
     expect(existsSync(pageOf(href))).toBe(true)
   })
 
-  test("has no two items with one path or one title", () => {
+  test("has no two items with one path, one title or one icon", () => {
     expect(new Set(ALL.map((item) => item.href)).size).toBe(ALL.length)
     expect(new Set(ALL.map((item) => item.title)).size).toBe(ALL.length)
+    expect(new Set(ALL.map((item) => item.icon)).size).toBe(ALL.length)
+  })
+
+  test("shows the sign of a webhook at the sources, where webhooks arrive", () => {
+    expect(MAIN_NAV.find((item) => item.title === "Sources")?.icon).toBe(WebhookIcon)
   })
 
   test("has no path that is below another one", () => {
