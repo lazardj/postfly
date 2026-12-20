@@ -507,6 +507,16 @@ Whole stack, built from the checkout:
   deliveries are: the failed ones to their page, which counts them alike, and the others to
   the events with a delivery in the state. It shows what the sidebar asks for, as the failed
   deliveries do.
+- The activity of the dashboard is counted by the API in the hours and the days of the time
+  zone of the browser (`browserTimeZone`), for the period that the address names
+  (`?period=7d`, `usePeriod`, changed as the filters of the events are). What the page writes
+  of a part goes by the time zone of the answer. It is asked for again every 30 seconds
+  (`ACTIVITY_REFRESH`), and not when the API refused it.
+- A chart is the shadcn `chart`, on Recharts. Its colors are the `chart-*` tokens, one series
+  has no legend, and the numbers that it draws are a table as well (`sr-only`), which a screen
+  reader reads in the place of the chart (`aria-hidden`). Recharts writes the color of the
+  words of its axes into their style, where the classes of `ChartContainer` do not reach: an
+  axis gets the color of muted text by its `tick` (`AXIS_TEXT`).
 - A retry of what failed at a destination asks first: for all of it, or for what failed in a
   while that the list of events knows (`RETRY_RANGES`), back from the click (`bulkRetryOf`).
   The question is not in the row, so that it stays while it is asked, also when the row goes

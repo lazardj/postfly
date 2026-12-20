@@ -4,6 +4,11 @@ import type { Page } from "@playwright/test"
 export function dashboardPage(page: Page) {
   const main = page.getByRole("main")
   const now = main.getByRole("region", { name: "Deliveries right now" })
+  const activity = main.getByRole("region", { name: "Activity" })
+  const period = activity.getByRole("combobox", { name: "Period" })
+  const webhooks = activity.getByRole("region", { name: "Webhooks" })
+  const bySource = activity.getByRole("region", { name: "By source" })
+  const chart = webhooks.locator('[data-slot="chart"]')
   return {
     /** The deliveries of right now: a link for each state, with its number. */
     now,
@@ -14,5 +19,27 @@ export function dashboardPage(page: Page) {
     counts: now.getByText(/^\d[\d,]*$/),
     loading: now.getByRole("status", { name: "Loading the deliveries" }),
     problem: now.getByRole("alert"),
+
+    /** What came in during a period, and the period. */
+    activity,
+    period,
+    /** What the choice of the period shows as chosen. Its button has an arrow next to that. */
+    chosenPeriod: period.locator('[data-slot="select-value"]'),
+    webhooks,
+    /** What the card of the webhooks says about them: how many, when, and in which parts. */
+    webhookSummary: webhooks.locator('[data-slot="card-description"]'),
+    chart,
+    /** The bars of the chart that have a height. */
+    bars: chart.locator(".recharts-bar-rectangle path"),
+    /** What the chart writes under its bars. */
+    ticks: chart.locator(".recharts-xAxis-tick-labels text"),
+    tooltip: chart.locator(".recharts-tooltip-wrapper"),
+    /** The parts of the period as the table has them, for those who do not see the chart. */
+    parts: webhooks.getByRole("table").locator("tbody tr"),
+    /** The sources that received the most, and the line of the others. */
+    sources: bySource.getByRole("listitem"),
+    bySource,
+    activityLoading: activity.getByRole("status", { name: "Loading the activity" }),
+    activityProblem: activity.getByRole("alert"),
   }
 }

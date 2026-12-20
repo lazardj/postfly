@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
+import { Suspense } from "react"
 
+import { ActivityOverview, ActivitySkeleton } from "@/components/dashboard/activity"
 import { NowNumbers } from "@/components/dashboard/now-numbers"
 import { PageHeader } from "@/components/page-header"
 import { Section } from "@/components/section"
@@ -19,6 +21,11 @@ export default function DashboardPage() {
       >
         <NowNumbers />
       </Section>
+      {/* The activity reads its period from the address, which a page that is built ahead
+          does not have yet. Until the browser has it, the bars stand in. */}
+      <Suspense fallback={<ActivitySkeleton />}>
+        <ActivityOverview />
+      </Suspense>
     </>
   )
 }

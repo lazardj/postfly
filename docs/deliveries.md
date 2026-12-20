@@ -276,8 +276,10 @@ web UI shows them, and a program can watch them with an API key.
 
 `GET /api/stats/activity` counts the webhooks that arrived and the attempts that were made in a
 period, part by part: the last 24 hours by the hour, the last 7 days by 6 hours, or the last 30
-days by the day. The dashboard of the web UI draws them. [The API](api.md#the-activity) has the
-parameters. This is the answer for the last 24 hours, with one of its 24 parts:
+days by the day. The dashboard of the web UI draws them, in the time zone of your browser, for
+the period that you choose there. Its address keeps the choice (`/dashboard?period=7d`).
+[The API](api.md#the-activity) has the parameters. This is the answer for the last 24 hours,
+with one of its 24 parts:
 
 ```json
 {

@@ -1,12 +1,14 @@
+import { randomUUID as randomId } from "node:crypto"
+
 import { expect, type Page, test } from "@playwright/test"
 
 import { signIn } from "./support/admin"
-import { refuse } from "./support/auth"
-import { scrollsSideways, SMALL_PHONE } from "./support/browser"
+import { refuse, requestsTo } from "./support/auth"
+import { comeBack, scrollsSideways, SMALL_PHONE } from "./support/browser"
 import { dashboardPage } from "./support/dashboard"
-import { startDestination } from "./support/data"
+import { createSource, sendWebhook, type Source, startDestination, unique } from "./support/data"
 import { failingDestination } from "./support/failed"
-import { shell } from "./support/shell"
+import { chooseFrom, shell } from "./support/shell"
 
 const PATH = "/dashboard"
 const UNREACHABLE = "Postfly could not be reached."
@@ -153,6 +155,408 @@ test.describe("the dashboard", () => {
     await page.goto(PATH)
 
     await expect(dashboardPage(page).counts).toHaveText(Array(4).fill("1,234,567"))
+    expect(await scrollsSideways(page)).toBe(false)
+  })
+})
+
+const ACTIVITY = "/api/stats/activity"
+const HOUR = 3_600_000
+
+interface SourceCount {
+  sourceId: string
+  count: number
+}
+
+/**
+ * An answer of the API in the place of the real one: parts of a number of hours from a start,
+ * in Berlin, with the webhooks of the parts that the test names by their place.
+ */
+function activityOf(
+  period: string,
+  start: string,
+  hours: number,
+  parts: number,
+  events: Record<number, SourceCount[]> = {}
+) {
+  const first = Date.parse(start)
+  return {
+    period,
+    timeZone: "Europe/Berlin",
+    parts: Array.from({ length: parts }, (_, index) => ({
+      start: new Date(first + index * hours * HOUR).toISOString(),
+      end: new Date(first + (index + 1) * hours * HOUR).toISOString(),
+      events: events[index] ?? [],
+      attempts: { succeeded: 0, otherStatus: 0, noAnswer: 0 },
+    })),
+  }
+}
+
+/** The 24 hours that end at 15:00 in Berlin on 1 March 2026, by the hour. */
+const day = (events: Record<number, SourceCount[]> = {}) =>
+  activityOf("24h", "2026-02-28T14:00:00Z", 1, 24, events)
+
+/** Answers the activity in the place of the API. */
+const answerActivity = (page: Page, activity: ReturnType<typeof activityOf>) =>
+  page.route(`**${ACTIVITY}?*`, (route) => route.fulfill({ json: activity }))
+
+/** The query strings of the requests for the activity that the page sends from now on. */
+function activityQueries(page: Page) {
+  const sent: URLSearchParams[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === ACTIVITY) {
+      sent.push(url.searchParams)
+    }
+  })
+  return sent
+}
+
+/** How many webhooks came in during the last 24 hours of Berlin, as the API counts them. */
+async function webhooksOfTheDay(page: Page): Promise<number> {
+  const response = await page.request.get(`${ACTIVITY}?period=24h&timeZone=Europe/Berlin`)
+  const activity = (await response.json()) as ReturnType<typeof activityOf>
+  return activity.parts.flatMap((part) => part.events).reduce((sum, s) => sum + s.count, 0)
+}
+
+test.describe("the activity", () => {
+  test.use({ timezoneId: "Europe/Berlin" })
+
+  test("counts the webhooks of the last 24 hours as the API does, in the browser's hours", async ({
+    page,
+  }) => {
+    const source = await createSource(page.request)
+    for (let i = 0; i < 3; i++) {
+      await sendWebhook(page.request, source)
+    }
+    const asked = activityQueries(page)
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    // The tests run one after the other: nothing else sends a webhook meanwhile.
+    const total = await webhooksOfTheDay(page)
+    expect(total).toBeGreaterThanOrEqual(3)
+    await expect(dashboard.webhookSummary).toHaveText(
+      `${total.toLocaleString("en-US")} webhooks in the last 24 hours, by the hour.`
+    )
+    await expect(dashboard.chosenPeriod).toHaveText("Last 24 hours")
+    await expect(dashboard.activity).toContainText(
+      "What came in, by the hours and the days of Europe/Berlin, the time zone of this browser."
+    )
+    expect(asked.map(String)).toEqual(["period=24h&timeZone=Europe%2FBerlin"])
+    // The hour of now, with the webhooks that were just sent, is the last one.
+    await expect(dashboard.parts.last().locator("td")).not.toHaveText("0")
+    await expect(dashboard.bars.last()).toBeVisible()
+  })
+
+  test("shows a bar for each hour, with its time and its webhooks when it is pointed at", async ({
+    page,
+  }) => {
+    const [orders, invoices] = [await createSource(page.request), await createSource(page.request)]
+    await answerActivity(
+      page,
+      day({
+        20: [{ sourceId: orders.id, count: 2 }],
+        23: [
+          { sourceId: invoices.id, count: 5 },
+          { sourceId: orders.id, count: 1 },
+        ],
+      })
+    )
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.webhookSummary).toHaveText(
+      "8 webhooks in the last 24 hours, by the hour."
+    )
+    await expect(dashboard.bars).toHaveCount(2)
+    // The hour of the last part. Recharts leaves out the ticks that do not fit, from the start.
+    await expect(dashboard.ticks.last()).toHaveText("14:00")
+    for (const tick of await dashboard.ticks.allTextContents()) {
+      expect(tick).toMatch(/^\d\d:00$/)
+    }
+
+    await dashboard.bars.last().hover()
+
+    await expect(dashboard.tooltip).toContainText("Mar 1, 14:00 – 15:00")
+    await expect(dashboard.tooltip).toContainText(/Webhooks\s*6/)
+  })
+
+  test("has the parts as a table, for those who do not see the chart", async ({ page }) => {
+    await answerActivity(page, day({ 23: [{ sourceId: randomId(), count: 1_234 }] }))
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(
+      dashboard.webhooks.getByRole("table", { name: "Webhooks by the hour" })
+    ).toBeAttached()
+    await expect(dashboard.parts).toHaveCount(24)
+    await expect(dashboard.parts.first()).toHaveText(/^Feb 28, 15:00\s–\s16:00\s*0$/)
+    await expect(dashboard.parts.last()).toHaveText(/^Mar 1, 14:00\s–\s15:00\s*1,234$/)
+    // The chart itself is not read out: the table says what it shows.
+    await expect(dashboard.chart).toHaveAttribute("aria-hidden", "true")
+  })
+
+  test("writes the days of a week under the parts that begin them", async ({ page }) => {
+    // 28 parts of 6 hours, from 12:00 in Berlin on 22 February to 12:00 on 1 March.
+    const week = activityOf("7d", "2026-02-22T11:00:00Z", 6, 28, {
+      0: [{ sourceId: randomId(), count: 1 }],
+    })
+    await answerActivity(page, week)
+    await page.goto(`${PATH}?period=7d`)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.ticks).toHaveText([
+      "Feb 23",
+      "Feb 24",
+      "Feb 25",
+      "Feb 26",
+      "Feb 27",
+      "Feb 28",
+      "Mar 1",
+    ])
+    await expect(dashboard.webhookSummary).toHaveText(
+      "1 webhook in the last 7 days, in parts of 6 hours."
+    )
+    await expect(dashboard.parts.first()).toHaveText(/^Feb 22, 12:00\s–\s18:00\s*1$/)
+  })
+
+  test("names the sources that received the most, and counts the others together", async ({
+    page,
+  }) => {
+    const sources: Source[] = []
+    for (let i = 0; i < 6; i++) {
+      sources.push(await createSource(page.request))
+    }
+    const unknown = randomId()
+    // The API orders the sources of a part, the most first. The list counts the whole period.
+    await answerActivity(
+      page,
+      day({
+        10: sources.slice(0, 3).map((source, i) => ({ sourceId: source.id, count: 3 - i })),
+        22: [
+          { sourceId: sources[3]!.id, count: 40 },
+          { sourceId: unknown, count: 7 },
+          { sourceId: sources[4]!.id, count: 1 },
+          { sourceId: sources[5]!.id, count: 1 },
+        ],
+      })
+    )
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.sources).toHaveText([
+      `${sources[3]!.name}40`,
+      "Unknown source7",
+      `${sources[0]!.name}3`,
+      `${sources[1]!.name}2`,
+      // Of two with as many, the one whose id comes first: the one that was created first.
+      `${sources[2]!.name}1`,
+      "2 other sources2",
+    ])
+    await dashboard.sources.getByRole("link", { name: sources[3]!.name }).click()
+
+    await expect(page).toHaveURL(`/sources/view?id=${sources[3]!.id}`)
+    await expect(shell(page).heading).toHaveText(sources[3]!.name)
+  })
+
+  test("holds its place while it is on its way", async ({ page }) => {
+    let answer = () => {}
+    await page.route(
+      `**${ACTIVITY}?*`,
+      (route) =>
+        new Promise<void>((done) => {
+          answer = () => void route.fulfill({ json: day() }).then(done)
+        })
+    )
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.activityLoading).toBeVisible()
+    await expect(dashboard.chosenPeriod).toHaveText("Last 24 hours")
+    answer()
+
+    await expect(dashboard.webhookSummary).toBeVisible()
+    await expect(dashboard.activityLoading).toHaveCount(0)
+  })
+
+  test("says when nothing came in", async ({ page }) => {
+    await answerActivity(page, day())
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.webhookSummary).toHaveText(
+      "0 webhooks in the last 24 hours, by the hour."
+    )
+    await expect(dashboard.webhooks).toContainText("No webhook came in.")
+    await expect(dashboard.chart).toHaveCount(0)
+    await expect(dashboard.parts).toHaveCount(24)
+    await expect(dashboard.bySource).toContainText("No source received a webhook.")
+    await expect(dashboard.sources).toHaveCount(0)
+  })
+})
+
+test.describe("the period of the activity", () => {
+  test("is chosen, kept in the address, and not a step back", async ({ page }) => {
+    await page.goto("/events")
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+    await expect(dashboard.webhookSummary).toContainText("in the last 24 hours, by the hour.")
+    const asked = activityQueries(page)
+
+    await chooseFrom(page, dashboard.period, "Last 7 days")
+
+    await expect(page).toHaveURL(`${PATH}?period=7d`)
+    await expect(dashboard.chosenPeriod).toHaveText("Last 7 days")
+    await expect(dashboard.webhookSummary).toContainText("in the last 7 days, in parts of 6 hours.")
+    await expect(dashboard.parts).toHaveCount(28)
+    expect(asked.map((query) => query.get("period"))).toEqual(["7d"])
+
+    await chooseFrom(page, dashboard.period, "Last 30 days")
+
+    await expect(page).toHaveURL(`${PATH}?period=30d`)
+    await expect(dashboard.webhookSummary).toContainText("in the last 30 days, by the day.")
+
+    await chooseFrom(page, dashboard.period, "Last 24 hours")
+
+    // The first period is no part of the address.
+    await expect(page).toHaveURL(PATH)
+    await expect(dashboard.webhookSummary).toContainText("in the last 24 hours, by the hour.")
+    await page.goBack()
+
+    await expect(page).toHaveURL("/events")
+  })
+
+  test("is the one that the address names", async ({ page }) => {
+    const asked = activityQueries(page)
+    await page.goto(`${PATH}?period=30d`)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.chosenPeriod).toHaveText("Last 30 days")
+    await expect(dashboard.webhookSummary).toContainText("in the last 30 days, by the day.")
+    await expect(dashboard.parts).toHaveCount(30)
+    expect(asked.map((query) => query.get("period"))).toEqual(["30d"])
+  })
+
+  test("is the first one when the address names one that the page does not know", async ({
+    page,
+  }) => {
+    const asked = activityQueries(page)
+    await page.goto(`${PATH}?period=1y`)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.chosenPeriod).toHaveText("Last 24 hours")
+    await expect(dashboard.webhookSummary).toContainText("in the last 24 hours, by the hour.")
+    expect(asked.map((query) => query.get("period"))).toEqual(["24h"])
+  })
+})
+
+test.describe("the activity in a time zone of half hours", () => {
+  test.use({ timezoneId: "Asia/Kolkata" })
+
+  test("is cut into the hours of the browser", async ({ page }) => {
+    const asked = activityQueries(page)
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    // Chromium calls the zone by its older name, Asia/Calcutta. The page says what it is told.
+    const zone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(["Asia/Kolkata", "Asia/Calcutta"]).toContain(zone)
+    await expect(dashboard.activity).toContainText(`${zone}, the time zone of this browser.`)
+    await expect(dashboard.parts).toHaveCount(24)
+    expect(asked.map((query) => query.get("timeZone"))).toEqual([zone])
+    // Whole hours in Kolkata, which are half hours in UTC.
+    // The hour that ends at midnight is written with both of its days.
+    for (const part of await dashboard.parts.locator("th").allTextContents()) {
+      expect(part.match(/\d\d:\d\d/g), part).toEqual([
+        expect.stringMatching(/:00$/),
+        expect.stringMatching(/:00$/),
+      ])
+    }
+  })
+})
+
+test.describe("the activity, asked again", () => {
+  test("is asked for every 30 seconds", async ({ page }) => {
+    await page.clock.install()
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+    await expect(dashboard.webhookSummary).toBeVisible()
+    const asked = activityQueries(page)
+    const source = await createSource(page.request)
+    await sendWebhook(page.request, source)
+    const total = await webhooksOfTheDay(page)
+
+    await page.clock.fastForward(20_000)
+    expect(asked).toHaveLength(0)
+    // A request that is on its way when the clock moves is not sent a second time.
+    await expect(async () => {
+      await page.clock.fastForward(10_000)
+      expect(asked.length).toBeGreaterThan(0)
+    }).toPass({ timeout: 5_000 })
+
+    await expect(dashboard.webhookSummary).toContainText(`${total.toLocaleString("en-US")} webhook`)
+  })
+
+  test("shows the words of the API when it refuses it, and does not ask again", async ({
+    page,
+  }) => {
+    await page.clock.install()
+    const asked = requestsTo(page, ACTIVITY)
+    await refuse(page, `**${ACTIVITY}?*`, "GET", "The activity is refused for the test.")
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.activityProblem).toHaveText("The activity is refused for the test.")
+    await expect(dashboard.activityProblem.getByRole("button", { name: "Try again" })).toHaveCount(
+      0
+    )
+    await page.clock.fastForward(60_000)
+    await comeBack(page)
+    await page.clock.fastForward(60_000)
+    expect(asked).toHaveLength(1)
+    // The period can still be chosen: another one is another question.
+    await expect(dashboard.period).toBeEnabled()
+    // The deliveries of right now are another question too.
+    await expect(dashboard.numbers).toHaveCount(4)
+  })
+
+  test("says when it could not be loaded, and tries again", async ({ page }) => {
+    await page.route(`**${ACTIVITY}?*`, (route) => route.abort())
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.activityProblem).toContainText(UNREACHABLE, { timeout: 15_000 })
+
+    await page.unroute(`**${ACTIVITY}?*`)
+    await dashboard.activityProblem.getByRole("button", { name: "Try again" }).click()
+
+    await expect(dashboard.webhookSummary).toBeVisible({ timeout: 2_000 })
+    await expect(dashboard.activityProblem).toHaveCount(0)
+  })
+})
+
+test.describe("the activity on a phone", () => {
+  test.use({ timezoneId: "Europe/Berlin" })
+
+  test("fits its width, also with long names and large numbers", async ({ page }) => {
+    const long = await createSource(page.request, {
+      name: unique("A source with a long name ".repeat(3).trim()),
+    })
+    await answerActivity(
+      page,
+      day({
+        23: [
+          { sourceId: long.id, count: 1_234_567 },
+          { sourceId: randomId(), count: 1_234_567 },
+        ],
+      })
+    )
+    await page.setViewportSize(SMALL_PHONE)
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.sources.first()).toContainText("1,234,567")
+    await expect(dashboard.bars).toHaveCount(1)
     expect(await scrollsSideways(page)).toBe(false)
   })
 })
