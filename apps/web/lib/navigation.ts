@@ -39,7 +39,7 @@ export const API_KEYS_PATH = "/settings#api-keys"
 /**
  * The guides. They are in the repository until the website has them.
  */
-export const DOCS_URL = "https://github.com/lazardj/postfly/tree/main/docs"
+export const DOCS_URL = "https://github.com/postflyhq/postfly/tree/main/docs"
 
 /** Where the guides say how to set the address that the URL of every source starts with. */
 export const PUBLIC_URL_GUIDE = `${DOCS_URL}/configuration.md#the-public-url`
