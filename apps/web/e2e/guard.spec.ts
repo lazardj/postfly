@@ -23,7 +23,7 @@ test.describe("a visitor who is not signed in", () => {
   test("is sent from the address of Postfly alone to the sign-in page", async ({ page }) => {
     await page.goto("/")
 
-    await expect(page).toHaveURL(/\/login\?next=\/events$/)
+    await expect(page).toHaveURL(/\/login\?next=\/dashboard$/)
   })
 
   test("comes back to the query string and the fragment of the page", async ({ page }) => {
@@ -95,11 +95,11 @@ test.describe("the admin who is signed in", () => {
     await expect(page).toHaveURL(/\/sources$/)
   })
 
-  test("is sent from the address of Postfly alone to the events", async ({ page }) => {
+  test("is sent from the address of Postfly alone to the dashboard", async ({ page }) => {
     await page.goto("/")
 
-    await expect(page).toHaveURL(/\/events$/)
-    await expect(shell(page).heading).toHaveText("Events")
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(shell(page).heading).toHaveText("Dashboard")
   })
 
   test("sees the page after the gray bars", async ({ page }) => {

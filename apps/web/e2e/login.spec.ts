@@ -93,13 +93,13 @@ test.describe("a sign-in", () => {
     await expect(shell(page).heading).toHaveText("Settings")
   })
 
-  test("leads to the events if nothing says where", async ({ page }) => {
+  test("leads to the dashboard if nothing says where", async ({ page }) => {
     await page.goto("/login")
 
     await signInWith(page, ADMIN.email, ADMIN.password)
 
-    await expect(page).toHaveURL(/\/events$/)
-    await expect(shell(page).heading).toHaveText("Events")
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(shell(page).heading).toHaveText("Dashboard")
   })
 
   for (const next of [
@@ -112,7 +112,7 @@ test.describe("a sign-in", () => {
     "/api/auth/session",
     "/login",
   ]) {
-    test(`leads to the events and nowhere else for next=${next}`, async ({ page, baseURL }) => {
+    test(`leads to the dashboard and nowhere else for next=${next}`, async ({ page, baseURL }) => {
       const elsewhere: string[] = []
       page.on("request", (request) => {
         if (new URL(request.url()).origin !== baseURL) {
@@ -123,8 +123,8 @@ test.describe("a sign-in", () => {
 
       await signInWith(page, ADMIN.email, ADMIN.password)
 
-      await expect(page).toHaveURL(/\/events$/)
-      await expect(shell(page).heading).toHaveText("Events")
+      await expect(page).toHaveURL(/\/dashboard$/)
+      await expect(shell(page).heading).toHaveText("Dashboard")
       expect(elsewhere).toEqual([])
     })
   }
@@ -137,7 +137,7 @@ test.describe("a sign-in", () => {
     await password.fill(ADMIN.password)
     await password.press("Enter")
 
-    await expect(page).toHaveURL(/\/events$/)
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 
   test("takes the email address in any case", async ({ page }) => {
@@ -145,7 +145,7 @@ test.describe("a sign-in", () => {
 
     await signInWith(page, ADMIN.email.toUpperCase(), ADMIN.password)
 
-    await expect(page).toHaveURL(/\/events$/)
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 
   test("sends one request, with the CSRF token, and no second one meanwhile", async ({ page }) => {
@@ -161,7 +161,7 @@ test.describe("a sign-in", () => {
     await page.keyboard.press("Enter")
     letGo()
 
-    await expect(page).toHaveURL(/\/events$/)
+    await expect(page).toHaveURL(/\/dashboard$/)
     expect(sent).toHaveLength(1)
     expect(sent[0]?.method).toBe("POST")
     expect(JSON.parse(sent[0]?.body ?? "")).toEqual(ADMIN)
@@ -185,15 +185,15 @@ test.describe("a sign-in", () => {
       })
     })
     // The sign-in has its answer at once, and the page that it leads to is slow.
-    await page.route("**/events", async (route) => {
+    await page.route("**/dashboard", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 500))
       await route.continue()
     })
 
     await signInWith(page, ADMIN.email, ADMIN.password)
 
-    await expect(page).toHaveURL(/\/events$/)
-    await expect(shell(page).heading).toHaveText("Events")
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(shell(page).heading).toHaveText("Dashboard")
     // Off when it was pressed, and never on again.
     expect(off).toEqual([true])
     expect(sent).toHaveLength(1)
@@ -248,7 +248,7 @@ test.describe("a sign-in that fails", () => {
     await expect(login).toBeDisabled()
     await expect(errors).toHaveCount(0)
     letGo()
-    await expect(page).toHaveURL(/\/events$/)
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 
   test("shows what the API says after too many of them", async ({ page }) => {
@@ -324,11 +324,11 @@ test.describe("the admin who is signed in already", () => {
     await signIn(page)
   })
 
-  test("is sent on from the sign-in page to the events", async ({ page }) => {
+  test("is sent on from the sign-in page to the dashboard", async ({ page }) => {
     await page.goto("/login")
 
-    await expect(page).toHaveURL(/\/events$/)
-    await expect(shell(page).heading).toHaveText("Events")
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(shell(page).heading).toHaveText("Dashboard")
   })
 
   test("is sent on to where the address says", async ({ page }) => {
@@ -341,8 +341,8 @@ test.describe("the admin who is signed in already", () => {
   test("is sent on to nowhere else", async ({ page }) => {
     await page.goto(`/login?next=${encodeURIComponent("https://evil.test/events")}`)
 
-    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/events$/)
-    await expect(shell(page).heading).toHaveText("Events")
+    await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/dashboard$/)
+    await expect(shell(page).heading).toHaveText("Dashboard")
   })
 
   test("finds the sign-in page after signing out, and can sign in again", async ({ page }) => {
@@ -356,7 +356,7 @@ test.describe("the admin who is signed in already", () => {
 
     await signInWith(page, ADMIN.email, ADMIN.password)
 
-    await expect(page).toHaveURL(/\/events$/)
+    await expect(page).toHaveURL(/\/dashboard$/)
     await expect(shell(page).userButton).toContainText(ADMIN.email)
   })
 })

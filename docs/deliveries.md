@@ -237,8 +237,8 @@ destination's answer:
 
 ## What waits and what failed
 
-`GET /api/stats` says in numbers how the deliveries are doing right now. The web UI shows
-them, and a program can watch them with an API key.
+`GET /api/stats` says in numbers how the deliveries are doing right now. The dashboard of the
+web UI shows them, and a program can watch them with an API key.
 
 ```json
 {

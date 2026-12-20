@@ -500,6 +500,13 @@ Whole stack, built from the checkout:
   its order. The sidebar asks for the stats every 5 seconds, and the page shows what it gets,
   so that nothing asks twice. A destination is asked for by the question of its page
   (`useDestination`), so that one that is new since the page opened has its name too.
+- The dashboard is the page that a visitor starts at (`HOME_PATH`), and the first item of the
+  sidebar: the address of Postfly alone, the logo, and a sign-in that names no page lead
+  there. It has how many deliveries are in each state that asks for a look, as `/api/stats`
+  counts them, in the order of the states (`nowNumbers`). Each number is a link to where its
+  deliveries are: the failed ones to their page, which counts them alike, and the others to
+  the events with a delivery in the state. It shows what the sidebar asks for, as the failed
+  deliveries do.
 - A retry of what failed at a destination asks first: for all of it, or for what failed in a
   while that the list of events knows (`RETRY_RANGES`), back from the click (`bulkRetryOf`).
   The question is not in the row, so that it stays while it is asked, also when the row goes

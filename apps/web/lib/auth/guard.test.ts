@@ -126,8 +126,8 @@ describe("the page after a sign-in", () => {
     ["the address of a source", "/in/a-source"],
     ["the health of the server", "/actuator/health"],
     ["the API behind two dots", "/events/../api/sources"],
-  ])("is the events for %s", (_, next) => {
-    expect(safeNext(next)).toBe("/events")
+  ])("is the dashboard for %s", (_, next) => {
+    expect(safeNext(next)).toBe("/dashboard")
   })
 
   test("is a path as a browser reads it", () => {
@@ -181,12 +181,12 @@ describe("the sign-in page", () => {
     expect(signInRedirect(signedIn, "/sources")).toBe("/sources")
   })
 
-  test("sends the admin who is signed in to the events, if nothing says where", () => {
-    expect(signInRedirect(signedIn, null)).toBe("/events")
+  test("sends the admin who is signed in to the dashboard, if nothing says where", () => {
+    expect(signInRedirect(signedIn, null)).toBe("/dashboard")
   })
 
   test("sends the admin who is signed in nowhere else", () => {
-    expect(signInRedirect(signedIn, "https://evil.test")).toBe("/events")
+    expect(signInRedirect(signedIn, "https://evil.test")).toBe("/dashboard")
   })
 
   test("sends everybody to the setup while there is no admin", () => {
@@ -209,6 +209,6 @@ describe("the setup page", () => {
 
   test("sends the admin who is signed in to the sign-in page, which sends them on", () => {
     expect(setupRedirect(signedIn)).toBe("/login")
-    expect(signInRedirect(signedIn, null)).toBe("/events")
+    expect(signInRedirect(signedIn, null)).toBe("/dashboard")
   })
 })

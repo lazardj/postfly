@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test"
 
 /** The pages of the sidebar: what the item says, and the path that it leads to. */
 export const PAGES = [
+  { title: "Dashboard", path: "/dashboard" },
   { title: "Events", path: "/events" },
   { title: "Failed deliveries", path: "/failed-deliveries" },
   { title: "Sources", path: "/sources" },

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { WebhookIcon } from "lucide-react"
 import { describe, expect, test } from "vitest"
 
+import { HOME_PATH } from "./auth/guard"
 import * as navigation from "./navigation"
 import {
   API_KEYS_PATH,
@@ -35,12 +36,17 @@ const pageOf = (path: string) => new URL(`app/(app)${path}/page.tsx`, WEB)
 describe("the sidebar", () => {
   test("has the pages of Postfly, in this order", () => {
     expect(MAIN_NAV.map((item) => item.title)).toEqual([
+      "Dashboard",
       "Events",
       "Failed deliveries",
       "Sources",
       "Destinations",
       "Connections",
     ])
+  })
+
+  test("starts with the page that a visitor starts at", () => {
+    expect(MAIN_NAV[0]?.href).toBe(HOME_PATH)
   })
 
   test("keeps the settings apart", () => {

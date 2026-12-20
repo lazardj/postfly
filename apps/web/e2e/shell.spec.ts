@@ -86,7 +86,7 @@ test.describe("the sidebar", () => {
     await expect(shell(page).heading).toHaveText("Destinations")
   })
 
-  test("shows the logo, and it leads to the events", async ({ page }) => {
+  test("shows the logo, and it leads to the dashboard", async ({ page }) => {
     await page.goto("/settings")
     const { sidebar, logo, mark } = shell(page)
 
@@ -96,7 +96,7 @@ test.describe("the sidebar", () => {
 
     await sidebar.getByRole("link", { name: "Postfly" }).click()
 
-    await expect(page).toHaveURL(/\/events$/)
+    await expect(page).toHaveURL(/\/dashboard$/)
   })
 
   test("gets no background under the pointer, unlike the items of the pages", async ({ page }) => {
