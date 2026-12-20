@@ -11,7 +11,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   useSidebar,
 } from "@workspace/ui/components/sidebar"
 import { Skeleton } from "@workspace/ui/components/skeleton"
@@ -101,7 +100,8 @@ function UserSkeleton() {
 }
 
 /**
- * The sidebar of the app. It collapses to icons.
+ * The sidebar of the app. It collapses to icons, by the button in the header and by the keys.
+ * Its edge is no handle: it has no rail, with its cursor of a resize and its click.
  *
  * @param user the admin who is signed in, or `null` while that is not known. The sidebar then
  *     shows gray bars in the place of the pages, and asks the API nothing.
@@ -114,7 +114,6 @@ export function AppSidebar({ user }: { user: User | null }) {
       </SidebarHeader>
       <SidebarContent>{user ? <Pages /> : <PagesSkeleton />}</SidebarContent>
       <SidebarFooter>{user ? <NavUser user={user} /> : <UserSkeleton />}</SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   )
 }

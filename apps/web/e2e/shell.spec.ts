@@ -169,6 +169,50 @@ test.describe("the sidebar", () => {
     await expect(mark).toHaveCount(0)
   })
 
+  test("has an edge that is no handle: no cursor of a resize, and a click does nothing", async ({
+    page,
+  }) => {
+    await page.goto("/events")
+    const { sidebar, trigger } = shell(page)
+    const container = sidebar.locator('[data-slot="sidebar-container"]')
+
+    for (const state of ["expanded", "collapsed"]) {
+      if (state === "collapsed") {
+        await trigger.click()
+      }
+      await expect(sidebar).toHaveAttribute("data-state", state)
+      // Wait until it has its width, so that its edge is where it stays.
+      let width = -1
+      await expect
+        .poll(async () => {
+          const before = width
+          width = (await container.boundingBox())?.width ?? 0
+          return width === before
+        })
+        .toBe(true)
+      const box = await container.boundingBox()
+      const edge = (box?.x ?? 0) + (box?.width ?? 0)
+      const middle = (box?.y ?? 0) + (box?.height ?? 0) / 2
+
+      // Just inside the edge, on it, and just outside it.
+      for (const x of [edge - 4, edge, edge + 4]) {
+        await page.mouse.move(x, middle)
+        const cursor = await page.evaluate(
+          ({ x, y }) => {
+            const under = document.elementFromPoint(x, y)
+            return under ? getComputedStyle(under).cursor : "nothing there"
+          },
+          { x, y: middle }
+        )
+        expect(cursor, `${state}, at ${x - edge} from the edge`).not.toMatch(/resize/)
+
+        await page.mouse.click(x, middle)
+        await expect(sidebar).toHaveAttribute("data-state", state)
+        await expect(page).toHaveURL(/\/events$/)
+      }
+    }
+  })
+
   for (const key of ["Control+b", "Meta+b"]) {
     test(`collapses and expands with ${key}`, async ({ page }) => {
       await page.goto("/events")
