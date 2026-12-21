@@ -147,8 +147,8 @@ setup.describe("a new instance", () => {
     await create.click({ force: true })
     letGo()
 
-    await expect(page).toHaveURL(/\/events$/)
-    await expect(shell(page).heading).toHaveText("Events")
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(shell(page).heading).toHaveText("Dashboard")
     await expect(shell(page).userButton).toContainText(ADMIN.email)
     // One request, with the address, the password once, and the CSRF token of the cookie.
     expect(sent).toHaveLength(1)
@@ -173,12 +173,12 @@ setup.describe("an instance with its admin", () => {
     await expect(authPage(page).heading).toHaveText("Log in to Postfly")
   })
 
-  setup("sends the admin from the setup to the events", async ({ page }) => {
+  setup("sends the admin from the setup to the dashboard", async ({ page }) => {
     await signIn(page)
 
     await page.goto("/setup")
 
-    await expect(page).toHaveURL(/\/events$/)
-    await expect(shell(page).heading).toHaveText("Events")
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(shell(page).heading).toHaveText("Dashboard")
   })
 })

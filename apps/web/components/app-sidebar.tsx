@@ -72,7 +72,7 @@ function Pages() {
 }
 
 /** The widths of the gray bars that stand for the pages. Fixed, so every picture is the same. */
-const BARS = ["w-16", "w-32", "w-20", "w-28", "w-24"]
+const BARS = ["w-24", "w-16", "w-32", "w-20", "w-28", "w-26"]
 
 /** What stands in the place of the pages until it is known who is signed in. */
 function PagesSkeleton() {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -403,6 +404,35 @@ class ApiGuideTests {
         assertThat(ApiAnswers.bodyOf(next).propertyNames())
                 .containsExactlyElementsOf(page.propertyNames());
         assertThat(admin(mvc.get().uri("/api/events?cursor=no-cursor"))).hasStatus(400);
+    }
+
+    // The activity
+
+    /** The parameters, the periods and the defaults of the guide are those of the document. */
+    @Test
+    void parametersOfTheActivityAreTheOnesOfTheGuide() {
+        ServedDocument.Operation activity = ServedDocument.operation(document, "getActivity");
+        Map<String, String> explained = guide.table("### The activity");
+
+        assertThat(explained.keySet()).isEqualTo(activity.queryParameters());
+        for (JsonNode parameter : activity.says().get("parameters")) {
+            String name = parameter.get("name").asString();
+            JsonNode schema = parameter.get("schema");
+            assertThat(explained.get(name))
+                    .as(name)
+                    .endsWith("`%s` by itself.".formatted(schema.get("default").asString()));
+            if (schema.has("enum")) {
+                List<String> values = new ArrayList<>();
+                schema.get("enum").forEach(value -> values.add("`" + value.asString() + "`"));
+                assertThat(explained.get(name))
+                        .as(name)
+                        .startsWith(
+                                String.join(", ", values.subList(0, values.size() - 1))
+                                        + " or "
+                                        + values.getLast()
+                                        + ":");
+            }
+        }
     }
 
     // The numbers

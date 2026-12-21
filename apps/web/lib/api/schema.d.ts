@@ -388,10 +388,31 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/api/stats/activity": {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get: operations["getActivity"]
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
 }
 export type webhooks = Record<string, never>
 export interface components {
   schemas: {
+    Activity: {
+      period: string
+      timeZone: string
+      parts: components["schemas"]["Part"][]
+    }
     ApiError: {
       error: {
         code: string
@@ -425,6 +446,14 @@ export interface components {
       responseHeaders: components["schemas"]["HeaderView"][] | null
       responseSnippet: string | null
       error: string | null
+    }
+    Attempts: {
+      /** Format: int64 */
+      succeeded: number
+      /** Format: int64 */
+      otherStatus: number
+      /** Format: int64 */
+      noAnswer: number
     }
     BulkRetried: {
       /** Format: int32 */
@@ -676,6 +705,14 @@ export interface components {
       dedupeHeader?: string | null
       enabled?: boolean | null
     }
+    Part: {
+      /** Format: date-time */
+      start: string
+      /** Format: date-time */
+      end: string
+      events: components["schemas"]["SourceEvents"][]
+      attempts: components["schemas"]["Attempts"]
+    }
     Queue: {
       /** Format: int64 */
       pending: number
@@ -709,6 +746,12 @@ export interface components {
       dedupeMode?: components["schemas"]["DedupeMode"]
       dedupeHeader?: string | null
       enabled?: boolean
+    }
+    SourceEvents: {
+      /** Format: uuid */
+      sourceId: string
+      /** Format: int64 */
+      count: number
     }
     SourceList: {
       items: components["schemas"]["SourceView"][]
@@ -1832,6 +1875,38 @@ export interface operations {
         }
         content: {
           "application/json": components["schemas"]["Stats"]
+        }
+      }
+      /** @description An error. Every error of the API has this form, whatever its status. */
+      default: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["ApiError"]
+        }
+      }
+    }
+  }
+  getActivity: {
+    parameters: {
+      query?: {
+        period?: "24h" | "7d" | "30d"
+        timeZone?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          "application/json": components["schemas"]["Activity"]
         }
       }
       /** @description An error. Every error of the API has this form, whatever its status. */

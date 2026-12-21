@@ -107,9 +107,10 @@ Whole stack, built from the checkout:
   source, a destination or a connection is changed, and `FOR UPDATE SKIP LOCKED` before old
   events are deleted), the oldest events (`LIMIT`), the lock for creating the first user
   (`LOCK TABLE`), the note that a session was used (it must not fail when the session is gone),
-  the count of failed sign-ins for an email address (a sum over groups) and the two changes of
-  an API key (written back as an entity, the note of its use could undo its revocation). Don't
-  turn one into changes of an entity.
+  the count of failed sign-ins for an email address (a sum over groups), the counts of the
+  activity (`width_bucket`, the parts of a period) and the two changes of an API key (written
+  back as an entity, the note of its use could undo its revocation). Don't turn one into
+  changes of an entity.
 - An entity that Hibernate never updates is `@Immutable`: `Event`, `Delivery`,
   `DeliveryAttempt`, `Session`, `SignInAttempt`, `ApiKey` and `InstanceSetting`. A delivery
   changes only through the statements in `DeliveryRepository`, a session only through those in
@@ -310,6 +311,13 @@ Whole stack, built from the checkout:
   What counts as failed is what a bulk retry retries, a failed delivery that nothing repeats
   (`countFailedByDestination`, `retryFailed` and `lockEventsOfFailed` of `DeliveryRepository`
   go by one condition).
+- The activity (`/api/stats/activity`) counts the webhooks and the attempts of a period, in
+  parts that begin at the hours and the days of the time zone that the request names
+  (`Period`). It is counted when it is asked for and never kept, like the stats. Each count
+  finds the rows of the period by their time, through an index (`events_time`, and
+  `attempts_time`, which has the status too), and costs by what arrived and was tried in the
+  period. `ActivityServiceTests` holds both counts to an index: a count that cannot use one,
+  such as one that wraps the time in a function, fails there.
 - Nothing sends a delivery again by changing it. A replay of an event and a retry of a failed
   delivery store new deliveries (`RedeliveryService`), each with the delivery that it repeats
   in `replay_of`. The deliveries and the attempts that there were stay as they are.
@@ -492,6 +500,33 @@ Whole stack, built from the checkout:
   its order. The sidebar asks for the stats every 5 seconds, and the page shows what it gets,
   so that nothing asks twice. A destination is asked for by the question of its page
   (`useDestination`), so that one that is new since the page opened has its name too.
+- The dashboard is the page that a visitor starts at (`HOME_PATH`), and the first item of the
+  sidebar: the address of Postfly alone, the logo, and a sign-in that names no page lead
+  there. It has how many deliveries are in each state that asks for a look, as `/api/stats`
+  counts them, from what is being sent right now to what failed (`nowNumbers`): in flight,
+  pending, retrying, failed. Each number is a link to where its deliveries are: the failed
+  ones to their page, which counts them alike, and the others to the events with a delivery
+  in the state. It shows what the sidebar asks for, as the failed deliveries do.
+- The activity of the dashboard is counted by the API in the hours and the days of the time
+  zone of the browser (`browserTimeZone`), for the period that the address names
+  (`?period=7d`, `usePeriod`, changed as the filters of the events are). What the page writes
+  of a part goes by the time zone of the answer. It is asked for again every 30 seconds
+  (`ACTIVITY_REFRESH`), and not when the API refused it.
+- The success rate of the dashboard is that of the attempts, as the API counts them
+  (`successRate`): 100% only when every attempt succeeded, and 0% only when none did. What
+  the attempts came to (`RESULTS`) has the colors of the states, emerald, amber and red, and
+  each has its icon and its words beside the chart, as a state has. The API has no result that
+  `RESULTS` lacks: `activity.test.ts` reads them from the document.
+- A chart is the shadcn `chart`, on Recharts. A series has a `chart-*` token, or the color of
+  a state where it is one. Tailwind writes the variable of such a color out only for a class
+  that uses it, so the icon of the result (`RESULT_LOOKS`) has the class, and a test holds the
+  bars to the color of their icons. One series has no legend, more have one, in the order of
+  the list beside the chart and not by name (`itemSorter`). The numbers that a chart draws are
+  a table as well, which a screen reader reads in the place of the chart (`aria-hidden`). The
+  table is inside a box that is `sr-only`: a table is as wide as its cells, and by itself it
+  makes the page wider than a phone. Recharts writes the color of the words of its axes into
+  their style, where the classes of `ChartContainer` do not reach: an axis gets the color of
+  muted text by its `tick` (`AXIS_TEXT`).
 - A retry of what failed at a destination asks first: for all of it, or for what failed in a
   while that the list of events knows (`RETRY_RANGES`), back from the click (`bulkRetryOf`).
   The question is not in the row, so that it stays while it is asked, also when the row goes

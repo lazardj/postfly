@@ -325,11 +325,13 @@ class OpenApiDocumentTests {
     }
 
     /**
-     * Which parameters those are is checked next to the controllers, which know what they take (see
-     * {@code EventListTests} and {@code ConnectionEndpointTests}).
+     * The lists that can be narrowed, and the activity, which counts a period that a request
+     * chooses. Which parameters those are is checked next to the controllers, which know what they
+     * take (see {@code EventListTests}, {@code ConnectionEndpointTests} and {@code
+     * ActivityEndpointTests}).
      */
     @Test
-    void onlyTheListsThatCanBeNarrowedTakeQueryParameters() {
+    void onlyTheListsThatCanBeNarrowedAndTheActivityTakeQueryParameters() {
         Set<String> taking = new TreeSet<>();
         for (Operation operation : ServedDocument.operationsOf(document)) {
             if (!operation.queryParameters().isEmpty()) {
@@ -337,7 +339,7 @@ class OpenApiDocumentTests {
             }
         }
 
-        assertThat(taking).containsExactly("listConnections", "listEvents");
+        assertThat(taking).containsExactly("getActivity", "listConnections", "listEvents");
     }
 
     @Test

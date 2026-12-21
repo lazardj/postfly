@@ -460,6 +460,25 @@ class SchemaTests {
         assertThat(timestamp(row, "updated_at")).isCloseTo(Instant.now(), within(1, MINUTES));
     }
 
+    /**
+     * The dashboard counts the attempts of a period by their status. The index has the status, so
+     * that the count does not read the rows, which have the headers and the start of the body.
+     */
+    @Test
+    void attemptsAreIndexedByTheirTimeWithTheirStatus() {
+        List<String> indexes =
+                jdbc.sql(
+                                """
+                                SELECT indexdef FROM pg_indexes
+                                WHERE schemaname = 'public' AND tablename = 'delivery_attempts'
+                                """)
+                        .query(String.class)
+                        .list();
+
+        assertThat(indexes)
+                .anyMatch(index -> index.endsWith("(attempted_at) INCLUDE (status_code)"));
+    }
+
     @Test
     void roundTripsDeliveryAttempts() {
         UUID delivery = insertDelivery(fixture(), null);

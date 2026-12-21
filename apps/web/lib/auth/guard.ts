@@ -8,8 +8,8 @@ export type User = components["schemas"]["UserView"]
 export const SETUP_PATH = "/setup"
 /** The sign-in page. */
 export const SIGN_IN_PATH = "/login"
-/** The page that a visitor starts at. */
-export const HOME_PATH = "/events"
+/** The page that a visitor starts at: the dashboard. */
+export const HOME_PATH = "/dashboard"
 
 /** What the backend answers itself. No page of the app is at these paths or below them. */
 const NOT_A_PAGE = /^\/(api|in|actuator)(\/|$)/
@@ -26,7 +26,7 @@ const isTricky = (character: string) =>
 
 /**
  * The page to go to after a sign-in: what the address of the sign-in page names as `next`, if
- * that is a page of this app, and the events otherwise.
+ * that is a page of this app, and the dashboard otherwise.
  *
  * Anyone can write the `next` of a link to the sign-in page. A link that led on to another
  * site after the sign-in would lend that site the trust in this one, so nothing but a path of
