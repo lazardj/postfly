@@ -191,6 +191,9 @@ class RetentionJobTests {
         assertThat(waited).isBetween(Duration.ofMillis(150), Duration.ofSeconds(5));
         assertThat(output.getOut())
                 .contains("Stopped waiting for the deletion of old events after 200 ms");
+        // The batch goes on without the job. Its line is waited for here: written between two
+        // tests, it would be in the output of every later test of the class.
+        awaitOut(output, "Deleted 7 events");
     }
 
     // Helpers
@@ -201,6 +204,15 @@ class RetentionJobTests {
 
     private static RetentionJob job(Retention deletion, RetentionSettings settings, Clock clock) {
         return new RetentionJob(deletion, settings, clock, PATIENCE);
+    }
+
+    /** Waits until the output has the text, which another thread writes. */
+    private static void awaitOut(CapturedOutput output, String text) throws InterruptedException {
+        long deadline = System.nanoTime() + PATIENCE.toNanos();
+        while (!output.getOut().contains(text) && System.nanoTime() - deadline < 0) {
+            Thread.sleep(10);
+        }
+        assertThat(output.getOut()).contains(text);
     }
 
     /** A clock that goes on from that moment, as time passes. */

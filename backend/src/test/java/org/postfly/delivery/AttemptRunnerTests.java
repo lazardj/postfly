@@ -501,6 +501,9 @@ class AttemptRunnerTests {
                 .update();
         stub.answer(status(500));
         Delivery delivery = delivery();
+        // The thread of the test can have the ids of a test before it that asked a service
+        // directly, as no request does: a bulk retry puts its destination.
+        MDC.clear();
 
         try (LogLines lines = LogLines.open()) {
             runner.run(data.claim(delivery.getId()));
