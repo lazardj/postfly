@@ -503,10 +503,10 @@ Whole stack, built from the checkout:
 - The dashboard is the page that a visitor starts at (`HOME_PATH`), and the first item of the
   sidebar: the address of Postfly alone, the logo, and a sign-in that names no page lead
   there. It has how many deliveries are in each state that asks for a look, as `/api/stats`
-  counts them, in the order of the states (`nowNumbers`). Each number is a link to where its
-  deliveries are: the failed ones to their page, which counts them alike, and the others to
-  the events with a delivery in the state. It shows what the sidebar asks for, as the failed
-  deliveries do.
+  counts them, from what is being sent right now to what failed (`nowNumbers`): in flight,
+  pending, retrying, failed. Each number is a link to where its deliveries are: the failed
+  ones to their page, which counts them alike, and the others to the events with a delivery
+  in the state. It shows what the sidebar asks for, as the failed deliveries do.
 - The activity of the dashboard is counted by the API in the hours and the days of the time
   zone of the browser (`browserTimeZone`), for the period that the address names
   (`?period=7d`, `usePeriod`, changed as the filters of the events are). What the page writes

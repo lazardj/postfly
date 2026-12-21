@@ -10,7 +10,7 @@ import { $api } from "@/lib/api/query"
 import { nowNumbers } from "@/lib/dashboard/now"
 
 /** The places of the numbers while they are on their way. */
-const PLACES = ["failed", "retrying", "in-flight", "pending"]
+const PLACES = ["in-flight", "pending", "retrying", "failed"]
 
 /**
  * How many deliveries are in each state that asks for a look, as `/api/stats` counts them: a

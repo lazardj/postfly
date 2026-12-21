@@ -62,9 +62,7 @@ test.describe("the dashboard", () => {
     await expect(shell(page).pages.getByRole("link").first()).toHaveText("Dashboard")
   })
 
-  test("shows how many deliveries are in each state, the one that asks for a look first", async ({
-    page,
-  }) => {
+  test("shows how many deliveries are in each state, the failed ones last", async ({ page }) => {
     await answerStats(page)
     await page.goto(PATH)
     const dashboard = dashboardPage(page)
@@ -74,7 +72,7 @@ test.describe("the dashboard", () => {
     await expect(dashboard.number("Retrying")).toContainText("2")
     await expect(dashboard.number("In flight")).toContainText("3")
     await expect(dashboard.number("Pending")).toContainText("4")
-    await expect(dashboard.counts).toHaveText(["1,234", "2", "3", "4"])
+    await expect(dashboard.counts).toHaveText(["3", "4", "2", "1,234"])
     // Each state says what it is in words and with an icon, not by its color alone.
     await expect(dashboard.number("Failed")).toContainText("Out of attempts, and not sent again")
     await expect(dashboard.numbers.locator("svg")).toHaveCount(4)

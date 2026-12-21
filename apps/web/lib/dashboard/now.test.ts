@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest"
 
 import type { components } from "../api/schema"
-import { DELIVERY_STATES } from "../deliveries/states"
+import { STATE_LABELS } from "../deliveries/states"
 import { filtersIn } from "../events/filters"
 import { FAILED_DELIVERIES_PATH } from "../navigation"
-import { nowNumbers } from "./now"
+import { type NowNumber, nowNumbers } from "./now"
 
 type Stats = components["schemas"]["Stats"]
 
@@ -24,30 +24,35 @@ const STATS: Stats = {
   },
 }
 
+const failedOf = (numbers: NowNumber[]) => numbers.find((number) => number.state === "FAILED")
+
 describe("the numbers of right now", () => {
   test("are those of the stats, each at its state", () => {
     expect(nowNumbers(STATS).map(({ state, count }) => [state, count])).toEqual([
-      ["FAILED", 1],
-      ["RETRYING", 2],
       ["IN_FLIGHT", 3],
       ["PENDING", 4],
+      ["RETRYING", 2],
+      ["FAILED", 1],
     ])
   })
 
-  test("come in the order of the states, the one that asks for a look first", () => {
-    const states = nowNumbers(STATS).map((number) => number.state)
-
-    expect(states).toEqual(DELIVERY_STATES.filter((state) => states.includes(state)))
+  test("come from what is being sent right now to what failed", () => {
+    expect(nowNumbers(STATS).map((number) => STATE_LABELS[number.state])).toEqual([
+      "In flight",
+      "Pending",
+      "Retrying",
+      "Failed",
+    ])
   })
 
   test("count all that failed, not only those at the first destination", () => {
     const stats: Stats = { ...STATS, failed: { total: 7, byDestination: [] } }
 
-    expect(nowNumbers(stats)[0]?.count).toBe(7)
+    expect(failedOf(nowNumbers(stats))?.count).toBe(7)
   })
 
   test("lead the failed deliveries to their page, which counts them as the stats do", () => {
-    expect(nowNumbers(STATS)[0]?.href).toBe(FAILED_DELIVERIES_PATH)
+    expect(failedOf(nowNumbers(STATS))?.href).toBe(FAILED_DELIVERIES_PATH)
   })
 
   test.each(["RETRYING", "IN_FLIGHT", "PENDING"] as const)(
