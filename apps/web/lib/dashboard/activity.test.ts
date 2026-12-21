@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   type Activity,
+  attemptBars,
   browserTimeZone,
   dayStarts,
   DEFAULT_PERIOD,
@@ -12,7 +13,11 @@ import {
   periodIn,
   periodLabel,
   PERIODS,
+  RESULTS,
   searchOfPeriod,
+  successRate,
+  topOf,
+  totalAttempts,
   totalWebhooks,
   webhookBars,
   webhooksBySource,
@@ -139,6 +144,84 @@ describe("the webhooks of a period", () => {
       others: { sources: 2, count: 3 },
     })
     expect(firstOf(totals, 8)).toEqual({ first: totals, others: { sources: 0, count: 0 } })
+  })
+})
+
+describe("the attempts of a period", () => {
+  const tried: Activity = {
+    ...ACTIVITY,
+    parts: [
+      { ...ACTIVITY.parts[0]!, attempts: { succeeded: 7, otherStatus: 2, noAnswer: 1 } },
+      { ...ACTIVITY.parts[1]!, attempts: NONE },
+      { ...ACTIVITY.parts[2]!, attempts: { succeeded: 3, otherStatus: 0, noAnswer: 0 } },
+    ],
+  }
+
+  test("are a bar for each part, with what they came to", () => {
+    expect(attemptBars(tried)).toEqual([
+      {
+        start: "2026-03-01T12:00:00Z",
+        end: "2026-03-01T13:00:00Z",
+        succeeded: 7,
+        otherStatus: 2,
+        noAnswer: 1,
+      },
+      { start: "2026-03-01T13:00:00Z", end: "2026-03-01T14:00:00Z", ...NONE },
+      {
+        start: "2026-03-01T14:00:00Z",
+        end: "2026-03-01T15:00:00Z",
+        succeeded: 3,
+        otherStatus: 0,
+        noAnswer: 0,
+      },
+    ])
+  })
+
+  test("add up over the whole period", () => {
+    expect(totalAttempts(tried)).toEqual({ succeeded: 10, otherStatus: 2, noAnswer: 1, all: 13 })
+    expect(totalAttempts({ ...ACTIVITY, parts: [] })).toEqual({ ...NONE, all: 0 })
+  })
+
+  test("are every result that the API counts, what succeeded first", async () => {
+    const document = (await import("../api/openapi.json")).default as unknown as {
+      components: { schemas: Record<string, { properties: Record<string, unknown> }> }
+    }
+
+    expect(RESULTS.map((result) => result.key)).toEqual(
+      Object.keys(document.components.schemas.Attempts!.properties)
+    )
+    expect(RESULTS[0].key).toBe("succeeded")
+  })
+
+  test("have their round corners at the result that is on top of a bar", () => {
+    expect(topOf({ succeeded: 7, otherStatus: 2, noAnswer: 1 })).toBe("noAnswer")
+    expect(topOf({ succeeded: 7, otherStatus: 2, noAnswer: 0 })).toBe("otherStatus")
+    expect(topOf({ succeeded: 7, otherStatus: 0, noAnswer: 0 })).toBe("succeeded")
+    expect(topOf({ succeeded: 0, otherStatus: 0, noAnswer: 4 })).toBe("noAnswer")
+    expect(topOf(NONE)).toBeUndefined()
+  })
+})
+
+describe("the success rate", () => {
+  const rate = (succeeded: number, otherStatus = 0, noAnswer = 0) =>
+    successRate({ succeeded, otherStatus, noAnswer })
+
+  test("is the share of the attempts that succeeded, with one place after the point", () => {
+    expect(rate(1, 1)).toBe("50.0%")
+    expect(rate(2, 1)).toBe("66.7%")
+    expect(rate(1, 1, 1)).toBe("33.3%")
+    expect(rate(978, 20, 2)).toBe("97.8%")
+  })
+
+  test("is 100% only when every attempt succeeded, and 0% only when none did", () => {
+    expect(rate(5)).toBe("100%")
+    expect(rate(9_999, 1)).toBe("99.9%")
+    expect(rate(0, 3, 2)).toBe("0%")
+    expect(rate(1, 9_999)).toBe("0.1%")
+  })
+
+  test("is none without attempts", () => {
+    expect(rate(0)).toBeNull()
   })
 })
 

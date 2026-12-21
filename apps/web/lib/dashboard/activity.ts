@@ -117,6 +117,79 @@ export function firstOf(
   }
 }
 
+type Attempts = components["schemas"]["Attempts"]
+
+/** What an attempt came to, as the API counts the attempts. */
+export type Result = keyof Attempts
+
+/**
+ * What an attempt can come to, in the order in which the chart stacks them from below: what
+ * succeeded first, what got no answer at all last.
+ */
+export const RESULTS = [
+  { key: "succeeded", label: "Succeeded", caption: "The destination answered with 2xx." },
+  {
+    key: "otherStatus",
+    label: "Another status",
+    caption: "The destination answered with another status.",
+  },
+  {
+    key: "noAnswer",
+    label: "No answer",
+    caption: "A timeout, a refused connection, or an address that Postfly does not send to.",
+  },
+] as const satisfies readonly { key: Result; label: string; caption: string }[]
+
+/** A bar of the chart of the attempts: a part of the period, and what its attempts came to. */
+export interface AttemptBar extends Attempts {
+  start: string
+  end: string
+}
+
+/** The bars of the chart of the attempts, the earliest part first. */
+export function attemptBars(activity: Activity): AttemptBar[] {
+  return activity.parts.map((part) => ({ start: part.start, end: part.end, ...part.attempts }))
+}
+
+const attemptsIn = (attempts: Attempts) =>
+  attempts.succeeded + attempts.otherStatus + attempts.noAnswer
+
+/** What the attempts of the whole period came to, and how many there were. */
+export function totalAttempts(activity: Activity): Attempts & { all: number } {
+  const total = { succeeded: 0, otherStatus: 0, noAnswer: 0 }
+  for (const { attempts } of activity.parts) {
+    total.succeeded += attempts.succeeded
+    total.otherStatus += attempts.otherStatus
+    total.noAnswer += attempts.noAnswer
+  }
+  return { ...total, all: attemptsIn(total) }
+}
+
+/**
+ * The result that is at the top of the bar of a part, which has the round corners: the last
+ * one of `RESULTS` that the part has attempts of. `undefined` for a part without any.
+ */
+export function topOf(attempts: Attempts): Result | undefined {
+  return [...RESULTS].reverse().find((result) => attempts[result.key] > 0)?.key
+}
+
+/**
+ * How many of the attempts succeeded, in percent with one place after the point, or `null`
+ * when there were none. It says 100% only when every one succeeded, and 0% only when none
+ * did: 1 failure in 10,000 is 99.9%, not 100.0%.
+ */
+export function successRate(attempts: Attempts): string | null {
+  const all = attemptsIn(attempts)
+  if (all === 0) {
+    return null
+  }
+  if (attempts.succeeded === all || attempts.succeeded === 0) {
+    return attempts.succeeded === 0 ? "0%" : "100%"
+  }
+  const tenths = Math.min(999, Math.max(1, Math.round((attempts.succeeded / all) * 1000)))
+  return `${(tenths / 10).toFixed(1)}%`
+}
+
 /**
  * The time zone of the browser, which the API cuts the period by: its hours and its days. UTC
  * where the browser does not say.

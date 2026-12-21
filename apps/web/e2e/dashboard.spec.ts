@@ -6,7 +6,16 @@ import { signIn } from "./support/admin"
 import { refuse, requestsTo } from "./support/auth"
 import { comeBack, scrollsSideways, SMALL_PHONE } from "./support/browser"
 import { dashboardPage } from "./support/dashboard"
-import { createSource, sendWebhook, type Source, startDestination, unique } from "./support/data"
+import {
+  createConnection,
+  createDestination,
+  createSource,
+  deliveryStates,
+  sendWebhook,
+  type Source,
+  startDestination,
+  unique,
+} from "./support/data"
 import { failingDestination } from "./support/failed"
 import { chooseFrom, shell } from "./support/shell"
 
@@ -167,16 +176,25 @@ interface SourceCount {
   count: number
 }
 
+interface Attempts {
+  succeeded: number
+  otherStatus: number
+  noAnswer: number
+}
+
+const NO_ATTEMPTS: Attempts = { succeeded: 0, otherStatus: 0, noAnswer: 0 }
+
 /**
  * An answer of the API in the place of the real one: parts of a number of hours from a start,
- * in Berlin, with the webhooks of the parts that the test names by their place.
+ * in Berlin, with the webhooks and the attempts of the parts that the test names by their place.
  */
 function activityOf(
   period: string,
   start: string,
   hours: number,
   parts: number,
-  events: Record<number, SourceCount[]> = {}
+  events: Record<number, SourceCount[]> = {},
+  attempts: Record<number, Attempts> = {}
 ) {
   const first = Date.parse(start)
   return {
@@ -186,14 +204,22 @@ function activityOf(
       start: new Date(first + index * hours * HOUR).toISOString(),
       end: new Date(first + (index + 1) * hours * HOUR).toISOString(),
       events: events[index] ?? [],
-      attempts: { succeeded: 0, otherStatus: 0, noAnswer: 0 },
+      attempts: attempts[index] ?? NO_ATTEMPTS,
     })),
   }
 }
 
+type ActivityAnswer = ReturnType<typeof activityOf>
+
 /** The 24 hours that end at 15:00 in Berlin on 1 March 2026, by the hour. */
-const day = (events: Record<number, SourceCount[]> = {}) =>
-  activityOf("24h", "2026-02-28T14:00:00Z", 1, 24, events)
+const day = (events: Record<number, SourceCount[]> = {}, attempts: Record<number, Attempts> = {}) =>
+  activityOf("24h", "2026-02-28T14:00:00Z", 1, 24, events, attempts)
+
+/** Attempts of every result: those of the hour from 11:00 to 12:00, and of the last hour. */
+const TRIED = {
+  20: { succeeded: 6, otherStatus: 2, noAnswer: 1 },
+  23: { succeeded: 4, otherStatus: 0, noAnswer: 0 },
+}
 
 /** Answers the activity in the place of the API. */
 const answerActivity = (page: Page, activity: ReturnType<typeof activityOf>) =>
@@ -211,6 +237,17 @@ function activityQueries(page: Page) {
   return sent
 }
 
+/** What the API answers to the page about the activity from now on, an answer after the other. */
+function activityAnswers(page: Page) {
+  const answers: ActivityAnswer[] = []
+  page.on("response", async (response) => {
+    if (new URL(response.url()).pathname === ACTIVITY && response.ok()) {
+      answers.push((await response.json()) as ActivityAnswer)
+    }
+  })
+  return answers
+}
+
 /** How many webhooks came in during the last 24 hours of Berlin, as the API counts them. */
 async function webhooksOfTheDay(page: Page): Promise<number> {
   const response = await page.request.get(`${ACTIVITY}?period=24h&timeZone=Europe/Berlin`)
@@ -221,31 +258,64 @@ async function webhooksOfTheDay(page: Page): Promise<number> {
 test.describe("the activity", () => {
   test.use({ timezoneId: "Europe/Berlin" })
 
-  test("counts the webhooks of the last 24 hours as the API does, in the browser's hours", async ({
-    page,
-  }) => {
+  test("shows what came in and how it was sent, as the API counts it", async ({ page }) => {
     const source = await createSource(page.request)
+    const destination = await createDestination(page.request, hook.url("/ok"))
+    await createConnection(page.request, source, destination)
+    const sent: string[] = []
     for (let i = 0; i < 3; i++) {
-      await sendWebhook(page.request, source)
+      sent.push(await sendWebhook(page.request, source))
+    }
+    for (const eventId of sent) {
+      await expect.poll(() => deliveryStates(page.request, eventId)).toEqual(["SUCCEEDED"])
     }
     const asked = activityQueries(page)
+    const answers = activityAnswers(page)
     await page.goto(PATH)
     const dashboard = dashboardPage(page)
 
-    // The tests run one after the other: nothing else sends a webhook meanwhile.
-    const total = await webhooksOfTheDay(page)
-    expect(total).toBeGreaterThanOrEqual(3)
+    await expect.poll(() => answers.length).toBe(1)
+    const parts = answers[0]!.parts
+    const webhooks = parts.flatMap((part) => part.events).reduce((sum, s) => sum + s.count, 0)
+    const attempts = { ...NO_ATTEMPTS }
+    for (const part of parts) {
+      for (const result of ["succeeded", "otherStatus", "noAnswer"] as const) {
+        attempts[result] += part.attempts[result]
+      }
+    }
+    const all = attempts.succeeded + attempts.otherStatus + attempts.noAnswer
+    const count = (value: number) => value.toLocaleString("en-US")
+    expect(webhooks).toBeGreaterThanOrEqual(3)
+    expect(attempts.succeeded).toBeGreaterThanOrEqual(3)
+
     await expect(dashboard.webhookSummary).toHaveText(
-      `${total.toLocaleString("en-US")} webhooks in the last 24 hours, by the hour.`
+      `${count(webhooks)} webhooks in the last 24 hours, by the hour.`
     )
+    await expect(dashboard.attemptSummary).toHaveText(
+      `${count(all)} attempts in the last 24 hours, by the hour.`
+    )
+    await expect(dashboard.rateSummary).toHaveText(
+      `Of the ${count(all)} attempts in the last 24 hours.`
+    )
+    await expect(dashboard.results).toHaveCount(3)
+    await expect(dashboard.results.nth(0)).toContainText(`Succeeded${count(attempts.succeeded)}`)
+    await expect(dashboard.results.nth(1)).toContainText(
+      `Another status${count(attempts.otherStatus)}`
+    )
+    await expect(dashboard.results.nth(2)).toContainText(`No answer${count(attempts.noAnswer)}`)
+    const rate = Number.parseFloat((await dashboard.rateNumber.textContent()) ?? "")
+    expect(Math.abs(rate - (100 * attempts.succeeded) / all)).toBeLessThanOrEqual(0.05)
+
     await expect(dashboard.chosenPeriod).toHaveText("Last 24 hours")
     await expect(dashboard.activity).toContainText(
-      "What came in, by the hours and the days of Europe/Berlin, the time zone of this browser."
+      "What came in and how it was sent, by the hours and the days of Europe/Berlin, the time " +
+        "zone of this browser."
     )
     expect(asked.map(String)).toEqual(["period=24h&timeZone=Europe%2FBerlin"])
-    // The hour of now, with the webhooks that were just sent, is the last one.
+    // The hour of now, with the webhooks that were just sent and delivered, is the last one.
     await expect(dashboard.parts.last().locator("td")).not.toHaveText("0")
     await expect(dashboard.bars.last()).toBeVisible()
+    await expect(dashboard.attemptParts.last().locator("td").first()).not.toHaveText("0")
   })
 
   test("shows a bar for each hour, with its time and its webhooks when it is pointed at", async ({
@@ -379,7 +449,100 @@ test.describe("the activity", () => {
     await expect(dashboard.activityLoading).toHaveCount(0)
   })
 
-  test("says when nothing came in", async ({ page }) => {
+  test("stacks what the attempts of each hour came to, and names the results", async ({ page }) => {
+    await answerActivity(page, day({}, TRIED))
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.attemptSummary).toHaveText(
+      "13 attempts in the last 24 hours, by the hour."
+    )
+    await expect(dashboard.legend).toHaveText(/^Succeeded\s*Another status\s*No answer$/)
+    await expect(dashboard.segments).toHaveCount(4)
+    await expect(dashboard.segmentsOf(0)).toHaveCount(2)
+    await expect(dashboard.segmentsOf(1)).toHaveCount(1)
+    await expect(dashboard.segmentsOf(2)).toHaveCount(1)
+    // The top of a bar has the round corners, which are arcs in its outline, and only the top.
+    expect(await dashboard.segmentsOf(2).getAttribute("d")).toContain("A")
+    expect(await dashboard.segmentsOf(1).getAttribute("d")).not.toContain("A")
+    expect(await dashboard.segmentsOf(0).first().getAttribute("d")).not.toContain("A")
+    expect(await dashboard.segmentsOf(0).last().getAttribute("d")).toContain("A")
+
+    await dashboard.segmentsOf(1).hover()
+
+    await expect(dashboard.attemptTooltip).toContainText("Mar 1, 11:00 – 12:00")
+    await expect(dashboard.attemptTooltip).toContainText(/Succeeded\s*6/)
+    await expect(dashboard.attemptTooltip).toContainText(/Another status\s*2/)
+    await expect(dashboard.attemptTooltip).toContainText(/No answer\s*1/)
+  })
+
+  test("has the attempts as a table, for those who do not see the chart", async ({ page }) => {
+    await answerActivity(page, day({}, TRIED))
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    const table = dashboard.attempts.getByRole("table", { name: "Delivery attempts by the hour" })
+    await expect(table.getByRole("columnheader")).toHaveText([
+      "Time",
+      "Succeeded",
+      "Another status",
+      "No answer",
+    ])
+    await expect(dashboard.attemptParts).toHaveCount(24)
+    await expect(dashboard.attemptParts.nth(20)).toHaveText(/^Mar 1, 11:00\s–\s12:00\s*621$/)
+    await expect(dashboard.attemptChart).toHaveAttribute("aria-hidden", "true")
+  })
+
+  test("says how many attempts succeeded, and what the others came to", async ({ page }) => {
+    await answerActivity(page, day({}, TRIED))
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+
+    await expect(dashboard.rateNumber).toHaveText("76.9%")
+    await expect(dashboard.rateSummary).toHaveText("Of the 13 attempts in the last 24 hours.")
+    // Each result says what it is in words and with an icon, not by its color alone.
+    await expect(dashboard.results).toHaveText([
+      "Succeeded10The destination answered with 2xx.",
+      "Another status2The destination answered with another status.",
+      "No answer1A timeout, a refused connection, or an address that Postfly does not send to.",
+    ])
+    await expect(dashboard.results.locator("svg")).toHaveCount(3)
+  })
+
+  test("draws each result in the color of its icon, in either theme", async ({ page }) => {
+    await answerActivity(page, day({}, { 23: { succeeded: 5, otherStatus: 3, noAnswer: 2 } }))
+    await page.goto(PATH)
+    const dashboard = dashboardPage(page)
+    await expect(dashboard.segments).toHaveCount(3)
+
+    const colors = async () => {
+      const found: string[] = []
+      for (let place = 0; place < 3; place++) {
+        const fill = await dashboard
+          .segmentsOf(place)
+          .evaluate((segment) => getComputedStyle(segment).fill)
+        const icon = await dashboard.results
+          .nth(place)
+          .locator("svg")
+          .evaluate((svg) => getComputedStyle(svg).color)
+        expect(fill, `the color of result ${place + 1}`).toBe(icon)
+        found.push(fill)
+      }
+      // Three colors of their own, and none is the black of a color that is not there.
+      expect(new Set(found).size).toBe(3)
+      expect(found).not.toContain("rgb(0, 0, 0)")
+      return found
+    }
+    const light = await colors()
+
+    await page.emulateMedia({ colorScheme: "dark" })
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/)
+
+    const dark = await colors()
+    expect(dark).not.toEqual(light)
+  })
+
+  test("says when nothing came in and nothing was sent", async ({ page }) => {
     await answerActivity(page, day())
     await page.goto(PATH)
     const dashboard = dashboardPage(page)
@@ -392,6 +555,15 @@ test.describe("the activity", () => {
     await expect(dashboard.parts).toHaveCount(24)
     await expect(dashboard.bySource).toContainText("No source received a webhook.")
     await expect(dashboard.sources).toHaveCount(0)
+    await expect(dashboard.attemptSummary).toHaveText(
+      "0 attempts in the last 24 hours, by the hour."
+    )
+    await expect(dashboard.attempts).toContainText("No delivery was attempted.")
+    await expect(dashboard.attemptChart).toHaveCount(0)
+    await expect(dashboard.attemptParts).toHaveCount(24)
+    await expect(dashboard.rate).toContainText("No delivery was attempted.")
+    await expect(dashboard.rateNumber).toHaveCount(0)
+    await expect(dashboard.results).toHaveCount(0)
   })
 })
 
@@ -544,12 +716,15 @@ test.describe("the activity on a phone", () => {
     })
     await answerActivity(
       page,
-      day({
-        23: [
-          { sourceId: long.id, count: 1_234_567 },
-          { sourceId: randomId(), count: 1_234_567 },
-        ],
-      })
+      day(
+        {
+          23: [
+            { sourceId: long.id, count: 1_234_567 },
+            { sourceId: randomId(), count: 1_234_567 },
+          ],
+        },
+        { 23: { succeeded: 1_234_567, otherStatus: 1_234_567, noAnswer: 1_234_567 } }
+      )
     )
     await page.setViewportSize(SMALL_PHONE)
     await page.goto(PATH)
@@ -557,6 +732,8 @@ test.describe("the activity on a phone", () => {
 
     await expect(dashboard.sources.first()).toContainText("1,234,567")
     await expect(dashboard.bars).toHaveCount(1)
+    await expect(dashboard.segments).toHaveCount(3)
+    await expect(dashboard.results.first()).toContainText("1,234,567")
     expect(await scrollsSideways(page)).toBe(false)
   })
 })

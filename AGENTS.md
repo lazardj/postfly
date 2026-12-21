@@ -512,11 +512,21 @@ Whole stack, built from the checkout:
   (`?period=7d`, `usePeriod`, changed as the filters of the events are). What the page writes
   of a part goes by the time zone of the answer. It is asked for again every 30 seconds
   (`ACTIVITY_REFRESH`), and not when the API refused it.
-- A chart is the shadcn `chart`, on Recharts. Its colors are the `chart-*` tokens, one series
-  has no legend, and the numbers that it draws are a table as well (`sr-only`), which a screen
-  reader reads in the place of the chart (`aria-hidden`). Recharts writes the color of the
-  words of its axes into their style, where the classes of `ChartContainer` do not reach: an
-  axis gets the color of muted text by its `tick` (`AXIS_TEXT`).
+- The success rate of the dashboard is that of the attempts, as the API counts them
+  (`successRate`): 100% only when every attempt succeeded, and 0% only when none did. What
+  the attempts came to (`RESULTS`) has the colors of the states, emerald, amber and red, and
+  each has its icon and its words beside the chart, as a state has. The API has no result that
+  `RESULTS` lacks: `activity.test.ts` reads them from the document.
+- A chart is the shadcn `chart`, on Recharts. A series has a `chart-*` token, or the color of
+  a state where it is one. Tailwind writes the variable of such a color out only for a class
+  that uses it, so the icon of the result (`RESULT_LOOKS`) has the class, and a test holds the
+  bars to the color of their icons. One series has no legend, more have one, in the order of
+  the list beside the chart and not by name (`itemSorter`). The numbers that a chart draws are
+  a table as well, which a screen reader reads in the place of the chart (`aria-hidden`). The
+  table is inside a box that is `sr-only`: a table is as wide as its cells, and by itself it
+  makes the page wider than a phone. Recharts writes the color of the words of its axes into
+  their style, where the classes of `ChartContainer` do not reach: an axis gets the color of
+  muted text by its `tick` (`AXIS_TEXT`).
 - A retry of what failed at a destination asks first: for all of it, or for what failed in a
   while that the list of events knows (`RETRY_RANGES`), back from the click (`bulkRetryOf`).
   The question is not in the row, so that it stays while it is asked, also when the row goes

@@ -9,6 +9,9 @@ export function dashboardPage(page: Page) {
   const webhooks = activity.getByRole("region", { name: "Webhooks" })
   const bySource = activity.getByRole("region", { name: "By source" })
   const chart = webhooks.locator('[data-slot="chart"]')
+  const attempts = activity.getByRole("region", { name: "Delivery attempts" })
+  const attemptChart = attempts.locator('[data-slot="chart"]')
+  const rate = activity.getByRole("region", { name: "Success rate" })
   return {
     /** The deliveries of right now: a link for each state, with its number. */
     now,
@@ -39,6 +42,26 @@ export function dashboardPage(page: Page) {
     /** The sources that received the most, and the line of the others. */
     sources: bySource.getByRole("listitem"),
     bySource,
+
+    attempts,
+    /** What the card of the attempts says about them: how many, when, and in which parts. */
+    attemptSummary: attempts.locator('[data-slot="card-description"]'),
+    attemptChart,
+    /** The parts of the stacked bars that have a height, a result after the other. */
+    segments: attemptChart.locator(".recharts-bar-rectangle path"),
+    /** The parts of the bars of a result, by its place in the stack, from below. */
+    segmentsOf: (place: number) => attemptChart.locator(".recharts-bar").nth(place).locator("path"),
+    legend: attemptChart.locator(".recharts-legend-wrapper"),
+    attemptTooltip: attemptChart.locator(".recharts-tooltip-wrapper"),
+    attemptParts: attempts.getByRole("table").locator("tbody tr"),
+
+    rate,
+    /** The success rate itself, in percent. */
+    rateNumber: rate.getByText(/^\d+(\.\d)?%$/),
+    rateSummary: rate.locator('[data-slot="card-description"]'),
+    /** What the attempts came to, a result after the other: its words and its number. */
+    results: rate.getByRole("listitem"),
+
     activityLoading: activity.getByRole("status", { name: "Loading the activity" }),
     activityProblem: activity.getByRole("alert"),
   }

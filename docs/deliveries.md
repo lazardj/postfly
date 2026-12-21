@@ -310,7 +310,8 @@ with one of its 24 parts:
   destination answered `succeeded` ones with a 2xx status and `otherStatus` ones with another
   status. `noAnswer` ones got none, because of a timeout, a refused connection or an address
   that [Postfly does not send to](#where-postfly-sends). A delivery that is retried has an
-  attempt for each time that it is sent.
+  attempt for each time that it is sent. The success rate of the dashboard is the share of
+  the attempts that succeeded, not of the deliveries.
 - **The numbers are counted when you ask.** A request reads the webhooks and the attempts of
   the period, so the longer the period and the more arrived in it, the longer it takes. Postfly
   deletes [old events](configuration.md#old-events) with their attempts, so a period that goes
