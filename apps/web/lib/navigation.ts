@@ -1,6 +1,6 @@
 import {
+  HouseIcon,
   InboxIcon,
-  LayoutDashboardIcon,
   type LucideIcon,
   SendIcon,
   SettingsIcon,
@@ -22,7 +22,7 @@ export type NavItem = {
 /** The pages of the sidebar, in its order. */
 export const MAIN_NAV: readonly NavItem[] = [
   // The page that a visitor starts at, `HOME_PATH`.
-  { title: "Dashboard", href: "/dashboard", icon: LayoutDashboardIcon },
+  { title: "Dashboard", href: "/dashboard", icon: HouseIcon },
   { title: "Events", href: "/events", icon: InboxIcon },
   { title: "Failed deliveries", href: "/failed-deliveries", icon: TriangleAlertIcon },
   // A source is where the webhooks of a sender arrive, so it has the sign of a webhook.
