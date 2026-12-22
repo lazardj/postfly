@@ -362,14 +362,7 @@ class DeployFilesTests {
 
         assertThat(map(job.get("env")).get("COMPOSE_FILE"))
                 .isEqualTo("deploy/compose.yml:deploy/compose.build.yml");
-        List<String> commands = new ArrayList<>();
-        for (Object step : list(job.get("steps"))) {
-            Object run = map(step).get("run");
-            if (run != null) {
-                commands.add((String) run);
-            }
-        }
-        assertThat(commands)
+        assertThat(commandsOfTheDockerJob())
                 .anyMatch(run -> run.startsWith("docker compose up --build --detach --wait"))
                 .anyMatch(run -> run.contains("/data/encryption.key"))
                 .noneMatch(run -> run.contains(".env"))
@@ -379,6 +372,30 @@ class DeployFilesTests {
                 .as("the checkout has no file with settings")
                 .contains("\n.env*\n");
         assertThat(Files.readString(LOAD_TEST_SCRIPT)).doesNotContain("ENCRYPTION_KEY");
+    }
+
+    /**
+     * What the quickstart promises: Postfly, started with no settings, receives a webhook and
+     * delivers it. The test reaches Postfly by the name of its service, at the port of the image.
+     */
+    @Test
+    void ciReceivesAndDeliversAWebhookThroughTheComposeFiles() throws IOException {
+        Path script = ROOT.resolve("deploy/quickstart-test.sh");
+        List<String> commands = commandsOfTheDockerJob();
+        int started = -1;
+        for (int i = 0; i < commands.size() && started < 0; i++) {
+            if (commands.get(i).startsWith("docker compose up --build")) {
+                started = i;
+            }
+        }
+
+        assertThat(started).as("CI starts the Compose files").isNotNegative();
+        assertThat(commands.subList(started, commands.size()))
+                .contains("deploy/quickstart-test.sh");
+        assertThat(script).isExecutable();
+        assertThat(map(compose.get("services"))).containsKey("postfly");
+        assertThat(runtimeStage()).contains("\nEXPOSE 8080\n");
+        assertThat(Files.readString(script)).contains("\nSELF=http://postfly:8080\n");
     }
 
     @Test
@@ -404,6 +421,19 @@ class DeployFilesTests {
     /** The last stage of the Dockerfile: what the image is. */
     private static String runtimeStage() {
         return dockerfile.substring(dockerfile.lastIndexOf("\nFROM "));
+    }
+
+    /** What the job of CI that builds the image runs, step by step. */
+    private static List<String> commandsOfTheDockerJob() throws IOException {
+        Map<String, Object> job = map(map(yaml(Files.readString(CI)).get("jobs")).get("docker"));
+        List<String> commands = new ArrayList<>();
+        for (Object step : list(job.get("steps"))) {
+            Object run = map(step).get("run");
+            if (run != null) {
+                commands.add((String) run);
+            }
+        }
+        return commands;
     }
 
     /** The guides, the workflow and the scripts: what has commands for Compose. */

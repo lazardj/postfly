@@ -154,6 +154,10 @@ jobs:
           curl --fail --silent --show-error "$base/" | grep --quiet '<title>Postfly</title>'
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/nope")
           test "$status" = 404
+      # What the quickstart has a new user do, with no settings: a webhook comes in, signed as
+      # GitHub signs, and is delivered.
+      - name: Receive and deliver a webhook
+        run: deploy/quickstart-test.sh
       # The key is in the volume, for the user that Postfly runs as and nobody else. New
       # containers on the same volumes find it again: without it, Postfly would not start on
       # its database.

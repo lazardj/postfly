@@ -160,6 +160,12 @@ Whole stack, built from the checkout:
   Only the last stage, which copies what they made, is made for each platform.
 - `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
   each other. CI starts the Compose files in a checkout that has no `.env` file.
+- `deploy/quickstart-test.sh` does through the API what the quickstart has a new user do: on a
+  Postfly with no admin yet, it creates one, a source that checks GitHub's signature and a
+  destination, and sends a webhook that has to arrive byte for byte. The destination is a second
+  source of the same Postfly (`http://postfly:8080`), so it needs no other container. CI runs it
+  on the Compose files with no settings. Locally, start it on a Postfly of its own: the Compose
+  file has the name `postfly`, the port 8080 and, with the build file, the image `postfly:local`.
 
 ### Health, metrics and the log
 
