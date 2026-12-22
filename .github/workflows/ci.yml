@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A release runs every check on its tag before it publishes anything (release.yml).
+  workflow_call:
 
 # A newer push to the same branch or pull request replaces the run in progress.
 concurrency:
@@ -119,26 +121,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # The image build needs Maven and every dependency of the backend. A fresh runner has
-      # neither, and Maven Central turns away addresses that download everything again on
-      # every run (HTTP 429). The backend job has just cached these downloads, so they are
-      # restored here and handed to the image build, which then downloads nothing.
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 25
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-      # The Dockerfile keeps Maven's downloads in a build cache at /root/.m2. This fills that
-      # cache, from the same base image as the backend stage so that nothing extra is pulled.
-      - name: Hand the Maven downloads to the image build
-        run: |
-          mkdir -p ~/.m2/repository ~/.m2/wrapper
-          docker buildx build --file - ~/.m2 <<'EOF'
-          FROM eclipse-temurin:25-jdk
-          RUN --mount=type=cache,target=/root/.m2 --mount=type=bind,target=/downloads \
-              cp -R /downloads/repository /downloads/wrapper /root/.m2/
-          EOF
+      # The backend job has just cached the Maven downloads, so the image build needs none.
+      - uses: ./.github/actions/maven-downloads
       # Builds the image and starts it with its database, the way the quickstart does: with no
       # settings. The checkout has no .env file, so Postfly has to make its encryption key.
       - name: Build and start

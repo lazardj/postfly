@@ -6,6 +6,8 @@
 #
 #   deploy/quickstart-test.sh [the address of Postfly, http://localhost:8080 by itself]
 #
+# With EXPECTED_VERSION=0.1.0, it also checks that Postfly says it is that version.
+#
 # The destination is a second source of the same Postfly, which Postfly reaches by the name of
 # its Compose service. What arrives there is stored as well, and is compared with what was sent,
 # byte for byte. Nothing is removed afterwards, so use an instance that is thrown away. It needs
@@ -56,6 +58,13 @@ password=$(openssl rand -hex 24)
 api POST /api/auth/setup "$(jq -n --arg password "$password" \
   '{email: "admin@example.com", password: $password}')" > /dev/null
 echo "Created the admin."
+
+if [ -n "${EXPECTED_VERSION:-}" ]; then
+  shown=$(api GET /api/instance | jq -r .version)
+  [ "$shown" = "$EXPECTED_VERSION" ] \
+    || fail "Postfly says that it is version $shown, and not $EXPECTED_VERSION."
+  echo "Postfly is version $shown."
+fi
 
 secret=$(openssl rand -hex 32)
 github=$(api POST /api/sources "$(jq -n --arg secret "$secret" \

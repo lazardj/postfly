@@ -166,6 +166,19 @@ Whole stack, built from the checkout:
   source of the same Postfly (`http://postfly:8080`), so it needs no other container. CI runs it
   on the Compose files with no settings. Locally, start it on a Postfly of its own: the Compose
   file has the name `postfly`, the port 8080 and, with the build file, the image `postfly:local`.
+- A release is a tag such as `v0.1.0`, with its notes in `CHANGELOG.md`, in a section that
+  starts with `## [0.1.0]` (`.github/scripts/release-notes.sh`). `release.yml` runs every check
+  of CI on the tag (`ci.yml` is a reusable workflow too) and pushes
+  `ghcr.io/<owner>/postfly:0.1.0`, the owner in lowercase, for both platforms. It starts that
+  image with the Compose file alone on an amd64 and an arm64 runner, runs the quickstart test
+  with `EXPECTED_VERSION`, and only then tags it `latest` and creates the GitHub release. A
+  broken image never becomes the one that the Compose file starts.
+- The release logs in to GHCR with `GITHUB_TOKEN`, and has no secret of its own. The jobs that
+  publish have `packages: write`, the others read. `ReleaseWorkflowTests` holds the workflow to
+  this, because it runs for the first time when it publishes.
+- `.github/actions/maven-downloads` hands the Maven downloads of CI's cache to the image build,
+  in CI and in a release. It fills the cache of the builder in use, so a job that sets up a
+  builder of its own does that first.
 
 ### Health, metrics and the log
 
