@@ -444,6 +444,13 @@ Whole stack, built from the checkout:
   fetches. A request that the API refused is not sent again, one that got no answer is, twice.
   What the API refused is not asked for again either when the window gets the focus back
   (`asksOnFocus`): the answer would be the same.
+- What waits for the API has gray bars in its place (`Skeleton`), in a box with
+  `role="status"` and a name that says what loads (`Loading the source`), by which a test finds
+  it: a page until it has its thing, a list until it has its rows, and the choices of a form
+  until it has them. A page that reads its address has the same bars as the fallback of its
+  `Suspense`. The bars go when the API has answered, also when it refused or did not answer. The
+  component that asks the question shows them: one that appears after a failure and asks the
+  same question asks it again (`retryOnMount`), and brings the bars back.
 - The pages for the signed-in admin are in `app/(app)/`, inside `AppShell`: the sidebar (the
   shadcn block `sidebar-07`), a header with the breadcrumbs, and the page. It asks who is
   signed in (`useSession`), shows gray bars and no page until it knows, and sends a visitor
