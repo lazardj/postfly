@@ -6,6 +6,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 
 import { FieldError } from "@workspace/ui/components/field"
+import { Skeleton } from "@workspace/ui/components/skeleton"
 
 import { ConnectionFields } from "@/components/connections/connection-fields"
 import { LinkButton } from "@/components/link-button"
@@ -15,6 +16,24 @@ import { $api } from "@/lib/api/query"
 import { hasPlace, newConnection, newConnectionForm } from "@/lib/connections/form"
 import { rulesProblem } from "@/lib/connections/rules"
 import { connectionPath, connectionsPath } from "@/lib/navigation"
+
+/** The widths of the gray bars that stand for the labels of the first fields. */
+const LABELS = ["w-14", "w-20", "w-12"]
+
+/** Gray bars in the place of the form, until the browser has the address of the page. */
+export function NewConnectionSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the form" className="grid max-w-2xl gap-6">
+      {LABELS.map((width) => (
+        <div key={width} className="grid gap-2">
+          <Skeleton className={`h-4 ${width}`} />
+          <Skeleton className="h-8 w-full sm:w-64" />
+        </div>
+      ))}
+      <Skeleton className="h-40 w-full" />
+    </div>
+  )
+}
 
 /**
  * The form that creates a connection. It starts with the source and the destination that the

@@ -459,6 +459,34 @@ test.describe("the form of a new connection", () => {
     await expect(form.chosen(form.destination)).toHaveText(destination.name)
   })
 
+  test("has gray bars for the sources and the destinations until they are there", async ({
+    page,
+  }) => {
+    const { source, destination } = await endsFor(page)
+    const letSourcesGo = await holdBack(page, "**/api/sources")
+    const letDestinationsGo = await holdBack(page, "**/api/destinations")
+    await page.goto(`/connections/new?source=${source.id}&destination=${destination.id}`)
+    const form = connectionPages(page)
+
+    await expect(form.loadingSources).toBeVisible()
+    await expect(form.loadingDestinations).toBeVisible()
+    await expect(form.source).toHaveCount(0)
+    await expect(form.destination).toHaveCount(0)
+    await expect(form.name).toBeVisible()
+
+    letSourcesGo()
+
+    // An end of the address by its name, and not by its short id first.
+    await expect(form.chosen(form.source)).toHaveText(source.name)
+    await expect(form.loadingSources).toHaveCount(0)
+    await expect(form.loadingDestinations).toBeVisible()
+
+    letDestinationsGo()
+
+    await expect(form.chosen(form.destination)).toHaveText(destination.name)
+    await expect(form.loadingDestinations).toHaveCount(0)
+  })
+
   test("sends every rule as it was typed, and Postfly keeps it so", async ({ page }) => {
     const { source, destination } = await endsFor(page)
     const name = unique("Rules")
@@ -748,6 +776,9 @@ test.describe("the form of a new connection", () => {
     await expect(form.field("Source").getByRole("alert")).toContainText(UNREACHABLE, {
       timeout: 15_000,
     })
+    // The bar goes, also for what did not come, and does not come back.
+    await expect(form.loadingSources).toHaveCount(0)
+    await expect(form.source).toBeVisible()
   })
 
   test("shows below the fields what the API says about no field of the screen", async ({

@@ -71,6 +71,8 @@ export function connectionPages(page: Page) {
     showAll: main.getByRole("link", { name: "Show all connections" }),
     nothing: main.locator('[data-slot="empty"]'),
     loadingList: main.getByRole("status", { name: "Loading connections" }),
+    loadingSources: main.getByRole("status", { name: "Loading the sources" }),
+    loadingDestinations: main.getByRole("status", { name: "Loading the destinations" }),
 
     /** The fields of the form, of a new connection and of one that there is. */
     source: main.getByRole("combobox", { name: "Source" }),

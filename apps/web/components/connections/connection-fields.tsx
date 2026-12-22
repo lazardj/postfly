@@ -11,6 +11,7 @@ import {
   FieldLabel,
 } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
+import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Switch } from "@workspace/ui/components/switch"
 
 import { type Choice, Choose } from "@/components/choose"
@@ -35,6 +36,20 @@ function choicesOf(items: { id: string; name: string }[] | undefined, chosen: st
     : [...choices, { label: shortId(chosen), value: chosen }]
 }
 
+/**
+ * A gray bar in the place of a list to choose from, until the API has said what is in it. An
+ * end that the form starts with would be its short id until then, and the list would be empty.
+ * The field that shows it asks the question, so that the bar goes when the API did not answer
+ * too: a field that appeared then would ask again, and bring the bar back.
+ */
+function ChoicesSkeleton({ what }: { what: string }) {
+  return (
+    <div role="status" aria-label={`Loading the ${what}`}>
+      <Skeleton className="h-8 w-full sm:w-64" />
+    </div>
+  )
+}
+
 /** The source and the destination of a new connection, to choose from those that there are. */
 function EndFields({
   form,
@@ -55,14 +70,18 @@ function EndFields({
     <>
       <Field data-invalid={sourceError === undefined ? undefined : true}>
         <FieldLabel htmlFor={`${id}-source`}>Source</FieldLabel>
-        <Choose
-          id={`${id}-source`}
-          choices={choicesOf(sources.data?.items, form.sourceId)}
-          value={form.sourceId}
-          onChange={(sourceId) => onChange({ ...form, sourceId })}
-          invalid={sourceError !== undefined}
-          placeholder="Choose a source"
-        />
+        {sources.isPending ? (
+          <ChoicesSkeleton what="sources" />
+        ) : (
+          <Choose
+            id={`${id}-source`}
+            choices={choicesOf(sources.data?.items, form.sourceId)}
+            value={form.sourceId}
+            onChange={(sourceId) => onChange({ ...form, sourceId })}
+            invalid={sourceError !== undefined}
+            placeholder="Choose a source"
+          />
+        )}
         <FieldDescription>
           {sources.data?.items.length === 0 ? (
             <>
@@ -82,14 +101,18 @@ function EndFields({
 
       <Field data-invalid={destinationError === undefined ? undefined : true}>
         <FieldLabel htmlFor={`${id}-destination`}>Destination</FieldLabel>
-        <Choose
-          id={`${id}-destination`}
-          choices={choicesOf(destinations.data?.items, form.destinationId)}
-          value={form.destinationId}
-          onChange={(destinationId) => onChange({ ...form, destinationId })}
-          invalid={destinationError !== undefined}
-          placeholder="Choose a destination"
-        />
+        {destinations.isPending ? (
+          <ChoicesSkeleton what="destinations" />
+        ) : (
+          <Choose
+            id={`${id}-destination`}
+            choices={choicesOf(destinations.data?.items, form.destinationId)}
+            value={form.destinationId}
+            onChange={(destinationId) => onChange({ ...form, destinationId })}
+            invalid={destinationError !== undefined}
+            placeholder="Choose a destination"
+          />
+        )}
         <FieldDescription>
           {destinations.data?.items.length === 0 ? (
             <>
