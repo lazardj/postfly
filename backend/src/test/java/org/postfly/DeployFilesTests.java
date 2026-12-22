@@ -220,6 +220,35 @@ class DeployFilesTests {
                 .noneMatch(line -> line.startsWith("VOLUME"));
     }
 
+    /**
+     * A release is built for amd64 and arm64. Its jar and its web UI are the same for both, so they
+     * are built once, on the platform of the machine that builds, and not again in an emulator,
+     * where a build of the backend takes many times as long. The last stage, what the image is, is
+     * made for each platform.
+     */
+    @Test
+    void onlyTheLastStageIsMadeForEachPlatform() {
+        List<String> stages = dockerfile.lines().filter(line -> line.startsWith("FROM ")).toList();
+
+        assertThat(stages).hasSize(3);
+        assertThat(stages.subList(0, stages.size() - 1))
+                .allMatch(stage -> stage.startsWith("FROM --platform=$BUILDPLATFORM "));
+        assertThat(stages.getLast()).doesNotContain("--platform");
+    }
+
+    /** What Postfly says its version is, as {@code postfly.version}: what a release gives. */
+    @Test
+    void buildGivesTheVersionOfAReleaseToMaven() throws IOException {
+        assertThat(Files.readString(Path.of("pom.xml")))
+                .contains("\n    <version>${revision}</version>\n")
+                .containsPattern("\n        <revision>\\d+\\.\\d+\\.\\d+-SNAPSHOT</revision>\n");
+        assertThat(Files.readString(Path.of("src/main/resources/application.yml")))
+                .contains("\n  version: \"@project.version@\"\n");
+        assertThat(dockerfile)
+                .contains("\nARG VERSION\n")
+                .contains(" ${VERSION:+-Drevision=$VERSION} package\n");
+    }
+
     @Test
     void guidesNameTheVolumeTheFolderAndTheUserOfTheImage() throws IOException {
         String guide = inOneLine(Files.readString(GUIDE));

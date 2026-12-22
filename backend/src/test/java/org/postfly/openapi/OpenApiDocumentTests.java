@@ -175,8 +175,9 @@ class OpenApiDocumentTests {
 
     @Test
     void documentNamesTheApiAndTheVersionOfTheBuild() throws IOException {
+        // The version of the pom, which a release replaces with that of its tag.
         Matcher version =
-                Pattern.compile("<artifactId>postfly</artifactId>\\s*<version>([^<]+)</version>")
+                Pattern.compile("<revision>([^<]+)</revision>")
                         .matcher(Files.readString(Path.of("pom.xml")));
         assertThat(version.find()).as("the version in pom.xml").isTrue();
 

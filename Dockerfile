@@ -3,9 +3,17 @@
 # One image with the backend and the web UI inside. Build it from the repository root:
 #
 #   docker build -t postfly .
+#
+# A release gives its version, which Postfly shows, and is built for two platforms:
+#
+#   docker buildx build --build-arg VERSION=0.1.0 --platform linux/amd64,linux/arm64 .
+#
+# The first two stages make the same files on every platform, Java classes and a static web UI,
+# so they run once, on the platform of the machine that builds ($BUILDPLATFORM). Only the last
+# stage is made for each platform, and it only copies them.
 
 # 1. Build the web UI, a static export in apps/web/out.
-FROM node:26-slim AS web
+FROM --platform=$BUILDPLATFORM node:26-slim AS web
 WORKDIR /repo
 ENV CI=true NEXT_TELEMETRY_DISABLED=1 TURBO_TELEMETRY_DISABLED=1
 
@@ -25,8 +33,11 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     && pnpm exec turbo run build --filter=web
 
 # 2. Build the backend jar with the web UI inside it.
-FROM eclipse-temurin:25-jdk AS backend
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS backend
 WORKDIR /repo/backend
+
+# The version of a release, such as 0.1.0. Without it, the jar has the version of the pom.
+ARG VERSION
 
 COPY backend/mvnw ./
 COPY backend/.mvn/ .mvn/
@@ -36,7 +47,7 @@ COPY --from=web /repo/apps/web/out/ src/main/resources/static/
 
 # Tests are skipped here: they need Docker for their database and run in CI instead.
 RUN --mount=type=cache,target=/root/.m2 \
-    ./mvnw --batch-mode --no-transfer-progress -DskipTests package
+    ./mvnw --batch-mode --no-transfer-progress -DskipTests ${VERSION:+-Drevision=$VERSION} package
 
 # Split the jar into layers, so a code change does not re-ship every dependency.
 RUN cp target/postfly-*.jar postfly.jar \

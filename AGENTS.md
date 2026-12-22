@@ -151,6 +151,13 @@ Whole stack, built from the checkout:
   image. CI and the load test build that way.
 - The image has Postfly's data folder at `/data`, owned by the user that it runs as, and
   declares no `VOLUME`. The Compose file mounts the volume `postfly-data` there.
+- The image of a release has the version of its tag: the build argument `VERSION` (`0.1.0`)
+  becomes Maven's `revision`, which is the version of the pom and what Postfly shows
+  (`postfly.version`). A build without it has the version in the pom, a `-SNAPSHOT`.
+- A release is built for `linux/amd64` and `linux/arm64`. The stages that build the jar and the
+  web UI run once, on the platform of the machine that builds (`--platform=$BUILDPLATFORM`):
+  what they make is the same for both, and in an emulator a build takes many times as long.
+  Only the last stage, which copies what they made, is made for each platform.
 - `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
   each other. CI starts the Compose files in a checkout that has no `.env` file.
 
