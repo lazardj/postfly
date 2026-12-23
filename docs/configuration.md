@@ -1,3 +1,9 @@
+---
+title: Configuration
+description: Every setting of Postfly and its default, with the public URL, a reverse proxy, the
+  database, the encryption key, health checks, metrics and the log.
+---
+
 # Configuration
 
 Postfly is configured with environment variables, and starts without any of them. With Docker

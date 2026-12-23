@@ -1,3 +1,9 @@
+---
+title: Retries
+description: When Postfly tries a delivery that failed again, how long it waits in between, and how
+  a destination asks for more time.
+---
+
 # Retries
 
 When an attempt to deliver an event fails, Postfly tries again later. How often it tries and

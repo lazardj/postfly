@@ -1,3 +1,9 @@
+---
+title: Deliveries
+description: What a destination gets from Postfly, how it checks that a request comes from Postfly,
+  and what Postfly makes of the answer.
+---
+
 # Deliveries
 
 When an event matches a connection, Postfly sends it to the destination of that connection.

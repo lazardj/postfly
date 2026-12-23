@@ -1,3 +1,9 @@
+---
+title: Adding a verifier
+description: How to add a verifier for another provider, with one class and its tests in the backend
+  and a few lines in the web app.
+---
+
 # Adding a verifier
 
 A verifier checks that a webhook really comes from the provider that a source expects. Postfly

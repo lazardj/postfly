@@ -83,6 +83,13 @@ Whole stack, built from the checkout:
   `docs/configuration.md`. A link between the guides names a heading as GitHub does
   (`deliveries.md#sending-again`). `DocsLinksTests` follows every one, so reword a heading
   together with the links to it.
+- A guide in `docs/` starts with front matter that has its `title` and a `description`, for the
+  website that publishes the guides, and then with its heading, which is the title
+  (`GuidesTests`). A description is one or two sentences, wrapped as YAML continues a line.
+- A guide says what Postfly does in the words of the web UI, and the tests hold it to the code:
+  `ProvidersGuideTests` what `docs/providers.md` says about the verifiers, and
+  `DeployFilesTests` the commands of `docs/quickstart.md`. What a provider does, such as the
+  names in its dashboard, comes from its current documentation.
 - When unsure about a provider's signature format, a library version or an API, check the
   current official documentation instead of guessing. Use the latest stable versions.
 - A new provider verifier follows `docs/adding-a-verifier.md`. Keep that guide accurate when

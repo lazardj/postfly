@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -39,6 +40,8 @@ class DeployFilesTests {
     private static final Path DOCKERFILE = ROOT.resolve("Dockerfile");
     private static final Path CI = ROOT.resolve(".github/workflows/ci.yml");
     private static final Path GUIDE = ROOT.resolve("docs/configuration.md");
+    private static final Path QUICKSTART = ROOT.resolve("docs/quickstart.md");
+    private static final Pattern SHELL_WORD = Pattern.compile("'([^']*)'|(\\S+)");
 
     /** A file that a command gives to Compose: {@code -f deploy/compose.yml}. */
     private static final Pattern FILE_OPTION =
@@ -418,9 +421,100 @@ class DeployFilesTests {
                                 + " --build`");
     }
 
+    /** As someone starts Postfly who has Docker and nothing else, the quickstart above all. */
+    @Test
+    void quickstartStartsTheComposeFileOfTheRepositoryAsItIs() throws IOException {
+        List<String> commands = codeOf(QUICKSTART, "Start Postfly");
+        Matcher download =
+                Pattern.compile(
+                                "curl -fsSLO https://raw\\.githubusercontent\\.com/([\\w-]+)"
+                                        + "/postfly/main/(\\S+)")
+                        .matcher(commands.get(0));
+
+        assertThat(download.matches()).as(commands.get(0)).isTrue();
+        assertThat(ROOT.resolve(download.group(2)).normalize()).isEqualTo(COMPOSE.normalize());
+        assertThat(COMPOSE.getFileName())
+                .as("a name that Compose finds by itself in the folder")
+                .hasToString("compose.yml");
+        assertThat(postfly.get("image"))
+                .isEqualTo("ghcr.io/" + download.group(1) + "/postfly:latest");
+        assertThat(commands).containsExactly(commands.get(0), "docker compose up -d");
+    }
+
+    /**
+     * The quickstart delivers to Postfly itself, by the name of its service, so that a new user
+     * needs no other program. The test of the quickstart in CI does the same.
+     */
+    @Test
+    void quickstartDeliversToPostflyByTheNameOfItsService() throws IOException {
+        String self = "http://postfly:8080";
+
+        assertThat(inOneLine(Files.readString(QUICKSTART)))
+                .contains("write `" + self + "` in the place of `http://localhost:8080`.");
+        assertThat(map(compose.get("services"))).containsKey("postfly");
+        assertThat(list(postfly.get("ports"))).containsExactly("8080:8080");
+        assertThat(Files.readString(ROOT.resolve("deploy/quickstart-test.sh")))
+                .contains("\nSELF=" + self + "\n");
+    }
+
+    /** Postfly without Compose starts as the Compose file starts it, with a database of its own. */
+    @Test
+    void dockerRunOfTheQuickstartStartsPostflyAsTheComposeFileDoes() throws IOException {
+        List<String> words = new ArrayList<>();
+        Matcher word =
+                SHELL_WORD.matcher(
+                        String.join(" ", codeOf(QUICKSTART, "Without Compose")).replace("\\", ""));
+        while (word.find()) {
+            words.add(word.group(1) != null ? word.group(1) : word.group(2));
+        }
+        Map<String, String> options = new LinkedHashMap<>();
+        List<String> settings = new ArrayList<>();
+        for (int i = 2; i < words.size() - 1; i++) {
+            String option = words.get(i);
+            if (option.equals("-e")) {
+                String setting = words.get(++i);
+                settings.add(setting.substring(0, setting.indexOf('=')));
+            } else if (option.startsWith("-") && !option.equals("-d")) {
+                options.put(option, words.get(++i));
+            }
+        }
+
+        assertThat(words.subList(0, 2)).containsExactly("docker", "run");
+        assertThat(words.getLast()).isEqualTo(postfly.get("image"));
+        assertThat(settings)
+                .containsExactlyInAnyOrder(
+                        "POSTFLY_DATABASE_URL",
+                        "POSTFLY_DATABASE_USERNAME",
+                        "POSTFLY_DATABASE_PASSWORD");
+        assertThat(map(postfly.get("environment"))).containsKeys(settings.toArray(String[]::new));
+        assertThat(options)
+                .containsEntry("--name", "postfly")
+                .containsEntry("--restart", String.valueOf(postfly.get("restart")))
+                .containsEntry(
+                        "--stop-timeout",
+                        String.valueOf(postfly.get("stop_grace_period")).replace("s", ""))
+                .containsEntry("-p", String.valueOf(list(postfly.get("ports")).getFirst()))
+                .containsEntry("-v", String.valueOf(list(postfly.get("volumes")).getFirst()));
+        assertThat(inOneLine(Files.readString(QUICKSTART)))
+                .contains("It needs PostgreSQL 18 or newer");
+    }
+
     /** The last stage of the Dockerfile: what the image is. */
     private static String runtimeStage() {
         return dockerfile.substring(dockerfile.lastIndexOf("\nFROM "));
+    }
+
+    /** The lines of the first block of shell commands below a heading of the second level. */
+    private static List<String> codeOf(Path guide, String heading) throws IOException {
+        String text = Files.readString(guide);
+        int start = text.indexOf("\n## " + heading + "\n");
+        assertThat(start).as("%s has a section %s", guide, heading).isPositive();
+        int block = text.indexOf("```sh\n", start) + "```sh\n".length();
+        int end = text.indexOf("\n## ", start + 1);
+        assertThat(block)
+                .as("%s has commands", heading)
+                .isBetween(start, end < 0 ? text.length() : end);
+        return text.substring(block, text.indexOf("\n```\n", block)).lines().toList();
     }
 
     /** What the job of CI that builds the image runs, step by step. */
