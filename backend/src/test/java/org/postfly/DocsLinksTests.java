@@ -80,7 +80,9 @@ class DocsLinksTests {
                 .contains(
                         "README.md: brand/postfly-logo-dark.svg",
                         "README.md: brand/postfly-logo-light.svg",
-                        "README.md: " + DIAGRAM);
+                        "README.md: " + DIAGRAM,
+                        "README.md: .github/assets/screenshot-light.png",
+                        "README.md: .github/assets/screenshot-dark.png");
     }
 
     /**
@@ -129,6 +131,7 @@ class DocsLinksTests {
         assumeTrue(Files.exists(ROOT.resolve("docs")), "the docs are not next to the backend");
         List<Path> pages = new ArrayList<>();
         pages.add(ROOT.resolve("README.md"));
+        pages.add(ROOT.resolve("CONTRIBUTING.md"));
         pages.add(ROOT.resolve("AGENTS.md"));
         pages.add(ROOT.resolve("deploy/loadtest/README.md"));
         try (Stream<Path> docs = Files.list(ROOT.resolve("docs"))) {

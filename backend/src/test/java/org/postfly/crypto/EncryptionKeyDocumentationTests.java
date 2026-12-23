@@ -19,7 +19,7 @@ import org.springframework.mock.env.MockEnvironment;
 class EncryptionKeyDocumentationTests {
 
     private static final Path GUIDE = Path.of("..", "docs", "configuration.md");
-    private static final Path README = Path.of("..", "README.md");
+    private static final Path CONTRIBUTING = Path.of("..", "CONTRIBUTING.md");
     private static final String HEADING = "## Encryption key";
 
     private String guide;
@@ -95,10 +95,10 @@ class EncryptionKeyDocumentationTests {
     }
 
     @Test
-    void readmeNamesTheKeyFileOfABackendThatIsStartedInItsFolder() throws IOException {
-        assumeTrue(Files.exists(README), "README.md is not next to the backend folder");
+    void contributingGuideNamesTheKeyFileOfABackendThatIsStartedInItsFolder() throws IOException {
+        assumeTrue(Files.exists(CONTRIBUTING), "CONTRIBUTING.md is not next to the backend folder");
 
-        assertThat(Files.readString(README))
+        assertThat(Files.readString(CONTRIBUTING))
                 .contains("keeps it\nin `backend/data/" + KeyFile.NAME + "`.");
     }
 

@@ -31,7 +31,7 @@ container.
 - `./mvnw verify`: compile, run the tests and check the formatting.
 - `./mvnw spotless:apply`: format the Java code.
 - `./mvnw spring-boot:run`: start the app on port 8080. It expects PostgreSQL on
-  `localhost:5432` (see the README). Without `POSTFLY_ENCRYPTION_KEY` it makes a key on its
+  `localhost:5432` (see `CONTRIBUTING.md`). Without `POSTFLY_ENCRYPTION_KEY` it makes a key on its
   first start and keeps it in `backend/data/`.
 - `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container and a
   fixed test key.
@@ -86,6 +86,9 @@ Whole stack, built from the checkout:
 - A guide in `docs/` starts with front matter that has its `title` and a `description`, for the
   website that publishes the guides, and then with its heading, which is the title
   (`GuidesTests`). A description is one or two sentences, wrapped as YAML continues a line.
+  The README lists every guide in its table, by its title and with a sentence.
+- The README is for those who run Postfly: its start is the one of `docs/quickstart.md`
+  (`DeployFilesTests`). How to build, test and change Postfly is in `CONTRIBUTING.md`.
 - A guide says what Postfly does in the words of the web UI, and the tests hold it to the code:
   `ProvidersGuideTests` what `docs/providers.md` says about the verifiers, and
   `DeployFilesTests` the commands of `docs/quickstart.md` and `docs/backup-and-upgrade.md` and
@@ -739,6 +742,10 @@ Whole stack, built from the checkout:
   it is, as an image (`<img>`): GitHub plays the CSS animations of an SVG in an image, and
   strips an `<svg>` or a `<style>` that is pasted into Markdown. Don't edit it by hand. An
   image in a guide is a file in the repository, and `DocsLinksTests` looks for each one.
+- The screenshot of the README (`.github/assets/screenshot-light.png` and `-dark.png`, chosen
+  by the theme of the reader) is the page of an event, as `e2e/readme-screenshot.spec.ts`
+  makes it. Never edit it by hand. When that page looks different, take it again with
+  `POSTFLY_SCREENSHOTS=1 pnpm --filter web e2e readme-screenshot`.
 - No hard-coded hex colors in components. Use the theme tokens from
   `packages/ui/src/styles/globals.css` or Tailwind's `orange` and `stone` classes.
 - Orange is for Postfly and for what the admin does, never for a state. A state has a color

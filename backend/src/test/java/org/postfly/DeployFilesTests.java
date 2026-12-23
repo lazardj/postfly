@@ -45,6 +45,8 @@ class DeployFilesTests {
     private static final Path QUICKSTART = ROOT.resolve("docs/quickstart.md");
     private static final Path SECURITY = ROOT.resolve("docs/security.md");
     private static final Path BACKUP = ROOT.resolve("docs/backup-and-upgrade.md");
+    private static final Path README = ROOT.resolve("README.md");
+    private static final Path CONTRIBUTING = ROOT.resolve("CONTRIBUTING.md");
     private static final Pattern SHELL_WORD = Pattern.compile("'([^']*)'|(\\S+)");
 
     /** A file that a command gives to Compose: {@code -f deploy/compose.yml}. */
@@ -116,9 +118,13 @@ class DeployFilesTests {
     @Test
     void composeFileStartsTheReleasedImage() throws IOException {
         Matcher repository =
-                Pattern.compile("git clone https://github\\.com/([\\w-]+)/postfly\\.git")
-                        .matcher(Files.readString(ROOT.resolve("README.md")));
-        assertThat(repository.find()).as("the README says where the repository is").isTrue();
+                Pattern.compile(
+                                "https://raw\\.githubusercontent\\.com/([\\w-]+)/postfly/main/"
+                                        + "deploy/compose\\.yml")
+                        .matcher(Files.readString(README));
+        assertThat(repository.find()).as("the README says where the Compose file is").isTrue();
+        assertThat(Files.readString(CONTRIBUTING))
+                .contains("git clone https://github.com/" + repository.group(1) + "/postfly.git");
 
         assertThat(postfly.get("image"))
                 .isEqualTo("ghcr.io/" + repository.group(1) + "/postfly:latest");
@@ -342,8 +348,8 @@ class DeployFilesTests {
         assertThat(named)
                 .as("the files that were looked for")
                 .contains(
-                        "README.md: deploy/compose.yml",
-                        "README.md: deploy/compose.build.yml",
+                        "CONTRIBUTING.md: deploy/compose.yml",
+                        "CONTRIBUTING.md: deploy/compose.build.yml",
                         "AGENTS.md: deploy/compose.build.yml",
                         "docs/configuration.md: deploy/compose.yml",
                         "deploy/compose.build.yml: deploy/compose.build.yml",
@@ -405,15 +411,16 @@ class DeployFilesTests {
         assertThat(Files.readString(script)).contains("\nSELF=http://postfly:8080\n");
     }
 
+    /**
+     * The README starts Postfly as the quickstart does, and the guide to contributing builds it
+     * from the checkout.
+     */
     @Test
-    void readmeStartsPostflyWithoutAStepThatSetsItUp() throws IOException {
-        String readme = Files.readString(ROOT.resolve("README.md"));
-        int start = readme.indexOf("\n## Run it\n");
-        assertThat(start).as("the README says how to run it").isPositive();
-        String run = readme.substring(start, readme.indexOf("\n## ", start + 1));
-        String commands = run.substring(run.indexOf("```sh\n") + 6, run.indexOf("\n```\n"));
-
-        assertThat(commands.lines())
+    void readmeStartsPostflyAsTheQuickstartDoes() throws IOException {
+        assertThat(codeOf(README, "Quickstart")).isEqualTo(codeOf(QUICKSTART, "Start Postfly"));
+        assertThat(blockAfter(README, "### With a PostgreSQL of your own", "sh"))
+                .isEqualTo(blockAfter(QUICKSTART, "\n## Without Compose\n", "sh"));
+        assertThat(codeOf(CONTRIBUTING, "Development"))
                 .containsExactly(
                         "git clone https://github.com/postflyhq/postfly.git",
                         "cd postfly",
@@ -624,7 +631,8 @@ class DeployFilesTests {
     /** The guides, the workflow and the scripts: what has commands for Compose. */
     private static List<Path> filesWithCommands() throws IOException {
         List<Path> files = new ArrayList<>();
-        files.add(ROOT.resolve("README.md"));
+        files.add(README);
+        files.add(CONTRIBUTING);
         files.add(ROOT.resolve("AGENTS.md"));
         files.add(ROOT.resolve("deploy/loadtest/README.md"));
         files.add(LOAD_TEST_SCRIPT);

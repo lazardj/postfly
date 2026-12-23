@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -22,6 +23,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 class GuidesTests {
 
     private static final Path DOCS = Path.of("..", "docs");
+    private static final Path README = Path.of("..", "README.md");
 
     /** About as much as a search engine shows of a page. */
     private static final int LONGEST_DESCRIPTION = 160;
@@ -58,6 +60,33 @@ class GuidesTests {
                         "Providers",
                         "Security",
                         "Backup and upgrade");
+    }
+
+    /** The README lists every guide in its table, by its title, with what it is about. */
+    @Test
+    void readmeListsEveryGuideByItsTitle() throws IOException {
+        String readme = Files.readString(README);
+        List<String> listed = new ArrayList<>();
+        for (Path guide : guides()) {
+            String text = Files.readString(guide);
+            String title =
+                    (String) yaml(text.substring(4, text.indexOf("\n---\n", 3))).get("title");
+            String name = guide.getFileName().toString();
+
+            assertThat(readme)
+                    .as("the README lists %s", name)
+                    .containsPattern(
+                            "\n\\| \\["
+                                    + Pattern.quote(title)
+                                    + "\\]\\(docs/"
+                                    + Pattern.quote(name)
+                                    + "\\) +\\| [^|\n]+\\. +\\|\n");
+            listed.add(name);
+        }
+
+        assertThat(readme.split("\\]\\(docs/[\\w-]+\\.md\\) +\\|", -1))
+                .as("a row for each guide, and no other")
+                .hasSize(listed.size() + 1);
     }
 
     private static List<Path> guides() throws IOException {
