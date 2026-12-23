@@ -21,9 +21,10 @@ A webhook without a signature, or with a wrong one, is refused with `401`, and n
 stored. So is every webhook of a source that checks a signature and has no secret.
 
 A provider on the internet needs an address of Postfly that the internet reaches: a server with
-a domain name, a [reverse proxy](configuration.md#behind-a-reverse-proxy) with HTTPS, and
+a domain name, a reverse proxy with HTTPS, and
 [`POSTFLY_PUBLIC_URL`](configuration.md#the-public-url) set to that address, so that the page of
-a source shows the URL that the provider is given.
+a source shows the URL that the provider is given. [HTTPS with Caddy](security.md#https-with-caddy)
+sets all of this up.
 
 Postfly answers a webhook as soon as it has stored it, and delivers it afterwards. A provider
 that waits only a few seconds for an answer never waits for your app.

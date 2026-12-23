@@ -30,7 +30,7 @@ same time.
 - **At least once.** A destination can get the same delivery more than once: when its answer
   does not come in time, or when [an attempt is cut off](#when-an-attempt-is-cut-off) before
   the answer is stored. The header `Idempotency-Key` is there for that, see
-  [below](#3-the-headers-of-postfly).
+  [Handling a delivery once](#handling-a-delivery-once).
 
 How many deliveries an instance sends at once, and how often it looks at the queue, is in
 [Configuration](configuration.md#the-delivery-worker).
@@ -106,8 +106,51 @@ is sent as UTF-8.
 | `Postfly-Test` | `true`. Only on [a test request](#a-test-request), which carries no event. |
 
 Postfly tries a delivery again when it gets no answer in time, and the destination may have
-done its work by then. A destination that must not do the same work twice can remember the
-`Idempotency-Key` of what it has handled, and answer a request that it knows with `200`.
+done its work by then: see [Handling a delivery once](#handling-a-delivery-once).
+
+## Handling a delivery once
+
+Postfly delivers at least once. A destination can get a delivery again: when its answer did not
+come in time, when [an attempt was cut off](#when-an-attempt-is-cut-off), and after a backup of
+the database was restored. Much of what a destination does with an event can happen twice
+without harm. For the rest, there is `Idempotency-Key`:
+
+- **It names the event and the connection:** the id of the event, a colon, and the id of the
+  connection. Every attempt of a delivery has the same key, and so has a retry or a replay of it
+  ([What the destination gets](#what-the-destination-gets)).
+- **An event has a key for each connection.** An event that goes to two destinations, or through
+  two connections to one destination, has a key for each.
+
+A destination that must not do the same work twice keeps the keys of what it handled, in the
+transaction that does the work. With PostgreSQL, a table:
+
+```sql
+CREATE TABLE handled_webhooks (
+  idempotency_key text PRIMARY KEY,
+  handled_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
+The transaction that handles a delivery starts with the key:
+
+```sql
+INSERT INTO handled_webhooks (idempotency_key) VALUES ($1) ON CONFLICT DO NOTHING;
+```
+
+- **The insert added a row:** the delivery is new. Do the work, commit, and answer `200`.
+- **The insert added no row:** the delivery was handled before. Answer `200` and do nothing
+  else.
+- **The work failed:** the transaction is rolled back, the key with it, and the next attempt
+  does the work.
+
+The same delivery at the same moment waits at the insert until the first one has committed or
+rolled back, and then finds the key or adds it. Keep a key at least as long as Postfly keeps the
+event ([Old events](configuration.md#old-events)): its event can be replayed as long as it is
+there.
+
+Deliveries do not come in the order in which their events came
+([When a delivery is sent](#when-a-delivery-is-sent)). A destination that needs an order goes by
+what the event says, such as a time or a version that the provider put in it.
 
 ## Checking that a request comes from Postfly
 

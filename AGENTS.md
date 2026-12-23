@@ -88,8 +88,10 @@ Whole stack, built from the checkout:
   (`GuidesTests`). A description is one or two sentences, wrapped as YAML continues a line.
 - A guide says what Postfly does in the words of the web UI, and the tests hold it to the code:
   `ProvidersGuideTests` what `docs/providers.md` says about the verifiers, and
-  `DeployFilesTests` the commands of `docs/quickstart.md`. What a provider does, such as the
-  names in its dashboard, comes from its current documentation.
+  `DeployFilesTests` the commands of `docs/quickstart.md` and `docs/backup-and-upgrade.md` and
+  the Caddy files of `docs/security.md`. What a provider or a tool does, such as the names in
+  its dashboard, comes from its current documentation. A command or a file of a guide is tried
+  as it stands, on a Compose project of its own, before it goes in.
 - When unsure about a provider's signature format, a library version or an API, check the
   current official documentation instead of guessing. Use the latest stable versions.
 - A new provider verifier follows `docs/adding-a-verifier.md`. Keep that guide accurate when

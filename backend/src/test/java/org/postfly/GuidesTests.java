@@ -51,7 +51,13 @@ class GuidesTests {
         }
 
         assertThat(titles).as("a title for each guide").doesNotHaveDuplicates();
-        assertThat(titles).contains("Quickstart", "Configuration", "Providers");
+        assertThat(titles)
+                .contains(
+                        "Quickstart",
+                        "Configuration",
+                        "Providers",
+                        "Security",
+                        "Backup and upgrade");
     }
 
     private static List<Path> guides() throws IOException {

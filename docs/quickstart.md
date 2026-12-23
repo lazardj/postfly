@@ -24,8 +24,9 @@ PostgreSQL database, each in a container of its own. Postfly takes requests once
 `docker compose ps` shows it as `healthy`, usually in less than a minute.
 
 On its first start, Postfly makes the key that it encrypts the stored secrets with, and keeps it
-in the volume `postfly-data`. Back that volume up together with the database: without the key,
-the secrets in the database cannot be read. See [Encryption key](configuration.md#encryption-key).
+in the volume `postfly-data`. Back the key up together with the database: without it, the
+secrets in the database cannot be read. [Backup and upgrade](backup-and-upgrade.md) has the
+commands.
 
 ## Create the admin account
 
@@ -100,10 +101,10 @@ the secret of the source does not get in.
 ## Point GitHub at it
 
 GitHub sends its webhooks from the internet, so it needs an address of Postfly that the internet
-reaches. Run Postfly on a server with a domain name, behind a
-[reverse proxy](configuration.md#behind-a-reverse-proxy) that has HTTPS, and set
-[`POSTFLY_PUBLIC_URL`](configuration.md#the-public-url) to that address. The web UI then shows
-the URLs of the sources with it.
+reaches. Run Postfly on a server with a domain name, behind a reverse proxy that has HTTPS,
+and set [`POSTFLY_PUBLIC_URL`](configuration.md#the-public-url) to that address. The web UI then
+shows the URLs of the sources with it. [HTTPS with Caddy](security.md#https-with-caddy) does
+both, with two more files next to `compose.yml`.
 
 Settings go in a file named `.env` next to `compose.yml`, one `NAME=value` on a line, and
 `docker compose up -d` starts Postfly again with them. [Configuration](configuration.md) has
@@ -165,4 +166,5 @@ volumes stay, with the events, the settings and the encryption key, and `docker 
 starts again where it stopped.
 
 `docker compose down --volumes` deletes them as well. Postfly then starts as a new one, without
-an admin.
+an admin. [Backup and upgrade](backup-and-upgrade.md) says how to keep what Postfly has, and how
+to move to a new version.
