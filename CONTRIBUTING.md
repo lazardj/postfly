@@ -1,7 +1,8 @@
 # Contributing to Postfly
 
 Contributions are welcome: a bug report, a fix, a better guide, or a verifier for another
-provider. This page says how to build Postfly, how to run its checks, and how to send a change.
+provider. This page says how to build Postfly, how to run its checks, how to send a change, and
+how a release is made.
 
 ## Before you start
 
@@ -13,6 +14,8 @@ provider. This page says how to build Postfly, how to run its checks, and how to
 - **The conventions of the project are in [AGENTS.md](AGENTS.md):** how the code is laid out,
   how it is tested, and the rules that each part keeps. People and coding agents follow the same
   file.
+- **A vulnerability is reported privately,** as [SECURITY.md](SECURITY.md) says, and not in an
+  issue.
 
 ## Development
 
@@ -137,3 +140,38 @@ the result, and has the numbers of the last measured run.
 
 To add signature verification for another provider, follow
 [docs/adding-a-verifier.md](docs/adding-a-verifier.md).
+
+## Making a release
+
+A release is a tag, such as `v0.1.0`. The workflow `.github/workflows/release.yml` does the
+rest, and publishes nothing until every check has passed.
+
+1. In a pull request, write the notes of the release into [CHANGELOG.md](CHANGELOG.md), under
+   a heading with the version and the day, such as `## [0.2.0] - 2027-02-01`. Say there what
+   an upgrade changes, such as a setting or a part of the API. The workflow refuses a release
+   without notes, and the notes become the text of the GitHub release.
+2. Once the pull request is merged, tag its commit on `main` and push the tag:
+
+   ```sh
+   git switch main
+   git pull
+   git tag -a v0.2.0 -m "Postfly 0.2.0"
+   git push origin v0.2.0
+   ```
+
+3. The workflow runs every check of CI and pushes the image `ghcr.io/postflyhq/postfly:0.2.0`
+   for `linux/amd64` and `linux/arm64`. It starts it with the Compose file on both, as the
+   quickstart does, and sends a webhook through it. Only then does it give the image the tag
+   `latest`, which the Compose file starts, and create the GitHub release.
+4. When a job fails for a reason outside Postfly, such as the network, run the failed jobs
+   again. When Postfly is the reason, fix it and release the next version: a tag that was
+   pushed stays where it is.
+5. Set the version of the pom (`revision` in `backend/pom.xml`) to the next version, such as
+   `0.3.0-SNAPSHOT`, so that a build from the checkout is not taken for the release.
+
+After the first release, the package of the image is private, as every new package on GitHub
+is. Make it public, so that the Compose file can pull it without a sign-in: on the page of the
+organization, open **Packages** and **postfly**, then **Package settings**, and under **Danger
+Zone** choose **Change visibility** and **Public**. The organization has to allow public
+packages first: in its **Settings**, under **Packages**, **Package creation** has **Public**. A
+package that is public cannot be made private again.

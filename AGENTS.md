@@ -82,13 +82,20 @@ Whole stack, built from the checkout:
 - Update the docs in the same pull request as the behavior change. Every setting is listed in
   `docs/configuration.md`. A link between the guides names a heading as GitHub does
   (`deliveries.md#sending-again`). `DocsLinksTests` follows every one, so reword a heading
-  together with the links to it.
+  together with the links to it. A guide links a file outside `docs/`, such as `SECURITY.md`,
+  by its address on GitHub (`https://github.com/postflyhq/postfly/blob/main/SECURITY.md`),
+  because the website publishes the guides alone. `DocsLinksTests` follows such a link too.
 - A guide in `docs/` starts with front matter that has its `title` and a `description`, for the
   website that publishes the guides, and then with its heading, which is the title
   (`GuidesTests`). A description is one or two sentences, wrapped as YAML continues a line.
   The README lists every guide in its table, by its title and with a sentence.
 - The README is for those who run Postfly: its start is the one of `docs/quickstart.md`
-  (`DeployFilesTests`). How to build, test and change Postfly is in `CONTRIBUTING.md`.
+  (`DeployFilesTests`). How to build, test and change Postfly is in `CONTRIBUTING.md`, and how
+  to report a vulnerability in `SECURITY.md`.
+- A new issue starts with a form of `.github/ISSUE_TEMPLATE`, and a vulnerability goes to
+  `SECURITY.md` instead. GitHub leaves out a form that it cannot read, so `IssueTemplatesTests`
+  holds the forms to its schema. A form links a file by its address on GitHub, as a guide does:
+  a relative link leads nowhere from an issue.
 - A guide says what Postfly does in the words of the web UI, and the tests hold it to the code:
   `ProvidersGuideTests` what `docs/providers.md` says about the verifiers, and
   `DeployFilesTests` the commands of `docs/quickstart.md` and `docs/backup-and-upgrade.md` and
@@ -185,6 +192,9 @@ Whole stack, built from the checkout:
   image with the Compose file alone on an amd64 and an arm64 runner, runs the quickstart test
   with `EXPECTED_VERSION`, and only then tags it `latest` and creates the GitHub release. A
   broken image never becomes the one that the Compose file starts.
+- `CONTRIBUTING.md` says how to make a release. Every section of `CHANGELOG.md` is a release,
+  the newest first, with its version and its day (`## [0.1.0] - 2026-12-23`) and with notes, so
+  that a tag finds them (`ReleaseWorkflowTests`). There is no section for what is not released.
 - The release logs in to GHCR with `GITHUB_TOKEN`, and has no secret of its own. The jobs that
   publish have `packages: write`, the others read. `ReleaseWorkflowTests` holds the workflow to
   this, because it runs for the first time when it publishes.

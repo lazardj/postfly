@@ -5,12 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
+import java.lang.module.ModuleDescriptor.Version;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,6 +36,9 @@ class ReleaseWorkflowTests {
     private static final Path RELEASE = ROOT.resolve(".github/workflows/release.yml");
     private static final Path CI = ROOT.resolve(".github/workflows/ci.yml");
     private static final Path NOTES = ROOT.resolve(".github/scripts/release-notes.sh");
+    private static final Path CHANGELOG = ROOT.resolve("CHANGELOG.md");
+    private static final Pattern SECTION =
+            Pattern.compile("## \\[(\\d+\\.\\d+\\.\\d+)\\] - (\\d{4}-\\d{2}-\\d{2})");
 
     private static Map<String, Object> workflow;
     private static Map<String, Object> jobs;
@@ -217,6 +224,39 @@ class ReleaseWorkflowTests {
 
         assertThat(result.status()).isEqualTo(1);
         assertThat(result.output()).contains("has no notes for 0.1.0");
+    }
+
+    /**
+     * A tag finds the notes of its release, from the first one on: every section of the changelog
+     * is a release with its version and its day, the newest first, and has notes.
+     */
+    @Test
+    void changelogHasNotesForEveryReleaseThatItNames() throws IOException, InterruptedException {
+        List<String> versions = new ArrayList<>();
+        Version before = null;
+        LocalDate dayBefore = LocalDate.MIN;
+        // From the bottom up: the oldest release first.
+        for (String line : Files.readAllLines(CHANGELOG).reversed()) {
+            if (!line.startsWith("## ")) {
+                continue;
+            }
+            Matcher release = SECTION.matcher(line);
+            assertThat(release.matches()).as("a release and its day: %s", line).isTrue();
+            Version version = Version.parse(release.group(1));
+            LocalDate day = LocalDate.parse(release.group(2));
+            assertThat(before == null || version.compareTo(before) > 0)
+                    .as("%s is newer than the release below it", line)
+                    .isTrue();
+            assertThat(day).as("the day of %s", line).isAfterOrEqualTo(dayBefore);
+            before = version;
+            dayBefore = day;
+            versions.add(release.group(1));
+
+            Result notes = notes(release.group(1), CHANGELOG);
+            assertThat(notes.status()).as("the notes of %s: %s", line, notes.output()).isZero();
+        }
+
+        assertThat(versions).as("the releases, the oldest first").startsWith("0.1.0");
     }
 
     // Helpers

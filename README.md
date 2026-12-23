@@ -119,6 +119,8 @@ Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to build 
 run its checks and how to send a change. Sign off your commits with `git commit -s` to certify
 the [Developer Certificate of Origin](https://developercertificate.org/). There is no CLA.
 
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) says, and not in an issue.
+
 ## License
 
 Postfly is licensed under the [Apache License 2.0](LICENSE). See also [NOTICE](NOTICE).

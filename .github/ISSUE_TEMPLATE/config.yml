@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/postflyhq/postfly/blob/main/SECURITY.md
+    about: Privately, as SECURITY.md says, and not in an issue.
+  - name: Read the guides
+    url: https://github.com/postflyhq/postfly/tree/main/docs
+    about: How to run Postfly, the providers, deliveries, settings and the API.

@@ -206,3 +206,9 @@ anyone, and say no more than whether Postfly is up. The metrics, `/actuator/prom
 open only to the token in `POSTFLY_METRICS_TOKEN`, and closed while it is not set. Every other
 URL under `/actuator/` is closed. See [Health checks](configuration.md#health-checks) and
 [Metrics](configuration.md#metrics).
+
+## Reporting a vulnerability
+
+Report a vulnerability privately, as
+[SECURITY.md](https://github.com/postflyhq/postfly/blob/main/SECURITY.md) says, and not in an
+issue. It also says what counts as one.
