@@ -1,0 +1,32 @@
+name: Feature request
+description: Something that Postfly could do, or do better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Postfly is for the webhooks that come to you, and a few things are left out on purpose:
+        see [Out of scope for
+        v0.1](https://github.com/postflyhq/postfly/blob/main/AGENTS.md#out-of-scope-for-v01).
+        If your idea is one of them, tell us why it matters to you anyway. Signature
+        verification for another provider starts with [Adding a
+        verifier](https://github.com/postflyhq/postfly/blob/main/docs/adding-a-verifier.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what is in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How Postfly could help, such as a setting, a page or a request of the API.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do now
+      description: How you get around it today, if you do.

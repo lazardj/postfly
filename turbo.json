@@ -17,7 +17,11 @@
       "dependsOn": ["^typecheck", "build"]
     },
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/brand/**", "$TURBO_ROOT$/README.md"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/brand/**", "$TURBO_ROOT$/CONTRIBUTING.md"]
+    },
+    "e2e": {
+      "cache": false,
+      "passThroughEnv": ["POSTFLY_SCREENSHOTS"]
     },
     "dev": {
       "cache": false,

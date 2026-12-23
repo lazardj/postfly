@@ -1,0 +1,28 @@
+name: Hand the Maven downloads to the image build
+description: >-
+  Restores the Maven downloads that the backend job cached and puts them into the build cache
+  of the Dockerfile, so that the image build downloads nothing. It fills the cache of the
+  builder that is in use, so a workflow that sets up a builder of its own does that first.
+
+# The image build needs Maven and every dependency of the backend. A fresh runner has neither,
+# and Maven Central turns away addresses that download everything again on every run (HTTP 429).
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 25
+        cache: maven
+        cache-dependency-path: backend/pom.xml
+    # The Dockerfile keeps Maven's downloads in a build cache at /root/.m2. This fills that
+    # cache, from the same base image as the backend stage so that nothing extra is pulled.
+    - name: Fill the build cache
+      shell: bash
+      run: |
+        mkdir -p ~/.m2/repository ~/.m2/wrapper
+        docker buildx build --file - ~/.m2 <<'EOF'
+        FROM eclipse-temurin:25-jdk
+        RUN --mount=type=cache,target=/root/.m2 --mount=type=bind,target=/downloads \
+            cp -R /downloads/repository /downloads/wrapper /root/.m2/
+        EOF

@@ -90,9 +90,11 @@ describe("the links of the user menu", () => {
     expect(API_KEYS_PATH.split("#")[0]).toBe(SETTINGS_NAV.href)
   })
 
-  test("lead to the guides in the repository that the README names", () => {
-    const readme = readFileSync(new URL("README.md", ROOT), "utf8")
-    const repository = /git clone (https:\/\/github\.com\/[\w-]+\/[\w-]+)\.git/.exec(readme)?.[1]
+  test("lead to the guides in the repository that CONTRIBUTING.md names", () => {
+    const contributing = readFileSync(new URL("CONTRIBUTING.md", ROOT), "utf8")
+    const repository = /git clone (https:\/\/github\.com\/[\w-]+\/[\w-]+)\.git/.exec(
+      contributing
+    )?.[1]
 
     expect(repository).toBeDefined()
     expect(DOCS_URL).toBe(`${repository}/tree/main/docs`)

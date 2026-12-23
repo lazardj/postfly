@@ -31,7 +31,7 @@ container.
 - `./mvnw verify`: compile, run the tests and check the formatting.
 - `./mvnw spotless:apply`: format the Java code.
 - `./mvnw spring-boot:run`: start the app on port 8080. It expects PostgreSQL on
-  `localhost:5432` (see the README). Without `POSTFLY_ENCRYPTION_KEY` it makes a key on its
+  `localhost:5432` (see `CONTRIBUTING.md`). Without `POSTFLY_ENCRYPTION_KEY` it makes a key on its
   first start and keeps it in `backend/data/`.
 - `./mvnw spring-boot:test-run`: start the app with a throwaway PostgreSQL container and a
   fixed test key.
@@ -82,7 +82,26 @@ Whole stack, built from the checkout:
 - Update the docs in the same pull request as the behavior change. Every setting is listed in
   `docs/configuration.md`. A link between the guides names a heading as GitHub does
   (`deliveries.md#sending-again`). `DocsLinksTests` follows every one, so reword a heading
-  together with the links to it.
+  together with the links to it. A guide links a file outside `docs/`, such as `SECURITY.md`,
+  by its address on GitHub (`https://github.com/postflyhq/postfly/blob/main/SECURITY.md`),
+  because the website publishes the guides alone. `DocsLinksTests` follows such a link too.
+- A guide in `docs/` starts with front matter that has its `title` and a `description`, for the
+  website that publishes the guides, and then with its heading, which is the title
+  (`GuidesTests`). A description is one or two sentences, wrapped as YAML continues a line.
+  The README lists every guide in its table, by its title and with a sentence.
+- The README is for those who run Postfly: its start is the one of `docs/quickstart.md`
+  (`DeployFilesTests`). How to build, test and change Postfly is in `CONTRIBUTING.md`, and how
+  to report a vulnerability in `SECURITY.md`.
+- A new issue starts with a form of `.github/ISSUE_TEMPLATE`, and a vulnerability goes to
+  `SECURITY.md` instead. GitHub leaves out a form that it cannot read, so `IssueTemplatesTests`
+  holds the forms to its schema. A form links a file by its address on GitHub, as a guide does:
+  a relative link leads nowhere from an issue.
+- A guide says what Postfly does in the words of the web UI, and the tests hold it to the code:
+  `ProvidersGuideTests` what `docs/providers.md` says about the verifiers, and
+  `DeployFilesTests` the commands of `docs/quickstart.md` and `docs/backup-and-upgrade.md` and
+  the Caddy files of `docs/security.md`. What a provider or a tool does, such as the names in
+  its dashboard, comes from its current documentation. A command or a file of a guide is tried
+  as it stands, on a Compose project of its own, before it goes in.
 - When unsure about a provider's signature format, a library version or an API, check the
   current official documentation instead of guessing. Use the latest stable versions.
 - A new provider verifier follows `docs/adding-a-verifier.md`. Keep that guide accurate when
@@ -151,8 +170,37 @@ Whole stack, built from the checkout:
   image. CI and the load test build that way.
 - The image has Postfly's data folder at `/data`, owned by the user that it runs as, and
   declares no `VOLUME`. The Compose file mounts the volume `postfly-data` there.
+- The image of a release has the version of its tag: the build argument `VERSION` (`0.1.0`)
+  becomes Maven's `revision`, which is the version of the pom and what Postfly shows
+  (`postfly.version`). A build without it has the version in the pom, a `-SNAPSHOT`.
+- A release is built for `linux/amd64` and `linux/arm64`. The stages that build the jar and the
+  web UI run once, on the platform of the machine that builds (`--platform=$BUILDPLATFORM`):
+  what they make is the same for both, and in an emulator a build takes many times as long.
+  Only the last stage, which copies what they made, is made for each platform.
 - `DeployFilesTests` holds these files, the Dockerfile and what the guides say about them to
   each other. CI starts the Compose files in a checkout that has no `.env` file.
+- `deploy/quickstart-test.sh` does through the API what the quickstart has a new user do: on a
+  Postfly with no admin yet, it creates one, a source that checks GitHub's signature and a
+  destination, and sends a webhook that has to arrive byte for byte. The destination is a second
+  source of the same Postfly (`http://postfly:8080`), so it needs no other container. CI runs it
+  on the Compose files with no settings. Locally, start it on a Postfly of its own: the Compose
+  file has the name `postfly`, the port 8080 and, with the build file, the image `postfly:local`.
+- A release is a tag such as `v0.1.0`, with its notes in `CHANGELOG.md`, in a section that
+  starts with `## [0.1.0]` (`.github/scripts/release-notes.sh`). `release.yml` runs every check
+  of CI on the tag (`ci.yml` is a reusable workflow too) and pushes
+  `ghcr.io/<owner>/postfly:0.1.0`, the owner in lowercase, for both platforms. It starts that
+  image with the Compose file alone on an amd64 and an arm64 runner, runs the quickstart test
+  with `EXPECTED_VERSION`, and only then tags it `latest` and creates the GitHub release. A
+  broken image never becomes the one that the Compose file starts.
+- `CONTRIBUTING.md` says how to make a release. Every section of `CHANGELOG.md` is a release,
+  the newest first, with its version and its day (`## [0.1.0] - 2026-12-23`) and with notes, so
+  that a tag finds them (`ReleaseWorkflowTests`). There is no section for what is not released.
+- The release logs in to GHCR with `GITHUB_TOKEN`, and has no secret of its own. The jobs that
+  publish have `packages: write`, the others read. `ReleaseWorkflowTests` holds the workflow to
+  this, because it runs for the first time when it publishes.
+- `.github/actions/maven-downloads` hands the Maven downloads of CI's cache to the image build,
+  in CI and in a release. It fills the cache of the builder in use, so a job that sets up a
+  builder of its own does that first.
 
 ### Health, metrics and the log
 
@@ -704,6 +752,10 @@ Whole stack, built from the checkout:
   it is, as an image (`<img>`): GitHub plays the CSS animations of an SVG in an image, and
   strips an `<svg>` or a `<style>` that is pasted into Markdown. Don't edit it by hand. An
   image in a guide is a file in the repository, and `DocsLinksTests` looks for each one.
+- The screenshot of the README (`.github/assets/screenshot-light.png` and `-dark.png`, chosen
+  by the theme of the reader) is the page of an event, as `e2e/readme-screenshot.spec.ts`
+  makes it. Never edit it by hand. When that page looks different, take it again with
+  `POSTFLY_SCREENSHOTS=1 pnpm --filter web e2e readme-screenshot`.
 - No hard-coded hex colors in components. Use the theme tokens from
   `packages/ui/src/styles/globals.css` or Tailwind's `orange` and `stone` classes.
 - Orange is for Postfly and for what the admin does, never for a state. A state has a color

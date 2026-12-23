@@ -1,3 +1,9 @@
+---
+title: The API
+description: The API of Postfly, for the web UI and for programs with an API key. How to get in, the
+  rules of every request, the errors and the fields.
+---
+
 # The API
 
 Everything that Postfly can be asked and told goes through its API, under `/api/`. The web UI

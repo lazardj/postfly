@@ -1,0 +1,51 @@
+name: Bug report
+description: Postfly does something that it should not, or not what a guide says.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        A vulnerability goes in a private report, not here: see
+        [SECURITY.md](https://github.com/postflyhq/postfly/blob/main/SECURITY.md). Leave secrets,
+        API keys and the bodies of real webhooks out of what you write and paste.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version of Postfly, which the page Settings shows under This instance.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How Postfly runs
+      options:
+        - With the Compose file of the quickstart
+        - With docker run and a PostgreSQL of my own
+        - Built from the source
+        - In another way
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did, step by step, and what Postfly did.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        The lines of Postfly's log from when it happened, such as from
+        `docker compose logs postfly`. The log has no secrets and no bodies, but read it before
+        you paste it.
+      render: text

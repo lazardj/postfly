@@ -1,3 +1,9 @@
+---
+title: Filters
+description: Filter rules decide which events of a source a connection sends to its destination, by
+  what is in the body or in a header.
+---
+
 # Filters
 
 A connection sends the events of a source to a destination. With filter rules, it sends only
